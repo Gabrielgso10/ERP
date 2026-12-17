@@ -1,0 +1,76 @@
+"use client";
+
+import { useActionState } from "react";
+import { Button, Field, FormMessage, Input, Select } from "@/components/ui";
+import { addCashMovement, closeCash, openCash } from "./actions";
+
+export function OpenCashForm() {
+  const [state, action, pending] = useActionState(openCash, {});
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-3">
+      <Field label="Dinheiro na gaveta para troco (R$)" name="opening" error={state.errors?.opening}>
+        <Input name="opening" inputMode="decimal" placeholder="0,00" defaultValue={state.values?.opening} />
+      </Field>
+      <Button disabled={pending}>{pending ? "Abrindo..." : "Abrir caixa"}</Button>
+      <div className="w-full">
+        <FormMessage message={state.message} ok={state.ok} />
+      </div>
+    </form>
+  );
+}
+
+export function CashMovementForm() {
+  const [state, action, pending] = useActionState(addCashMovement, {});
+  return (
+    <form action={action} className="grid gap-3 sm:grid-cols-4">
+      <Field label="Tipo" name="type">
+        <Select name="type" defaultValue={state.values?.type ?? "sangria"}>
+          <option value="sangria">Sangria (retirada)</option>
+          <option value="suprimento">Suprimento (entrada)</option>
+        </Select>
+      </Field>
+      <Field label="Valor (R$)" name="amount" error={state.errors?.amount}>
+        <Input name="amount" inputMode="decimal" placeholder="0,00" defaultValue={state.values?.amount} />
+      </Field>
+      <Field label="Motivo" name="notes">
+        <Input name="notes" defaultValue={state.values?.notes} placeholder="Ex.: depósito no banco" />
+      </Field>
+      <div className="flex items-end">
+        <Button variant="secondary" disabled={pending}>
+          Registrar
+        </Button>
+      </div>
+      <div className="sm:col-span-4">
+        <FormMessage message={state.message} ok={state.ok} />
+      </div>
+    </form>
+  );
+}
+
+export function CloseCashForm({ expected }: { expected: string }) {
+  const [state, action, pending] = useActionState(closeCash, {});
+  return (
+    <form
+      action={action}
+      onSubmit={(e) => {
+        if (!window.confirm("Fechar o caixa? Depois disso não será possível vender nem cancelar vendas deste caixa.")) e.preventDefault();
+      }}
+      className="grid gap-3 sm:grid-cols-3"
+    >
+      <Field label="Dinheiro contado na gaveta (R$) *" name="counted" error={state.errors?.counted} hint={`Esperado: ${expected}`}>
+        <Input name="counted" inputMode="decimal" placeholder="0,00" defaultValue={state.values?.counted} required />
+      </Field>
+      <Field label="Observação" name="notes">
+        <Input name="notes" defaultValue={state.values?.notes} />
+      </Field>
+      <div className="flex items-end">
+        <Button variant="danger" disabled={pending}>
+          {pending ? "Fechando..." : "Fechar caixa"}
+        </Button>
+      </div>
+      <div className="sm:col-span-3">
+        <FormMessage message={state.message} ok={state.ok} />
+      </div>
+    </form>
+  );
+}

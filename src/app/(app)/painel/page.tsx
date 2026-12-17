@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import { getCurrentCompany, requireSession } from "@/server/auth";
 import { Card, PageHeader } from "@/components/ui";
 import { SEGMENT_TIPS } from "@/lib/config";
-import { formatQuantity } from "@/lib/format";
+import { dayRange, formatMoney, formatQuantity, todayISO } from "@/lib/format";
 
 export const metadata = { title: "Painel" };
 
@@ -12,7 +12,8 @@ export default async function DashboardPage() {
   const session = await requireSession();
   const company = await getCurrentCompany();
 
-  const [[c], [p], [s], lowStock] = await Promise.all([
+  const today = dayRange(todayISO())!;
+  const [[c], [p], [s], lowStock, [salesToday]] = await Promise.all([
     db.select({ n: count() }).from(schema.customers).where(eq(schema.customers.companyId, company.id)),
     db.select({ n: count() }).from(schema.products).where(eq(schema.products.companyId, company.id)),
     db.select({ n: count() }).from(schema.services).where(eq(schema.services.companyId, company.id)),
@@ -35,9 +36,21 @@ export default async function DashboardPage() {
       )
       .orderBy(schema.products.name)
       .limit(10),
+    db
+      .select({ n: count(), total: sql<number>`coalesce(sum(${schema.sales.totalCents}), 0)::int` })
+      .from(schema.sales)
+      .where(
+        and(
+          eq(schema.sales.companyId, company.id),
+          eq(schema.sales.status, "completed"),
+          sql`${schema.sales.createdAt} >= ${today.from.toISOString()}`,
+          sql`${schema.sales.createdAt} < ${today.to.toISOString()}`,
+        ),
+      ),
   ]);
 
   const cards = [
+    { label: "Vendas hoje", value: `${formatMoney(salesToday.total)} (${salesToday.n})`, href: "/vendas" },
     { label: "Clientes", value: c.n, href: "/clientes" },
     { label: "Produtos", value: p.n, href: "/produtos" },
     { label: "Serviços", value: s.n, href: "/servicos" },
@@ -47,7 +60,7 @@ export default async function DashboardPage() {
     <>
       <PageHeader title={`Olá, ${session.name.split(" ")[0]}!`} />
       <p className="mb-6 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{SEGMENT_TIPS[company.segment]}</p>
-      <div className="mb-8 grid gap-4 sm:grid-cols-3">
+      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((card) => (
           <Link key={card.href} href={card.href}>
             <Card className="transition hover:border-emerald-400">

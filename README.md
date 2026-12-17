@@ -8,7 +8,12 @@ Nome provisório do produto: **Gestão Fácil** (troque em `src/lib/config.ts`).
 - Cadastro de empresa + login (cada empresa só enxerga os próprios dados)
 - Adaptação por tipo de negócio (menu e dicas mudam para padaria, salão, barbearia...)
 - Cadastros de **clientes** (CPF/CNPJ validado, inclusive CNPJ alfanumérico), **produtos** (preço, custo, estoque, estoque mínimo, EAN, NCM) e **serviços** (preço, duração)
-- Painel com contadores e alerta de estoque baixo
+- Painel com contadores, vendas do dia e alerta de estoque baixo
+- **PDV (ponto de venda)**: carrinho com produtos e serviços, leitor de código de barras (`3*789...` para quantidade),
+  produtos por KG, cliente opcional, desconto, pagamento dividido (dinheiro, Pix, débito, crédito, outro) e troco
+- **Baixa de estoque** automática na venda, com histórico em `stock_movements`; cancelar a venda devolve o estoque
+- **Caixa**: abertura com fundo de troco, sangria/suprimento, fechamento com dinheiro contado x esperado e relatório
+- **Vendas**: lista com filtro por data e por caixa, total e ticket médio, detalhe e cancelamento com motivo
 
 ## Stack
 
@@ -50,6 +55,15 @@ Acesse `/cadastro` para criar a primeira empresa.
 - `npm run db:migrate` — aplica migrações
 - `npm run db:studio` — interface para ver o banco
 
+### Regras de venda (decisões provisórias)
+
+- Só vende com o caixa aberto, e só existe um caixa aberto por empresa.
+- Os preços vêm sempre do cadastro no servidor; o navegador só manda itens e quantidades.
+- A venda **não é bloqueada** se o estoque ficar negativo; o PDV avisa. (Padaria costuma vender antes de lançar a produção.)
+- Troco só sai de pagamento em dinheiro.
+- Cancelar venda: só dono/admin, com motivo, e só enquanto o caixa daquela venda estiver aberto.
+- Datas e filtros usam o horário de Brasília.
+
 ## Estrutura
 
 ```
@@ -67,8 +81,7 @@ tests/               testes
 
 ## Próximos passos sugeridos
 
-1. Vendas / PDV (baixa de estoque, formas de pagamento)
-2. Agenda para salão/barbearia
-3. Financeiro (contas a receber/pagar, caixa)
-4. Emissão de NFC-e / NF-e / NFS-e via API fiscal (ex.: Focus NFe)
-5. Usuários da equipe e permissões por papel (`owner`, `admin`, `staff` já existem no banco)
+1. Agenda para salão/barbearia
+2. Financeiro (contas a receber/pagar)
+3. Emissão de NFC-e / NF-e / NFS-e via API fiscal (ex.: Focus NFe)
+4. Usuários da equipe e permissões por papel (`owner`, `admin`, `staff` já existem no banco)

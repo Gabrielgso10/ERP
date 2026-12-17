@@ -96,3 +96,25 @@ export function formatPhone(phone: string | null | undefined): string {
   if (d.length === 10) return d.replace(/(\d{2})(\d{4})(\d{4})/, "($1) $2-$3");
   return phone ?? "";
 }
+
+/** Fuso usado nas telas e filtros de data (Brasília, sem horário de verão desde 2019). */
+export const TIME_ZONE = "America/Sao_Paulo";
+
+const dateTimeFmt = new Intl.DateTimeFormat("pt-BR", { timeZone: TIME_ZONE, dateStyle: "short", timeStyle: "short" });
+
+export function formatDateTime(d: Date | string): string {
+  return dateTimeFmt.format(new Date(d));
+}
+
+/** Data de hoje (AAAA-MM-DD) no fuso de Brasília. */
+export function todayISO(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(now);
+}
+
+/** Intervalo [início, fim) de um dia AAAA-MM-DD no fuso de Brasília (UTC-3). */
+export function dayRange(isoDate: string): { from: Date; to: Date } | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
+  const from = new Date(`${isoDate}T00:00:00-03:00`);
+  if (Number.isNaN(from.getTime())) return null;
+  return { from, to: new Date(from.getTime() + 24 * 60 * 60 * 1000) };
+}
