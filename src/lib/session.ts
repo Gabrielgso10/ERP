@@ -1,0 +1,47 @@
+import { SignJWT, jwtVerify } from "jose";
+
+/**
+ * Sessão em cookie httpOnly assinado (JWT HS256). Arquivo sem dependências
+ * de servidor para poder ser usado também no proxy.ts.
+ */
+export const SESSION_COOKIE = "erp_session";
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 dias
+
+export type SessionPayload = {
+  userId: string;
+  companyId: string;
+  role: "owner" | "admin" | "staff";
+  name: string;
+};
+
+function getKey() {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret || secret.length < 16) {
+    throw new Error("AUTH_SECRET não definido (mínimo 16 caracteres). Veja .env.example.");
+  }
+  return new TextEncoder().encode(secret);
+}
+
+export async function signSession(payload: SessionPayload): Promise<string> {
+  return new SignJWT(payload)
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_TTL_SECONDS}s`)
+    .sign(getKey());
+}
+
+export async function verifySession(token: string | undefined): Promise<SessionPayload | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, getKey(), { algorithms: ["HS256"] });
+    if (typeof payload.userId !== "string" || typeof payload.companyId !== "string") return null;
+    return {
+      userId: payload.userId,
+      companyId: payload.companyId,
+      role: payload.role as SessionPayload["role"],
+      name: String(payload.name ?? ""),
+    };
+  } catch {
+    return null;
+  }
+}

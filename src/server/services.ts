@@ -1,0 +1,16 @@
+import "server-only";
+import { and, asc, eq, ilike } from "drizzle-orm";
+import { db, schema } from "@/db";
+
+const t = schema.services;
+
+export async function listServices(companyId: string, q?: string) {
+  const term = q?.trim();
+  const filter = term ? ilike(t.name, `%${term}%`) : undefined;
+  return db.select().from(t).where(and(eq(t.companyId, companyId), filter)).orderBy(asc(t.name)).limit(200);
+}
+
+export async function getService(companyId: string, id: string) {
+  const [row] = await db.select().from(t).where(and(eq(t.companyId, companyId), eq(t.id, id))).limit(1);
+  return row ?? null;
+}
