@@ -24,6 +24,8 @@ export type PosProduct = {
 };
 export type PosService = { id: string; name: string; priceCents: number; durationMin: number };
 export type PosCustomer = { id: string; name: string };
+/** Agendamento sendo cobrado (vem da agenda do salão/barbearia). */
+export type PosAppointment = { id: string; label: string; customerId: string | null; serviceIds: string[] };
 
 type CatalogItem = {
   key: string;
@@ -46,11 +48,15 @@ export function Pos({
   services,
   customers,
   servicesFirst,
+  appointment = null,
+  notice = null,
 }: {
   products: PosProduct[];
   services: PosService[];
   customers: PosCustomer[];
   servicesFirst: boolean;
+  appointment?: PosAppointment | null;
+  notice?: string | null;
 }) {
   const catalog = useMemo<CatalogItem[]>(() => {
     const ps: CatalogItem[] = products.map((p) => ({
@@ -77,8 +83,14 @@ export function Pos({
   }, [products, services, servicesFirst]);
 
   const [search, setSearch] = useState("");
-  const [cart, setCart] = useState<CartLine[]>([]);
-  const [customerId, setCustomerId] = useState("");
+  const initialCart = (): CartLine[] =>
+    (appointment?.serviceIds ?? []).flatMap((id) => {
+      const sv = services.find((x) => x.id === id);
+      return sv ? [{ key: `s:${sv.id}`, kind: "service" as const, id: sv.id, name: sv.name, unit: "UN", priceCents: sv.priceCents, qty: "1" }] : [];
+    });
+  const [linked, setLinked] = useState<PosAppointment | null>(appointment);
+  const [cart, setCart] = useState<CartLine[]>(initialCart);
+  const [customerId, setCustomerId] = useState(appointment?.customerId ?? "");
   const [discount, setDiscount] = useState("");
   const [payments, setPayments] = useState<PaymentLine[]>([]);
   const [notes, setNotes] = useState("");
@@ -134,6 +146,7 @@ export function Pos({
   }
 
   function reset() {
+    setLinked(null);
     setCart([]);
     setCustomerId("");
     setDiscount("");
@@ -155,6 +168,7 @@ export function Pos({
       const res = await finalizeSale({
         items: cart.map((l) => ({ kind: l.kind, id: l.id, quantity: parseQuantity(l.qty)! })),
         customerId: customerId || null,
+        appointmentId: linked?.id ?? null,
         discountCents,
         payments: paymentInputs,
         notes,
@@ -174,7 +188,13 @@ export function Pos({
             Troco: {formatMoney(done.changeCents)}
           </p>
         )}
+        {linked && <p className="mb-4 text-sm text-emerald-700">Agendamento marcado como atendido.</p>}
         <div className="flex justify-center gap-2">
+          {linked && (
+            <Link href="/agenda" className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">
+              Voltar à agenda
+            </Link>
+          )}
           <Button onClick={reset} autoFocus>
             Nova venda
           </Button>
@@ -190,6 +210,9 @@ export function Pos({
 
   return (
     <div className="grid gap-4 lg:grid-cols-5">
+      {notice && !linked && (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 lg:col-span-5">{notice}</p>
+      )}
       {/* Catálogo */}
       <div className="lg:col-span-3">
         <Input
@@ -241,6 +264,17 @@ export function Pos({
 
       {/* Carrinho e pagamento */}
       <Card className="flex flex-col gap-4 lg:col-span-2">
+        {linked && (
+          <div className="flex items-start justify-between gap-2 rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
+            <span>
+              Cobrando agendamento: <strong>{linked.label}</strong>
+              <span className="block text-xs text-indigo-700">Ao finalizar, ele fica como atendido. Dá para incluir produtos e outros serviços.</span>
+            </span>
+            <button type="button" onClick={() => setLinked(null)} className="text-xs text-indigo-700 underline" disabled={pending}>
+              desvincular
+            </button>
+          </div>
+        )}
         <div>
           <h2 className="mb-2 font-semibold">Itens</h2>
           {cart.length === 0 ? (

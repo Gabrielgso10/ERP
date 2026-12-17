@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { SessionPayload } from "@/lib/session";
+import { AgendaError, linkAppointmentToSale, unlinkSaleFromAppointment } from "./agenda";
 import { lineTotalCents, validateSale, type SaleInput, saleInputSchema } from "@/lib/sales";
 
 /** Erro de regra de negócio: a mensagem pode ser mostrada ao usuário. */
@@ -15,6 +16,15 @@ const s = schema.sales;
  * Estoque pode ficar negativo: a venda não é bloqueada, o PDV só avisa.
  */
 export async function createSale(session: SessionPayload, raw: SaleInput) {
+  try {
+    return await createSaleTx(session, raw);
+  } catch (err) {
+    if (err instanceof AgendaError) throw new SaleError(err.message);
+    throw err;
+  }
+}
+
+async function createSaleTx(session: SessionPayload, raw: SaleInput) {
   const parsed = saleInputSchema.safeParse(raw);
   if (!parsed.success) throw new SaleError(parsed.error.issues[0]?.message ?? "Dados inválidos");
   const input = parsed.data;
@@ -135,6 +145,10 @@ export async function createSale(session: SessionPayload, raw: SaleInput) {
 
     await moveStock(tx, companyId, session.userId, sale.id, lines, -1, "venda");
 
+    if (input.appointmentId) {
+      await linkAppointmentToSale(tx, companyId, input.appointmentId, sale.id);
+    }
+
     return { id: sale.id, number: sale.number, totalCents, changeCents };
   });
 }
@@ -194,6 +208,8 @@ export async function cancelSale(session: SessionPayload, saleId: string, reason
       .from(schema.saleItems)
       .where(eq(schema.saleItems.saleId, sale.id));
     await moveStock(tx, companyId, session.userId, sale.id, items, 1, "cancelamento_venda");
+    // Se veio da agenda, o atendimento volta a poder ser cobrado.
+    await unlinkSaleFromAppointment(tx, companyId, sale.id);
   });
 }
 
@@ -213,7 +229,7 @@ export async function listSales(companyId: string, filter: SalesFilter = {}) {
       status: s.status,
       totalCents: s.totalCents,
       customerName: schema.customers.name,
-      methods: sql<string[]>`coalesce((select array_agg(distinct p.method::text) from sale_payments p where p.sale_id = ${s.id}), '{}')`,
+      methods: sql<string[]>`coalesce((select array_agg(distinct p.method::text) from sale_payments p where p.sale_id = "sales"."id"), '{}')`,
     })
     .from(s)
     .leftJoin(schema.customers, eq(schema.customers.id, s.customerId))

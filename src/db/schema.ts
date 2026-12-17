@@ -3,6 +3,7 @@ import {
   date,
   index,
   integer,
+  smallint,
   numeric,
   pgEnum,
   pgTable,
@@ -288,6 +289,117 @@ export const stockMovements = pgTable(
   (t) => [index("stock_movements_product_idx").on(t.companyId, t.productId, t.createdAt)],
 );
 
+/* ------------------------------------------------------------------ */
+/* Agenda (salão / barbearia)                                          */
+/* ------------------------------------------------------------------ */
+
+export const appointmentStatusEnum = pgEnum("appointment_status", [
+  "agendado",
+  "confirmado",
+  "atendido",
+  "faltou",
+  "cancelado",
+]);
+
+/** Profissional que atende (cabeleireira, barbeiro, manicure...). Pode ou não ter login. */
+export const professionals = pgTable(
+  "professionals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    phone: text("phone"),
+    /** Cor dos blocos na agenda (#rrggbb). */
+    color: text("color").notNull().default("#10b981"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    active: boolean("active").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index("professionals_company_idx").on(t.companyId, t.name)],
+);
+
+/**
+ * Expediente semanal: um ou mais intervalos por dia da semana (ex.: 09:00-12:00 e 13:00-19:00).
+ * Minutos desde a meia-noite no horário de Brasília.
+ */
+export const professionalHours = pgTable(
+  "professional_hours",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id")
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    /** 0 = domingo ... 6 = sábado */
+    weekday: smallint("weekday").notNull(),
+    startMin: smallint("start_min").notNull(),
+    endMin: smallint("end_min").notNull(),
+  },
+  (t) => [index("professional_hours_prof_idx").on(t.professionalId, t.weekday)],
+);
+
+/**
+ * Agendamento. Horário duplicado é barrado no banco por uma restrição de exclusão
+ * (ver migração 0002): o mesmo profissional não pode ter dois agendamentos ativos
+ * (agendado, confirmado, atendido) que se sobreponham.
+ */
+export const appointments = pgTable(
+  "appointments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id")
+      .notNull()
+      .references(() => professionals.id, { onDelete: "restrict" }),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    /** Nome do cliente (copiado do cadastro ou digitado para quem não tem cadastro). */
+    customerName: text("customer_name").notNull(),
+    customerPhone: text("customer_phone"),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    status: appointmentStatusEnum("status").notNull().default("agendado"),
+    /** Soma dos preços dos serviços no momento do agendamento (estimativa; o PDV cobra o preço atual). */
+    totalCents: integer("total_cents").notNull().default(0),
+    notes: text("notes"),
+    /** Venda gerada no PDV ao cobrar o atendimento. */
+    saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index("appointments_company_starts_idx").on(t.companyId, t.startsAt),
+    index("appointments_professional_idx").on(t.professionalId, t.startsAt),
+    index("appointments_customer_idx").on(t.customerId),
+    uniqueIndex("appointments_sale_uq").on(t.saleId),
+  ],
+);
+
+export const appointmentServices = pgTable(
+  "appointment_services",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    appointmentId: uuid("appointment_id")
+      .notNull()
+      .references(() => appointments.id, { onDelete: "cascade" }),
+    serviceId: uuid("service_id").references(() => services.id, { onDelete: "set null" }),
+    description: text("description").notNull(),
+    durationMin: integer("duration_min").notNull(),
+    priceCents: integer("price_cents").notNull(),
+    position: smallint("position").notNull().default(0),
+  },
+  (t) => [index("appointment_services_appt_idx").on(t.appointmentId)],
+);
+
 export type Company = typeof companies.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
@@ -298,3 +410,8 @@ export type Sale = typeof sales.$inferSelect;
 export type SaleItem = typeof saleItems.$inferSelect;
 export type SalePayment = typeof salePayments.$inferSelect;
 export type PaymentMethod = (typeof paymentMethodEnum.enumValues)[number];
+export type Professional = typeof professionals.$inferSelect;
+export type ProfessionalHour = typeof professionalHours.$inferSelect;
+export type Appointment = typeof appointments.$inferSelect;
+export type AppointmentService = typeof appointmentServices.$inferSelect;
+export type AppointmentStatus = (typeof appointmentStatusEnum.enumValues)[number];

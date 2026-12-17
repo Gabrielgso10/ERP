@@ -1,0 +1,49 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Button, FormMessage } from "@/components/ui";
+import { statusInfo, type AppointmentStatusValue } from "@/lib/agenda";
+import { changeStatusAction } from "../actions";
+
+const ACTION_LABEL: Record<AppointmentStatusValue, string> = {
+  agendado: "Voltar para agendado",
+  confirmado: "Confirmar",
+  atendido: "Marcar como atendido",
+  faltou: "Cliente faltou",
+  cancelado: "Cancelar agendamento",
+};
+
+export function StatusButtons({ id, options }: { id: string; options: AppointmentStatusValue[] }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+
+  if (options.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {options.map((to) => (
+          <Button
+            key={to}
+            type="button"
+            variant={to === "cancelado" ? "danger" : to === "confirmado" ? "primary" : "secondary"}
+            disabled={pending}
+            onClick={() => {
+              if (to === "cancelado" && !window.confirm("Cancelar este agendamento? O horário fica livre.")) return;
+              setError(null);
+              start(async () => {
+                const res = await changeStatusAction(id, to);
+                if (!res.ok) setError(res.message ?? "Não foi possível alterar.");
+                else router.refresh();
+              });
+            }}
+          >
+            {ACTION_LABEL[to] ?? statusInfo(to).label}
+          </Button>
+        ))}
+      </div>
+      <FormMessage message={error ?? undefined} />
+    </div>
+  );
+}

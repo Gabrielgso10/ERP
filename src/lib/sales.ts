@@ -122,6 +122,8 @@ export const saleInputSchema = z.object({
     .min(1, "Adicione pelo menos um item.")
     .max(200, "Venda com itens demais."),
   customerId: uuid.nullable().optional().transform((v) => v ?? null),
+  /** Agendamento que está sendo cobrado (salão/barbearia). */
+  appointmentId: uuid.nullable().optional().transform((v) => v ?? null),
   discountCents: cents("Desconto").default(0),
   payments: z
     .array(

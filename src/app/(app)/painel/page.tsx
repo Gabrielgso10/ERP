@@ -3,7 +3,8 @@ import { and, count, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getCurrentCompany, requireSession } from "@/server/auth";
 import { Card, PageHeader } from "@/components/ui";
-import { SEGMENT_TIPS } from "@/lib/config";
+import { SEGMENT_TIPS, hasAgenda } from "@/lib/config";
+import { countToday } from "@/server/agenda";
 import { dayRange, formatMoney, formatQuantity, todayISO } from "@/lib/format";
 
 export const metadata = { title: "Painel" };
@@ -49,12 +50,17 @@ export default async function DashboardPage() {
       ),
   ]);
 
+  const agendaToday = hasAgenda(company.segment) ? await countToday(company.id, todayISO()) : null;
+
   const cards = [
+    ...(agendaToday
+      ? [{ label: "Agenda de hoje", value: `${agendaToday.pending} a atender`, href: "/agenda" }]
+      : []),
     { label: "Vendas hoje", value: `${formatMoney(salesToday.total)} (${salesToday.n})`, href: "/vendas" },
     { label: "Clientes", value: c.n, href: "/clientes" },
     { label: "Produtos", value: p.n, href: "/produtos" },
     { label: "Serviços", value: s.n, href: "/servicos" },
-  ];
+  ].slice(0, 4);
 
   return (
     <>

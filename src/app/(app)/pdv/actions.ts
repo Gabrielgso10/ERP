@@ -17,6 +17,7 @@ export async function finalizeSale(input: SaleInput): Promise<FinalizeResult> {
     revalidatePath("/caixa");
     revalidatePath("/produtos");
     revalidatePath("/painel");
+    revalidatePath("/agenda", "layout");
     return { ok: true, ...sale };
   } catch (err) {
     if (err instanceof SaleError) return { ok: false, message: err.message };
