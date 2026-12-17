@@ -56,7 +56,7 @@ Depois disso:
 ```bash
 cd prototipos/fiscal
 export FOCUS_TOKEN_HOMOLOGACAO=...  CNPJ_EMITENTE=...  MUNICIPIO_IBGE=...
-python demo_homologacao.py --focus
+npm run demo:focus
 ```
 
 ## Pontos a validar com um contador

@@ -1,0 +1,12 @@
+{
+  "name": "emissor-fiscal",
+  "private": true,
+  "type": "module",
+  "description": "Protótipo: emissão de NFC-e e NFS-e nacional via provedor (Focus NFe)",
+  "engines": { "node": ">=22.6" },
+  "scripts": {
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "demo": "node --experimental-strip-types --no-warnings demo-homologacao.ts",
+    "demo:focus": "node --experimental-strip-types --no-warnings demo-homologacao.ts --focus"
+  }
+}
