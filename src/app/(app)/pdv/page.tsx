@@ -4,13 +4,18 @@ import { getCurrentCompany, requireSession } from "@/server/auth";
 import { getOpenCashRegister } from "@/server/cash";
 import { Card, PageHeader } from "@/components/ui";
 import { OpenCashForm } from "../caixa/cash-forms";
-import { Pos } from "./pos";
+import { Pos, type PosAppointment } from "./pos";
+import { getAppointmentForCheckout } from "@/server/agenda";
+import { canCharge, formatTime, toLocal } from "@/lib/agenda";
+import { hasAgenda } from "@/lib/config";
+import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "PDV" };
 
-export default async function PosPage() {
+export default async function PosPage({ searchParams }: { searchParams: Promise<{ agendamento?: string }> }) {
   const session = await requireSession();
   const company = await getCurrentCompany();
+  const { agendamento } = await searchParams;
   const register = await getOpenCashRegister(session.companyId);
 
   if (!register) {
@@ -50,10 +55,33 @@ export default async function PosPage() {
       .limit(5000),
   ]);
 
+  // Cobrança de um agendamento: abre o PDV com cliente e serviços já no carrinho.
+  let appointment: PosAppointment | null = null;
+  let appointmentError: string | null = null;
+  if (agendamento && isUuid(agendamento) && hasAgenda(company.segment)) {
+    const a = await getAppointmentForCheckout(session.companyId, agendamento);
+    if (!a) appointmentError = "Agendamento não encontrado.";
+    else if (!canCharge(a.status, !!a.saleId)) appointmentError = a.saleId ? "Este atendimento já foi cobrado." : "Agendamento cancelado ou com falta não pode ser cobrado.";
+    else {
+      const when = toLocal(a.startsAt);
+      appointment = {
+        id: a.id,
+        label: `${a.customerName} · ${formatTime(when.minutes)} com ${a.professionalName}`,
+        customerId: a.customerId,
+        serviceIds: a.serviceIds,
+      };
+    }
+  }
+
   return (
     <>
       <PageHeader title="Ponto de venda" />
       <Pos
+        // Chave estável pela URL: depois de cobrar, a página recarrega (o agendamento já tem venda)
+        // e o PDV precisa continuar mostrando a tela de "venda registrada".
+        key={agendamento ?? "avulsa"}
+        appointment={appointment}
+        notice={appointmentError}
         products={products.map((x) => ({ ...x, stockQty: Number(x.stockQty) }))}
         services={services}
         customers={customers}

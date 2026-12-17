@@ -13,6 +13,10 @@ Nome provisório do produto: **Gestão Fácil** (troque em `src/lib/config.ts`).
   produtos por KG, cliente opcional, desconto, pagamento dividido (dinheiro, Pix, débito, crédito, outro) e troco
 - **Baixa de estoque** automática na venda, com histórico em `stock_movements`; cancelar a venda devolve o estoque
 - **Caixa**: abertura com fundo de troco, sangria/suprimento, fechamento com dinheiro contado x esperado e relatório
+- **Agenda (só salão e barbearia)**: profissionais com expediente semanal e intervalo de almoço, grade do dia por
+  profissional, agendamento com um ou mais serviços (a duração vem do cadastro), sugestão de horários livres,
+  status (agendado, confirmado, atendido, faltou, cancelado), link de confirmação por WhatsApp e
+  **"Cobrar no PDV"**, que abre o PDV com cliente e serviços no carrinho e marca o agendamento como atendido
 - **Vendas**: lista com filtro por data e por caixa, total e ticket médio, detalhe e cancelamento com motivo
 
 ## Stack
@@ -63,6 +67,19 @@ Acesse `/cadastro` para criar a primeira empresa.
 - Troco só sai de pagamento em dinheiro.
 - Cancelar venda: só dono/admin, com motivo, e só enquanto o caixa daquela venda estiver aberto.
 - Datas e filtros usam o horário de Brasília.
+
+### Regras da agenda (decisões provisórias)
+
+- Agenda e Profissionais só aparecem no menu para **salão** e **barbearia** (`hasAgenda()` em `src/lib/config.ts`).
+- Um profissional não pode ter dois agendamentos ativos (agendado, confirmado, atendido) que se sobreponham.
+  Além da checagem na tela, o **banco barra** com uma restrição de exclusão (`appointments_no_overlap`, migração 0002),
+  então duas pessoas marcando ao mesmo tempo não pegam o mesmo horário. Encostar (um termina 10:00, outro começa 10:00) pode.
+- Fora do expediente só com a caixa **"Encaixe fora do expediente"** marcada.
+- Cliente pode ser do cadastro ou só nome e telefone (quem liga para marcar nem sempre tem cadastro).
+- Todos os profissionais fazem todos os serviços (ainda não há vínculo profissional x serviço).
+- Cancelado é final; para remarcar, cria-se outro. Faltou pode voltar para agendado.
+- Cobrar no PDV usa o **preço atual** do serviço, não o do dia do agendamento. Cancelar a venda solta o agendamento para cobrar de novo.
+- Expediente em horário de Brasília (UTC-3).
 
 ## Estrutura
 

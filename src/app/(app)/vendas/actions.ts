@@ -22,5 +22,6 @@ export async function cancelSaleAction(id: string, _prev: FormState, form: FormD
   revalidatePath(`/vendas/${id}`);
   revalidatePath("/caixa");
   revalidatePath("/produtos");
+  revalidatePath("/agenda", "layout");
   return { ok: true, message: "Venda cancelada e estoque devolvido." };
 }
