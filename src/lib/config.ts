@@ -14,8 +14,11 @@ export function navFor(segment: Segment): NavItem[] {
   const produtos = { href: "/produtos", label: segment === "padaria" ? "Produtos e estoque" : "Produtos" };
   const servicos = { href: "/servicos", label: "Serviços" };
   const painel = { href: "/painel", label: "Painel" };
-  if (segment === "salao" || segment === "barbearia") return [painel, servicos, clientes, produtos];
-  return [painel, produtos, clientes, servicos];
+  const pdv = { href: "/pdv", label: segment === "salao" || segment === "barbearia" ? "Cobrar atendimento" : "PDV (vender)" };
+  const vendas = { href: "/vendas", label: "Vendas" };
+  const caixa = { href: "/caixa", label: "Abrir/fechar caixa" };
+  if (segment === "salao" || segment === "barbearia") return [painel, pdv, vendas, caixa, servicos, clientes, produtos];
+  return [painel, pdv, vendas, caixa, produtos, clientes, servicos];
 }
 
 export const SEGMENT_TIPS: Record<Segment, string> = {

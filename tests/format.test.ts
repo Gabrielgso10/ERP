@@ -59,3 +59,17 @@ describe("telefone", () => {
     expect(formatPhone("1133334444")).toBe("(11) 3333-4444");
   });
 });
+
+import { dayRange, todayISO } from "@/lib/format";
+
+describe("datas no fuso de Brasília", () => {
+  it("todayISO usa o fuso de Brasília", () => {
+    expect(todayISO(new Date("2026-12-18T02:00:00Z"))).toBe("2026-12-17");
+  });
+  it("dayRange cobre o dia local", () => {
+    const r = dayRange("2026-12-17")!;
+    expect(r.from.toISOString()).toBe("2026-12-17T03:00:00.000Z");
+    expect(r.to.toISOString()).toBe("2026-12-18T03:00:00.000Z");
+    expect(dayRange("17/12/2026")).toBeNull();
+  });
+});

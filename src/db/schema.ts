@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 /**
  * Multi-empresa (multi-tenant): toda tabela de negócio tem `companyId`.
@@ -129,8 +130,171 @@ export const services = pgTable(
   (t) => [index("services_company_idx").on(t.companyId, t.name)],
 );
 
+/* ------------------------------------------------------------------ */
+/* Vendas / PDV                                                        */
+/* ------------------------------------------------------------------ */
+
+export const cashStatusEnum = pgEnum("cash_status", ["open", "closed"]);
+export const cashMovementTypeEnum = pgEnum("cash_movement_type", ["suprimento", "sangria"]);
+export const saleStatusEnum = pgEnum("sale_status", ["completed", "canceled"]);
+export const saleItemKindEnum = pgEnum("sale_item_kind", ["product", "service"]);
+export const paymentMethodEnum = pgEnum("payment_method", [
+  "dinheiro",
+  "pix",
+  "cartao_debito",
+  "cartao_credito",
+  "outro",
+]);
+export const stockReasonEnum = pgEnum("stock_reason", ["venda", "cancelamento_venda", "ajuste"]);
+
+/** Caixa: uma sessão de abertura/fechamento. Só pode haver um caixa aberto por empresa. */
+export const cashRegisters = pgTable(
+  "cash_registers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    status: cashStatusEnum("status").notNull().default("open"),
+    openedBy: uuid("opened_by").references(() => users.id, { onDelete: "set null" }),
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+    openingCents: integer("opening_cents").notNull().default(0),
+    closedBy: uuid("closed_by").references(() => users.id, { onDelete: "set null" }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    /** Dinheiro que deveria estar na gaveta no fechamento (calculado). */
+    expectedCashCents: integer("expected_cash_cents"),
+    /** Dinheiro contado na gaveta no fechamento (informado). */
+    countedCashCents: integer("counted_cash_cents"),
+    notes: text("notes"),
+    ...timestamps,
+  },
+  (t) => [
+    index("cash_registers_company_idx").on(t.companyId, t.openedAt),
+    uniqueIndex("cash_registers_one_open_uq").on(t.companyId).where(sql`status = 'open'`),
+  ],
+);
+
+/** Suprimento (entrada de troco) e sangria (retirada) de dinheiro do caixa. */
+export const cashMovements = pgTable(
+  "cash_movements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    cashRegisterId: uuid("cash_register_id")
+      .notNull()
+      .references(() => cashRegisters.id, { onDelete: "cascade" }),
+    type: cashMovementTypeEnum("type").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    notes: text("notes"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("cash_movements_register_idx").on(t.cashRegisterId)],
+);
+
+export const sales = pgTable(
+  "sales",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    /** Número sequencial da venda dentro da empresa (1, 2, 3...). */
+    number: integer("number").notNull(),
+    cashRegisterId: uuid("cash_register_id")
+      .notNull()
+      .references(() => cashRegisters.id, { onDelete: "restrict" }),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    status: saleStatusEnum("status").notNull().default("completed"),
+    subtotalCents: integer("subtotal_cents").notNull(),
+    discountCents: integer("discount_cents").notNull().default(0),
+    totalCents: integer("total_cents").notNull(),
+    /** Troco devolvido em dinheiro. */
+    changeCents: integer("change_cents").notNull().default(0),
+    notes: text("notes"),
+    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    canceledBy: uuid("canceled_by").references(() => users.id, { onDelete: "set null" }),
+    cancelReason: text("cancel_reason"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("sales_company_number_uq").on(t.companyId, t.number),
+    index("sales_company_created_idx").on(t.companyId, t.createdAt),
+    index("sales_register_idx").on(t.cashRegisterId),
+  ],
+);
+
+export const saleItems = pgTable(
+  "sale_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "cascade" }),
+    kind: saleItemKindEnum("kind").notNull(),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+    serviceId: uuid("service_id").references(() => services.id, { onDelete: "set null" }),
+    /** Nome e unidade copiados no momento da venda (o cadastro pode mudar depois). */
+    description: text("description").notNull(),
+    unit: text("unit").notNull().default("UN"),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    unitPriceCents: integer("unit_price_cents").notNull(),
+    totalCents: integer("total_cents").notNull(),
+  },
+  (t) => [index("sale_items_sale_idx").on(t.saleId)],
+);
+
+export const salePayments = pgTable(
+  "sale_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "cascade" }),
+    method: paymentMethodEnum("method").notNull(),
+    /** Valor recebido nesta forma (em dinheiro pode ser maior que o total; a diferença é o troco). */
+    amountCents: integer("amount_cents").notNull(),
+  },
+  (t) => [index("sale_payments_sale_idx").on(t.saleId)],
+);
+
+/** Histórico de entradas e saídas de estoque (auditoria). */
+export const stockMovements = pgTable(
+  "stock_movements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    /** Positivo = entrada, negativo = saída. */
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    reason: stockReasonEnum("reason").notNull(),
+    saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("stock_movements_product_idx").on(t.companyId, t.productId, t.createdAt)],
+);
+
 export type Company = typeof companies.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Service = typeof services.$inferSelect;
+export type CashRegister = typeof cashRegisters.$inferSelect;
+export type Sale = typeof sales.$inferSelect;
+export type SaleItem = typeof saleItems.$inferSelect;
+export type SalePayment = typeof salePayments.$inferSelect;
+export type PaymentMethod = (typeof paymentMethodEnum.enumValues)[number];

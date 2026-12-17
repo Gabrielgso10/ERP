@@ -1,0 +1,102 @@
+import Link from "next/link";
+import { requireSession } from "@/server/auth";
+import { listSales } from "@/server/sales";
+import { ButtonLink, Card, EmptyState, Input, PageHeader } from "@/components/ui";
+import { dayRange, formatDateTime, formatMoney, todayISO } from "@/lib/format";
+import { isUuid } from "@/lib/ids";
+import { paymentLabel } from "@/lib/sales";
+
+export const metadata = { title: "Vendas" };
+
+export default async function SalesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ de?: string; ate?: string; caixa?: string }>;
+}) {
+  const session = await requireSession();
+  const sp = await searchParams;
+  const caixa = sp.caixa && isUuid(sp.caixa) ? sp.caixa : undefined;
+  // Sem filtro de caixa, mostra o dia de hoje por padrão.
+  const de = sp.de ?? (caixa ? undefined : todayISO());
+  const ate = sp.ate ?? de;
+  const from = de ? dayRange(de)?.from : undefined;
+  const to = ate ? dayRange(ate)?.to : undefined;
+
+  const rows = await listSales(session.companyId, { from, to, cashRegisterId: caixa });
+  const completed = rows.filter((r) => r.status === "completed");
+  const total = completed.reduce((s, r) => s + r.totalCents, 0);
+
+  return (
+    <>
+      <PageHeader title="Vendas" actions={<ButtonLink href="/pdv">Nova venda</ButtonLink>} />
+      <form className="mb-4 flex flex-wrap items-end gap-2">
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-slate-600">De</span>
+          <Input type="date" name="de" defaultValue={de} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-slate-600">Até</span>
+          <Input type="date" name="ate" defaultValue={ate} />
+        </label>
+        <button className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50">Filtrar</button>
+        {caixa && <span className="text-sm text-slate-500">Filtrando por um caixa · <Link href="/vendas" className="underline">limpar</Link></span>}
+      </form>
+
+      <div className="mb-4 grid gap-4 sm:grid-cols-3">
+        <Card>
+          <p className="text-sm text-slate-500">Vendas</p>
+          <p className="text-2xl font-semibold">{completed.length}</p>
+        </Card>
+        <Card>
+          <p className="text-sm text-slate-500">Total</p>
+          <p className="text-2xl font-semibold">{formatMoney(total)}</p>
+        </Card>
+        <Card>
+          <p className="text-sm text-slate-500">Ticket médio</p>
+          <p className="text-2xl font-semibold">{formatMoney(completed.length ? Math.round(total / completed.length) : 0)}</p>
+        </Card>
+      </div>
+
+      {rows.length === 0 ? (
+        <EmptyState>Nenhuma venda no período.</EmptyState>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600">
+              <tr>
+                <th className="px-4 py-2">Nº</th>
+                <th className="px-4 py-2">Data</th>
+                <th className="px-4 py-2">Cliente</th>
+                <th className="px-4 py-2">Pagamento</th>
+                <th className="px-4 py-2 text-right">Total</th>
+                <th className="px-4 py-2">Situação</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <tr key={r.id} className={`hover:bg-slate-50 ${r.status === "canceled" ? "text-slate-400" : ""}`}>
+                  <td className="px-4 py-2">
+                    <Link href={`/vendas/${r.id}`} className="font-medium text-emerald-700 hover:underline">
+                      {r.number}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-2">{formatDateTime(r.createdAt)}</td>
+                  <td className="px-4 py-2">{r.customerName ?? "—"}</td>
+                  <td className="px-4 py-2">{r.methods.map(paymentLabel).join(", ")}</td>
+                  <td className={`px-4 py-2 text-right ${r.status === "canceled" ? "line-through" : ""}`}>{formatMoney(r.totalCents)}</td>
+                  <td className="px-4 py-2">
+                    {r.status === "canceled" ? (
+                      <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">Cancelada</span>
+                    ) : (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">Concluída</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
