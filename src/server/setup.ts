@@ -33,9 +33,56 @@ export async function seedSampleData(tx: Tx, companyId: string, segment: Segment
 
   if (modules.includes("produtos") && sample.products.length) {
     const have = await existing(schema.products);
-    const rows = sample.products.filter((x) => !have.has(x.name.toLowerCase())).map((x) => ({ ...x, companyId }));
-    if (rows.length) await tx.insert(schema.products).values(rows);
+    const rows = sample.products
+      // Insumos só fazem sentido com compras ou produção ligadas.
+      .filter((x) => x.sellable !== false || modules.includes("compras") || modules.includes("producao"))
+      .filter((x) => !have.has(x.name.toLowerCase()))
+      .map((x) => ({ ...x, companyId }));
+    if (rows.length) {
+      const inserted = await tx
+        .insert(schema.products)
+        .values(rows)
+        .returning({ id: schema.products.id, stockQty: schema.products.stockQty, costCents: schema.products.costCents });
+      // Estoque inicial entra no histórico de movimentações.
+      const moves = inserted
+        .filter((r) => Number(r.stockQty) !== 0)
+        .map((r) => ({
+          companyId,
+          productId: r.id,
+          quantity: r.stockQty,
+          balanceAfter: r.stockQty,
+          unitCostCents: r.costCents,
+          reason: "estoque_inicial" as const,
+          notes: "Exemplo do cadastro inicial",
+        }));
+      if (moves.length) await tx.insert(schema.stockMovements).values(moves);
+    }
     created.products = rows.length;
+  }
+  if (modules.includes("producao") && sample.recipes?.length) {
+    const all = await tx
+      .select({ id: schema.products.id, name: schema.products.name, recipeYield: schema.products.recipeYield })
+      .from(schema.products)
+      .where(eq(schema.products.companyId, companyId));
+    const byName = new Map(all.map((r) => [r.name.toLowerCase(), r]));
+    for (const recipe of sample.recipes) {
+      const product = byName.get(recipe.product.toLowerCase());
+      const items = recipe.items.map((i) => ({ ...i, row: byName.get(i.ingredient.toLowerCase()) }));
+      if (!product || product.recipeYield || items.some((i) => !i.row)) continue;
+      await tx.update(schema.products).set({ recipeYield: recipe.yield }).where(eq(schema.products.id, product.id));
+      await tx.insert(schema.recipeItems).values(
+        items.map((i, position) => ({ companyId, productId: product.id, ingredientId: i.row!.id, quantity: i.quantity, position })),
+      );
+    }
+  }
+  if (modules.includes("compras") && sample.suppliers?.length) {
+    const have = new Set(
+      (await tx.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.companyId, companyId))).map((r) =>
+        r.name.toLowerCase(),
+      ),
+    );
+    const rows = sample.suppliers.filter((n) => !have.has(n.toLowerCase())).map((name) => ({ companyId, name }));
+    if (rows.length) await tx.insert(schema.suppliers).values(rows);
   }
   if (modules.includes("servicos") && sample.services.length) {
     const have = await existing(schema.services);

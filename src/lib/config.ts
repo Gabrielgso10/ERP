@@ -31,10 +31,18 @@ export function navFor(company: CompanyLike, role: Role = "owner"): NavItem[] {
   const agenda = has("agenda") ? { href: "/agenda", label: t.agenda } : null;
   const profissionais = has("agenda") ? { href: "/profissionais", label: t.profissionais } : null;
 
+  const producao = has("producao") ? { href: "/producao", label: "Produção" } : null;
+
   const items = agenda
-    ? [painel, agenda, pdv, vendas, caixa, servicos, profissionais, clientes, produtos]
-    : [painel, pdv, vendas, caixa, produtos, clientes, servicos];
+    ? [painel, agenda, pdv, vendas, caixa, servicos, profissionais, clientes, produtos, producao]
+    : [painel, pdv, vendas, caixa, produtos, producao, clientes, servicos];
   if (role !== "staff") {
+    // Estoque (inventário e ajustes) e compras mexem em custo e em contas a pagar: só dono/admin.
+    if (has("produtos")) items.push({ href: "/estoque", label: "Estoque" });
+    if (has("compras")) {
+      items.push({ href: "/compras", label: "Compras" });
+      items.push({ href: "/fornecedores", label: "Fornecedores" });
+    }
     if (has("financeiro")) items.push({ href: "/financeiro", label: "Financeiro" });
     if (has("relatorios")) items.push({ href: "/relatorios", label: "Relatórios" });
     items.push({ href: "/configuracoes", label: "Configurações" });
