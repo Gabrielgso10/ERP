@@ -72,4 +72,17 @@ describe("menu", () => {
     expect(nav.find((i) => i.href === "/agenda")?.label).toBe("Horários");
     expect(nav.find((i) => i.href === "/profissionais")?.label).toBe("Barbeiros");
   });
+  it("compras e estoque só para dono/admin; produção some sem o módulo", () => {
+    const owner = hrefs(navFor({ segment: "padaria" }));
+    expect(owner).toEqual(expect.arrayContaining(["/estoque", "/compras", "/fornecedores", "/producao"]));
+    const staff = hrefs(navFor({ segment: "padaria" }, "staff"));
+    expect(staff).toContain("/producao");
+    expect(staff).not.toContain("/compras");
+    expect(staff).not.toContain("/estoque");
+    expect(hrefs(navFor({ segment: "salao" }))).not.toContain("/producao");
+    expect(hrefs(navFor({ segment: "comercio", modules: ["produtos"] }))).not.toContain("/compras");
+  });
+  it("compras e produção ligam produtos junto", () => {
+    expect(normalizeModules(["producao", "compras"])).toEqual(["produtos", "compras", "producao"]);
+  });
 });

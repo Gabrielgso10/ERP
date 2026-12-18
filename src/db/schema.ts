@@ -116,6 +116,10 @@ export const products = pgTable(
     stockQty: numeric("stock_qty", { precision: 14, scale: 3 }).notNull().default("0"),
     minStock: numeric("min_stock", { precision: 14, scale: 3 }).notNull().default("0"),
     ncm: text("ncm"), // necessário para NF-e/NFC-e
+    /** Aparece no PDV. Insumos (farinha, ovos...) ficam desmarcados: só entram em compras e receitas. */
+    sellable: boolean("sellable").notNull().default(true),
+    /** Ficha técnica: quanto uma receita rende, na unidade do produto (ex.: 2,5 KG de pão). Nulo = sem receita. */
+    recipeYield: numeric("recipe_yield", { precision: 14, scale: 3 }),
     /** Categoria (nome livre, sugerido pela tabela `categories`): Pães, Bolos, Bebidas... */
     category: text("category"),
     active: boolean("active").notNull().default(true),
@@ -183,7 +187,23 @@ export const paymentMethodEnum = pgEnum("payment_method", [
   "cartao_credito",
   "outro",
 ]);
-export const stockReasonEnum = pgEnum("stock_reason", ["venda", "cancelamento_venda", "ajuste"]);
+/**
+ * Motivo de cada movimentação de estoque. "ajuste", "perda" e "uso_interno" são os ajustes
+ * manuais (sempre com observação); "inventario" é a diferença da contagem física.
+ */
+export const stockReasonEnum = pgEnum("stock_reason", [
+  "venda",
+  "cancelamento_venda",
+  "ajuste",
+  "estoque_inicial",
+  "compra",
+  "cancelamento_compra",
+  "inventario",
+  "perda",
+  "uso_interno",
+  "producao",
+  "cancelamento_producao",
+]);
 
 /** Caixa: uma sessão de abertura/fechamento. Só pode haver um caixa aberto por empresa. */
 export const cashRegisters = pgTable(
@@ -325,11 +345,21 @@ export const stockMovements = pgTable(
     /** Positivo = entrada, negativo = saída. */
     quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
     reason: stockReasonEnum("reason").notNull(),
+    /** Saldo do produto logo depois desta movimentação. */
+    balanceAfter: numeric("balance_after", { precision: 14, scale: 3 }),
+    /** Custo unitário da entrada (compra/produção) ou o custo médio na hora da saída. */
+    unitCostCents: integer("unit_cost_cents"),
+    notes: text("notes"),
     saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
+    purchaseId: uuid("purchase_id").references((): AnyPgColumn => purchases.id, { onDelete: "set null" }),
+    productionId: uuid("production_id").references((): AnyPgColumn => productions.id, { onDelete: "set null" }),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("stock_movements_product_idx").on(t.companyId, t.productId, t.createdAt)],
+  (t) => [
+    index("stock_movements_product_idx").on(t.companyId, t.productId, t.createdAt),
+    index("stock_movements_company_idx").on(t.companyId, t.createdAt),
+  ],
 );
 
 /* ------------------------------------------------------------------ */
@@ -476,6 +506,8 @@ export const financeEntries = pgTable(
     paidAmountCents: integer("paid_amount_cents"),
     paymentMethod: paymentMethodEnum("payment_method"),
     groupId: uuid("group_id"),
+    /** Compra que gerou esta conta a pagar (entrada de mercadoria). */
+    purchaseId: uuid("purchase_id").references((): AnyPgColumn => purchases.id, { onDelete: "set null" }),
     installment: smallint("installment").notNull().default(1),
     installments: smallint("installments").notNull().default(1),
     notes: text("notes"),
@@ -486,6 +518,148 @@ export const financeEntries = pgTable(
     index("finance_entries_due_idx").on(t.companyId, t.type, t.dueDate),
     index("finance_entries_paid_idx").on(t.companyId, t.paidDate),
     index("finance_entries_group_idx").on(t.groupId),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Compras: fornecedores, pedido de compra e entrada de mercadoria      */
+/* ------------------------------------------------------------------ */
+
+export const suppliers = pgTable(
+  "suppliers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    document: text("document"), // CNPJ ou CPF, só dígitos/letras
+    contactName: text("contact_name"),
+    phone: text("phone"),
+    email: text("email"),
+    notes: text("notes"),
+    active: boolean("active").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index("suppliers_company_idx").on(t.companyId, t.name)],
+);
+
+/**
+ * Pedido de compra. "aberto" = pedido feito, mercadoria ainda não chegou (pode editar);
+ * "recebido" = entrada feita: somou no estoque, atualizou o custo médio e gerou as contas a pagar;
+ * "cancelado" = pedido desistido ou entrada estornada.
+ */
+export const purchaseStatusEnum = pgEnum("purchase_status", ["aberto", "recebido", "cancelado"]);
+
+export const purchases = pgTable(
+  "purchases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+    status: purchaseStatusEnum("status").notNull().default("aberto"),
+    orderDate: date("order_date").notNull(),
+    expectedDate: date("expected_date"),
+    /** Número da nota fiscal do fornecedor (informado na entrada). */
+    invoiceNumber: text("invoice_number"),
+    subtotalCents: integer("subtotal_cents").notNull().default(0),
+    freightCents: integer("freight_cents").notNull().default(0),
+    discountCents: integer("discount_cents").notNull().default(0),
+    totalCents: integer("total_cents").notNull().default(0),
+    notes: text("notes"),
+    receivedDate: date("received_date"),
+    receivedBy: uuid("received_by").references(() => users.id, { onDelete: "set null" }),
+    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    cancelReason: text("cancel_reason"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("purchases_company_number_uq").on(t.companyId, t.number),
+    index("purchases_company_status_idx").on(t.companyId, t.status, t.orderDate),
+    index("purchases_supplier_idx").on(t.supplierId),
+  ],
+);
+
+export const purchaseItems = pgTable(
+  "purchase_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    purchaseId: uuid("purchase_id")
+      .notNull()
+      .references(() => purchases.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+    description: text("description").notNull(),
+    unit: text("unit").notNull().default("UN"),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    unitCostCents: integer("unit_cost_cents").notNull(),
+    totalCents: integer("total_cents").notNull(),
+    position: smallint("position").notNull().default(0),
+  },
+  (t) => [index("purchase_items_purchase_idx").on(t.purchaseId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Produção (padaria): ficha técnica e ordens de produção               */
+/* ------------------------------------------------------------------ */
+
+/** Ficha técnica: insumos de uma receita do produto, na unidade do insumo, para render `products.recipeYield`. */
+export const recipeItems = pgTable(
+  "recipe_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "restrict" }),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    position: smallint("position").notNull().default(0),
+  },
+  (t) => [
+    index("recipe_items_product_idx").on(t.productId),
+    uniqueIndex("recipe_items_product_ingredient_uq").on(t.productId, t.ingredientId),
+  ],
+);
+
+/** Produção: baixa os insumos da receita e dá entrada no produto acabado, com o custo apurado. */
+export const productions = pgTable(
+  "productions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "restrict" }),
+    /** Quantas receitas foram feitas (pode ser fração, ex.: meia receita). */
+    batches: numeric("batches", { precision: 14, scale: 3 }).notNull(),
+    /** Quantidade que entrou no estoque (rendimento × receitas, ou o que realmente saiu do forno). */
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    /** Custo dos insumos consumidos (pelo custo médio de cada um na hora). */
+    totalCostCents: integer("total_cost_cents").notNull(),
+    unitCostCents: integer("unit_cost_cents").notNull(),
+    notes: text("notes"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    canceledBy: uuid("canceled_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("productions_company_number_uq").on(t.companyId, t.number),
+    index("productions_company_created_idx").on(t.companyId, t.createdAt),
   ],
 );
 
@@ -507,4 +681,10 @@ export type Category = typeof categories.$inferSelect;
 export type CategoryKind = (typeof categoryKindEnum.enumValues)[number];
 export type FinanceEntry = typeof financeEntries.$inferSelect;
 export type FinanceType = (typeof financeTypeEnum.enumValues)[number];
+export type Supplier = typeof suppliers.$inferSelect;
+export type Purchase = typeof purchases.$inferSelect;
+export type PurchaseItem = typeof purchaseItems.$inferSelect;
+export type PurchaseStatus = (typeof purchaseStatusEnum.enumValues)[number];
+export type StockReason = (typeof stockReasonEnum.enumValues)[number];
+export type Production = typeof productions.$inferSelect;
 export type AppointmentStatus = (typeof appointmentStatusEnum.enumValues)[number];

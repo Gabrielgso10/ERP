@@ -40,7 +40,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       ? db
           .select({ id: p.id, name: p.name, unit: p.unit, priceCents: p.priceCents, stockQty: p.stockQty, barcode: p.barcode, sku: p.sku })
           .from(p)
-          .where(and(eq(p.companyId, session.companyId), eq(p.active, true)))
+          .where(and(eq(p.companyId, session.companyId), eq(p.active, true), eq(p.sellable, true)))
           .orderBy(asc(p.name))
           .limit(5000)
       : Promise.resolve([]),

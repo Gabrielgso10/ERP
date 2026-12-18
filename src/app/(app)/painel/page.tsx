@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, count, eq, sql } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getCurrentCompany, requireSession } from "@/server/auth";
 import { Card, PageHeader, cx } from "@/components/ui";
@@ -11,6 +11,7 @@ import { customersWithBirthday } from "@/server/customer-history";
 import { countToday } from "@/server/agenda";
 import { revenueByDay, revenueByItem, revenueSummary } from "@/server/reports";
 import { cashFlow, openTotals } from "@/server/finance";
+import { lowStockProducts } from "@/server/stock";
 import { formatMoney, formatQuantity, todayISO } from "@/lib/format";
 import { addMonths, daysInMonth, eachDay, monthEnd, monthStart, percentChange, sumBy } from "@/lib/finance";
 
@@ -62,25 +63,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         db.select({ n: count() }).from(t).where(eq(t.companyId, company.id)).then((r) => r[0].n),
       ),
     ),
-    db
-      .select({
-        id: schema.products.id,
-        name: schema.products.name,
-        unit: schema.products.unit,
-        stockQty: schema.products.stockQty,
-        minStock: schema.products.minStock,
-      })
-      .from(schema.products)
-      .where(
-        and(
-          eq(schema.products.companyId, company.id),
-          eq(schema.products.active, true),
-          sql`${schema.products.minStock} > 0`,
-          sql`${schema.products.stockQty} <= ${schema.products.minStock}`,
-        ),
-      )
-      .orderBy(schema.products.name)
-      .limit(10),
+    has("produtos") ? lowStockProducts(company.id, 50) : [],
     revenueSummary(company.id, today, today),
     manager ? revenueSummary(company.id, mFrom, today) : null,
     manager ? revenueSummary(company.id, prevFrom, prevTo) : null,
@@ -158,6 +141,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             tone={pagar.todayCents > 0 ? "bad" : undefined}
             sub={pagar.overdueCents > 0 ? <span className="text-red-600">{formatMoney(pagar.overdueCents)} atrasado</span> : "Nada atrasado"}
             href="/financeiro?tipo=pagar"
+          />
+        )}
+        {has("produtos") && (
+          <Stat
+            label="Estoque baixo"
+            value={lowStock.length ? `${lowStock.length} produto(s)` : "Tudo em ordem"}
+            tone={lowStock.length ? "bad" : undefined}
+            sub={lowStock.length ? "No estoque mínimo ou abaixo" : "Nenhum produto no mínimo"}
+            href={manager ? "/estoque?situacao=baixo" : "/produtos"}
           />
         )}
         {!manager && <Stat label={t.clientes} value={String(nCustomers)} href="/clientes" />}
@@ -248,12 +240,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Card>
         {has("produtos") && (
           <Card>
-            <h2 className="mb-3 font-semibold">Estoque baixo</h2>
+            <h2 className="mb-3 flex items-center justify-between font-semibold">
+              Estoque baixo
+              {manager && has("compras") && lowStock.length > 0 && (
+                <Link href="/compras/nova?sugestao=1" className="text-sm font-normal text-emerald-700 hover:underline">
+                  Fazer pedido de compra
+                </Link>
+              )}
+            </h2>
             {lowStock.length === 0 ? (
               <p className="text-sm text-slate-500">Nenhum produto abaixo do estoque mínimo.</p>
             ) : (
               <ul className="divide-y divide-slate-100 text-sm">
-                {lowStock.map((item) => (
+                {lowStock.slice(0, 10).map((item) => (
                   <li key={item.id} className="flex justify-between py-2">
                     <Link href={`/produtos/${item.id}`} className="hover:underline">
                       {item.name}

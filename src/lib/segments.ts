@@ -17,12 +17,28 @@ export type Segment = (typeof SEGMENT_VALUES)[number];
 
 /* ------------------------------- módulos ------------------------------- */
 
-export const MODULE_KEYS = ["produtos", "servicos", "agenda", "financeiro", "relatorios"] as const;
+export const MODULE_KEYS = ["produtos", "compras", "producao", "servicos", "agenda", "financeiro", "relatorios"] as const;
 export type ModuleKey = (typeof MODULE_KEYS)[number];
 
 /** Vendas (PDV), caixa, clientes e painel estão sempre ligados: são o núcleo do sistema. */
 export const MODULES: { key: ModuleKey; label: string; description: string; requires?: ModuleKey[] }[] = [
-  { key: "produtos", label: "Produtos e estoque", description: "Cadastro de produtos, baixa de estoque nas vendas e aviso de estoque mínimo." },
+  {
+    key: "produtos",
+    label: "Produtos e estoque",
+    description: "Cadastro de produtos, baixa nas vendas, estoque mínimo, inventário, ajustes com motivo e histórico.",
+  },
+  {
+    key: "compras",
+    label: "Compras e fornecedores",
+    description: "Pedido de compra e entrada de mercadoria: soma no estoque, atualiza o custo e gera a conta a pagar.",
+    requires: ["produtos"],
+  },
+  {
+    key: "producao",
+    label: "Produção e ficha técnica",
+    description: "Receita de cada produto: a produção baixa os insumos e dá entrada no produto pronto, com custo e margem.",
+    requires: ["produtos"],
+  },
   { key: "servicos", label: "Serviços", description: "Cadastro de serviços com preço e duração, cobrados no PDV." },
   {
     key: "agenda",
@@ -120,6 +136,8 @@ export function termOverrides(segment: Segment, input: Record<string, string | u
 /* ------------------------------- perfis -------------------------------- */
 
 export type SampleProduct = {
+  /** Falso para insumos: não aparecem no PDV. */
+  sellable?: boolean;
   name: string;
   unit: string;
   priceCents: number;
@@ -129,6 +147,8 @@ export type SampleProduct = {
   category: string;
 };
 export type SampleService = { name: string; priceCents: number; durationMin: number; category: string };
+/** Ficha técnica de exemplo, ligando produto e insumos pelo nome. Quantidades com 3 casas. */
+export type SampleRecipe = { product: string; yield: string; items: { ingredient: string; quantity: string }[] };
 
 export type SegmentProfile = {
   label: string;
@@ -142,6 +162,10 @@ export type SegmentProfile = {
     services: SampleService[];
     /** Profissionais de exemplo; ganham expediente de terça a sábado, 9h às 19h com almoço. */
     professionals: string[];
+    /** Fichas técnicas de exemplo (módulo produção). */
+    recipes?: SampleRecipe[];
+    /** Fornecedores de exemplo (módulo compras). */
+    suppliers?: string[];
   };
   tip: string;
 };
@@ -176,6 +200,11 @@ const p = (
   minStock: min.toFixed(3),
   category,
 });
+/** Insumo: não vende no PDV, preço zero, categoria "Insumos". */
+const insumo = (name: string, unit: string, cost: number, stock: number, min: number): SampleProduct => ({
+  ...p(name, unit, 0, cost, stock, min, "Insumos"),
+  sellable: false,
+});
 const s = (name: string, price: number, durationMin: number, category: string): SampleService => ({
   name,
   priceCents: Math.round(price * 100),
@@ -187,10 +216,10 @@ export const SEGMENT_PROFILES: Record<Segment, SegmentProfile> = {
   padaria: {
     label: "Padaria / confeitaria",
     pitch: "Venda rápida no balcão, pão por quilo, estoque e encomendas.",
-    modules: ["produtos", "financeiro", "relatorios"],
+    modules: ["produtos", "compras", "producao", "financeiro", "relatorios"],
     terms: { ...BASE_TERMS, produtos: "Produtos e estoque", pdv: "Vender (balcão)" },
     categories: {
-      produto: ["Pães", "Bolos e doces", "Salgados", "Bebidas", "Frios e laticínios", "Mercearia"],
+      produto: ["Pães", "Bolos e doces", "Salgados", "Bebidas", "Frios e laticínios", "Mercearia", "Insumos"],
       servico: ["Encomendas"],
       pagar: ["Farinha e insumos", "Gás", ...PAGAR_BASE],
       receber: [...RECEBER_BASE, "Encomenda", "Venda para empresas"],
@@ -205,16 +234,36 @@ export const SEGMENT_PROFILES: Record<Segment, SegmentProfile> = {
         p("Café coado (copo)", "UN", 4.5, 1, 0, 0, "Bebidas"),
         p("Refrigerante lata 350 ml", "UN", 6, 3.2, 48, 12, "Bebidas"),
         p("Queijo muçarela", "KG", 49.9, 32, 3, 1, "Frios e laticínios"),
+        insumo("Farinha de trigo", "KG", 4.2, 50, 15),
+        insumo("Fermento biológico", "KG", 28, 2, 0.5),
+        insumo("Sal", "KG", 2.5, 5, 1),
+        insumo("Açúcar", "KG", 4.8, 10, 3),
+        insumo("Gordura vegetal", "KG", 14, 5, 1),
       ],
       services: [],
       professionals: [],
+      // Massa básica de pão francês: 1 kg de farinha rende cerca de 1,6 kg de pão.
+      recipes: [
+        {
+          product: "Pão francês",
+          yield: "1.600",
+          items: [
+            { ingredient: "Farinha de trigo", quantity: "1.000" },
+            { ingredient: "Fermento biológico", quantity: "0.020" },
+            { ingredient: "Sal", quantity: "0.020" },
+            { ingredient: "Açúcar", quantity: "0.010" },
+            { ingredient: "Gordura vegetal", quantity: "0.020" },
+          ],
+        },
+      ],
+      suppliers: ["Moinho exemplo (farinha e insumos)"],
     },
-    tip: "Confira os produtos de exemplo (pães, bolos, salgados) e ajuste preço, unidade (UN ou KG) e estoque mínimo. Depois é só abrir o caixa e vender.",
+    tip: "Confira os produtos de exemplo (pães, bolos, salgados) e ajuste preço, unidade (UN ou KG) e estoque mínimo. Os insumos (farinha, fermento...) entram pelas Compras e saem na Produção, pela ficha técnica. Depois é só abrir o caixa e vender.",
   },
   salao: {
     label: "Salão de beleza",
     pitch: "Agenda por profissional, serviços com duração e histórico de cada cliente.",
-    modules: ["servicos", "agenda", "produtos", "financeiro", "relatorios"],
+    modules: ["servicos", "agenda", "produtos", "compras", "financeiro", "relatorios"],
     terms: { ...BASE_TERMS, pdv: "Cobrar atendimento" },
     categories: {
       produto: ["Revenda", "Uso no salão"],
@@ -243,7 +292,7 @@ export const SEGMENT_PROFILES: Record<Segment, SegmentProfile> = {
   barbearia: {
     label: "Barbearia",
     pitch: "Agenda por barbeiro, combos de corte e barba e venda de produtos.",
-    modules: ["servicos", "agenda", "produtos", "financeiro", "relatorios"],
+    modules: ["servicos", "agenda", "produtos", "compras", "financeiro", "relatorios"],
     terms: { ...BASE_TERMS, profissional: "Barbeiro", profissionais: "Barbeiros", pdv: "Cobrar atendimento" },
     categories: {
       produto: ["Revenda", "Bebidas", "Uso na barbearia"],
@@ -271,7 +320,7 @@ export const SEGMENT_PROFILES: Record<Segment, SegmentProfile> = {
   comercio: {
     label: "Comércio / loja",
     pitch: "Produtos com código de barras, estoque e nota fiscal.",
-    modules: ["produtos", "financeiro", "relatorios"],
+    modules: ["produtos", "compras", "financeiro", "relatorios"],
     terms: { ...BASE_TERMS, produtos: "Produtos e estoque" },
     categories: {
       produto: ["Geral", "Promoções"],
@@ -289,7 +338,7 @@ export const SEGMENT_PROFILES: Record<Segment, SegmentProfile> = {
   outro: {
     label: "Outro tipo de negócio",
     pitch: "Comece com tudo ligado e desligue o que não usar.",
-    modules: ["produtos", "servicos", "financeiro", "relatorios"],
+    modules: ["produtos", "compras", "servicos", "financeiro", "relatorios"],
     terms: BASE_TERMS,
     categories: { produto: ["Geral"], servico: ["Geral"], pagar: PAGAR_BASE, receber: RECEBER_BASE },
     sample: { products: [], services: [], professionals: [] },

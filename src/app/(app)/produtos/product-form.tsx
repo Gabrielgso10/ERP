@@ -15,7 +15,7 @@ export function ProductForm({ product, categories = [] }: { product?: Product; c
   const v = (k: string, d?: string | number | null) => state.values?.[k] ?? (d == null ? "" : String(d));
   const e = state.errors ?? {};
   return (
-    <form action={action} className="grid max-w-3xl gap-4 md:grid-cols-6">
+    <form action={action} className="grid max-w-3xl content-start gap-4 md:grid-cols-6">
       <div className="md:col-span-6">
         <FormMessage message={state.message} ok={state.ok} />
       </div>
@@ -46,18 +46,32 @@ export function ProductForm({ product, categories = [] }: { product?: Product; c
       <Field label="Preço de venda (R$)" name="price" error={e.price} className="md:col-span-3">
         <Input name="price" inputMode="decimal" placeholder="0,00" defaultValue={v("price", product ? centsToInput(product.priceCents) : "")} />
       </Field>
-      <Field label="Custo (R$)" name="cost" error={e.cost} className="md:col-span-3">
+      <Field label="Custo (R$)" name="cost" error={e.cost} hint={product ? "Custo médio: as compras e a produção atualizam sozinhas" : undefined} className="md:col-span-3">
         <Input name="cost" inputMode="decimal" placeholder="0,00" defaultValue={v("cost", product ? centsToInput(product.costCents) : "")} />
       </Field>
-      <Field label="Estoque atual" name="stockQty" error={e.stockQty} className="md:col-span-2">
-        <Input name="stockQty" inputMode="decimal" defaultValue={v("stockQty", qty(product?.stockQty))} />
-      </Field>
+      {product ? (
+        <div className="flex flex-col gap-1 md:col-span-2">
+          <span className="text-sm font-medium text-slate-700">Estoque atual</span>
+          <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+            {qty(product.stockQty)} {product.unit}
+          </p>
+          <p className="text-xs text-slate-500">Muda por venda, compra, produção, ajuste ou inventário</p>
+        </div>
+      ) : (
+        <Field label="Estoque inicial" name="stockQty" error={e.stockQty} className="md:col-span-2">
+          <Input name="stockQty" inputMode="decimal" defaultValue={v("stockQty", "")} />
+        </Field>
+      )}
       <Field label="Estoque mínimo" name="minStock" error={e.minStock} hint="Avisa no painel quando chegar nele" className="md:col-span-2">
         <Input name="minStock" inputMode="decimal" defaultValue={v("minStock", qty(product?.minStock))} />
       </Field>
       <Field label="NCM" name="ncm" error={e.ncm} hint="8 dígitos, usado na nota fiscal" className="md:col-span-2">
         <Input name="ncm" inputMode="numeric" maxLength={8} defaultValue={v("ncm", product?.ncm ?? "")} />
       </Field>
+      <label className="flex items-center gap-2 text-sm md:col-span-6">
+        <input type="checkbox" name="sellable" defaultChecked={state.values ? state.values.sellable === "on" : (product?.sellable ?? true)} /> Vende no
+        PDV <span className="text-slate-500">(desmarque para insumos como farinha, ovos e embalagens)</span>
+      </label>
       <label className="flex items-center gap-2 text-sm md:col-span-6">
         <input type="checkbox" name="active" defaultChecked={state.values ? state.values.active === "on" : product?.active ?? true} /> Ativo
       </label>

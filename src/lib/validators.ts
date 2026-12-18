@@ -107,6 +107,8 @@ export const productSchema = z.object({
       .regex(/^\d{8}$/, "NCM deve ter 8 dígitos")
       .nullable(),
   ),
+  /** Desmarcado = insumo (não aparece no PDV). */
+  sellable: checkbox,
   active: checkbox,
 });
 

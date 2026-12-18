@@ -36,6 +36,13 @@
       "when": 1797614069627,
       "tag": "0004_segmentos",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797616260893,
+      "tag": "0005_estoque_compras",
+      "breakpoints": true
     }
   ]
 }

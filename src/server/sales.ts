@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { SessionPayload } from "@/lib/session";
+import { applyStockMove, type Tx } from "./stock";
 import { AgendaError, linkAppointmentToSale, unlinkSaleFromAppointment } from "./agenda";
 import { lineTotalCents, validateSale, type SaleInput, saleInputSchema } from "@/lib/sales";
 
@@ -166,7 +167,6 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
   });
 }
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Soma as quantidades por produto e aplica no estoque (sign -1 = saída, +1 = devolução). */
 async function moveStock(
@@ -185,11 +185,13 @@ async function moveStock(
   }
   for (const [productId, milli] of perProduct) {
     const qty = ((sign * milli) / 1000).toFixed(3);
-    await tx
-      .update(schema.products)
-      .set({ stockQty: sql`${schema.products.stockQty} + ${qty}::numeric` })
+    // Produto apagado depois da venda: não há estoque para devolver.
+    const [exists] = await tx
+      .select({ id: schema.products.id })
+      .from(schema.products)
       .where(and(eq(schema.products.companyId, companyId), eq(schema.products.id, productId)));
-    await tx.insert(schema.stockMovements).values({ companyId, productId, quantity: qty, reason, saleId, userId });
+    if (!exists) continue;
+    await applyStockMove(tx, { companyId, productId, quantity: qty, reason, saleId, userId });
   }
 }
 
