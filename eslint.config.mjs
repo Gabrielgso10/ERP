@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Protótipos têm seu próprio package.json, tsconfig e testes
+    "prototipos/**",
   ]),
 ]);
 

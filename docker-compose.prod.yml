@@ -1,0 +1,72 @@
+# Produção num servidor só (ex.: VM gratuita da Oracle Cloud).
+#   cp .env.producao.example .env   # preencha
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Sobe: Postgres, migrações, o app e o Caddy (HTTPS grátis via Let's Encrypt).
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: erp
+    volumes:
+      - erp-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d erp"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: { context: ., target: migrate }
+    environment:
+      DATABASE_URL: postgres://erp:${POSTGRES_PASSWORD}@db:5432/erp
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  app:
+    build: { context: ., target: app }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://erp:${POSTGRES_PASSWORD}@db:5432/erp
+      AUTH_SECRET: ${AUTH_SECRET:?defina AUTH_SECRET no .env}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMINIO: ${DOMINIO:?defina DOMINIO no .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [app]
+
+  # Cópia diária do banco em ./backups (guarda 14 dias). Copie a pasta para fora do servidor também.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        while true; do
+          pg_dump -h db -U erp -d erp -Fc -f /backups/erp-$$(date +%Y%m%d-%H%M).dump &&
+          find /backups -name 'erp-*.dump' -mtime +14 -delete;
+          sleep 86400;
+        done
+
+volumes:
+  erp-db:
+  caddy-data:
