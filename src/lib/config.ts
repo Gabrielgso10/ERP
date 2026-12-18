@@ -14,7 +14,18 @@ type NavItem = { href: string; label: string };
  * Adaptação por tipo de negócio: a ordem do menu e os textos mudam conforme o
  * segmento. Novos segmentos/módulos entram aqui.
  */
-export function navFor(segment: Segment): NavItem[] {
+export function navFor(segment: Segment, role: "owner" | "admin" | "staff" = "owner"): NavItem[] {
+  const base = navForSegment(segment);
+  if (role === "staff") return base;
+  return [...base, { href: "/financeiro", label: "Financeiro" }, { href: "/relatorios", label: "Relatórios" }];
+}
+
+/** Contas a pagar/receber e relatórios de faturamento ficam escondidos para funcionário. */
+export function canSeeFinance(role: string): boolean {
+  return role !== "staff";
+}
+
+function navForSegment(segment: Segment): NavItem[] {
   const clientes = { href: "/clientes", label: "Clientes" };
   const produtos = { href: "/produtos", label: segment === "padaria" ? "Produtos e estoque" : "Produtos" };
   const servicos = { href: "/servicos", label: "Serviços" };

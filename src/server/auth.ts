@@ -74,3 +74,10 @@ export const getCurrentCompany = cache(async () => {
   if (!company) redirect("/login");
   return company;
 });
+
+/** Financeiro e relatórios: só dono e administrador. Funcionário volta para o painel. */
+export async function requireManager(): Promise<SessionPayload> {
+  const session = await requireSession();
+  if (session.role === "staff") redirect("/painel");
+  return session;
+}

@@ -18,6 +18,13 @@ Nome provisório do produto: **Gestão Fácil** (troque em `src/lib/config.ts`).
   status (agendado, confirmado, atendido, faltou, cancelado), link de confirmação por WhatsApp e
   **"Cobrar no PDV"**, que abre o PDV com cliente e serviços no carrinho e marca o agendamento como atendido
 - **Vendas**: lista com filtro por data e por caixa, total e ticket médio, detalhe e cancelamento com motivo
+- **Financeiro** (dono/admin): contas a pagar e a receber com categoria, fornecedor/cliente, parcelamento
+  ou repetição mensal (conta fixa), baixa rápida ou com juros/desconto, desfazer baixa e **fluxo de caixa**
+  diário (vendas + recebidos − pagos, com previsão do que está em aberto e despesas por categoria)
+- **Relatórios de faturamento** (dono/admin): por dia, produto, serviço, profissional e forma de pagamento,
+  com atalhos de período, comparação com o período anterior e **exportação CSV** (abre no Excel)
+- **Painel**: números de hoje (faturamento, agenda, a receber/pagar e atrasados) e do mês (faturamento vs.
+  mês passado, despesas, resultado e previsão, gráfico por dia e mais vendidos)
 
 ## Stack
 
@@ -102,6 +109,15 @@ Sobe Postgres, aplica as migrações, o app e o Caddy (HTTPS). Detalhes em `docs
 - Cobrar no PDV usa o **preço atual** do serviço, não o do dia do agendamento. Cancelar a venda solta o agendamento para cobrar de novo.
 - Expediente em horário de Brasília (UTC-3).
 
+### Regras do financeiro (decisões provisórias)
+
+- Vendas do PDV não viram "contas a receber": já entram recebidas e o fluxo de caixa soma as duas fontes.
+- Cartão de crédito conta no dia da venda (não modela prazo de repasse da maquininha).
+- Sangria/suprimento não entram no fluxo (só mudam o dinheiro de lugar).
+- Faturamento por item divide o desconto da venda proporcionalmente entre os itens.
+- Faturamento por profissional usa `sales.professional_id`: vem do agendamento ao cobrar pela agenda ou é escolhido no PDV.
+- Funcionário (`staff`) não vê Financeiro nem Relatórios; no painel vê só os números do dia.
+
 ## Estrutura
 
 ```
@@ -119,7 +135,6 @@ tests/               testes
 
 ## Próximos passos sugeridos
 
-1. Agenda para salão/barbearia
-2. Financeiro (contas a receber/pagar)
-3. Emissão de NFC-e / NF-e / NFS-e via API fiscal (ex.: Focus NFe)
-4. Usuários da equipe e permissões por papel (`owner`, `admin`, `staff` já existem no banco)
+1. Comissão por profissional (a base já existe no relatório por profissional)
+2. Emissão de NFC-e / NF-e / NFS-e via API fiscal (ex.: Focus NFe)
+3. Usuários da equipe e permissões por papel (`owner`, `admin`, `staff` já existem no banco)

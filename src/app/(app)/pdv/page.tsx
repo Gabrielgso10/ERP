@@ -34,7 +34,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   const p = schema.products;
   const s = schema.services;
   const c = schema.customers;
-  const [products, services, customers] = await Promise.all([
+  const pr = schema.professionals;
+  const [products, services, customers, professionals] = await Promise.all([
     db
       .select({ id: p.id, name: p.name, unit: p.unit, priceCents: p.priceCents, stockQty: p.stockQty, barcode: p.barcode, sku: p.sku })
       .from(p)
@@ -53,6 +54,13 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       .where(and(eq(c.companyId, session.companyId), eq(c.active, true)))
       .orderBy(asc(c.name))
       .limit(5000),
+    hasAgenda(company.segment)
+      ? db
+          .select({ id: pr.id, name: pr.name })
+          .from(pr)
+          .where(and(eq(pr.companyId, session.companyId), eq(pr.active, true)))
+          .orderBy(asc(pr.name))
+      : Promise.resolve([]),
   ]);
 
   // Cobrança de um agendamento: abre o PDV com cliente e serviços já no carrinho.
@@ -68,6 +76,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
         id: a.id,
         label: `${a.customerName} · ${formatTime(when.minutes)} com ${a.professionalName}`,
         customerId: a.customerId,
+        professionalId: a.professionalId,
         serviceIds: a.serviceIds,
       };
     }
@@ -85,6 +94,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
         products={products.map((x) => ({ ...x, stockQty: Number(x.stockQty) }))}
         services={services}
         customers={customers}
+        professionals={professionals}
         servicesFirst={company.segment === "salao" || company.segment === "barbearia"}
       />
     </>

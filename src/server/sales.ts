@@ -47,6 +47,14 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
       if (!c) throw new SaleError("Cliente não encontrado.");
     }
 
+    if (input.professionalId) {
+      const [p] = await tx
+        .select({ id: schema.professionals.id })
+        .from(schema.professionals)
+        .where(and(eq(schema.professionals.companyId, companyId), eq(schema.professionals.id, input.professionalId)));
+      if (!p) throw new SaleError("Profissional não encontrado.");
+    }
+
     const productIds = [...new Set(input.items.filter((i) => i.kind === "product").map((i) => i.id))];
     const serviceIds = [...new Set(input.items.filter((i) => i.kind === "service").map((i) => i.id))];
     const [products, services] = await Promise.all([
@@ -128,6 +136,7 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
         cashRegisterId: register.id,
         customerId: input.customerId,
         userId: session.userId,
+        professionalId: input.professionalId,
         subtotalCents,
         discountCents: input.discountCents,
         totalCents,
@@ -146,7 +155,11 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
     await moveStock(tx, companyId, session.userId, sale.id, lines, -1, "venda");
 
     if (input.appointmentId) {
-      await linkAppointmentToSale(tx, companyId, input.appointmentId, sale.id);
+      const appt = await linkAppointmentToSale(tx, companyId, input.appointmentId, sale.id);
+      // Sem escolha no PDV, o faturamento vai para quem fez o atendimento.
+      if (!input.professionalId) {
+        await tx.update(s).set({ professionalId: appt.professionalId }).where(eq(s.id, sale.id));
+      }
     }
 
     return { id: sale.id, number: sale.number, totalCents, changeCents };
