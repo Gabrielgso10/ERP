@@ -6,7 +6,15 @@ Nome provisório do produto: **Gestão Fácil** (troque em `src/lib/config.ts`).
 ## O que já tem
 
 - Cadastro de empresa + login (cada empresa só enxerga os próprios dados)
-- Adaptação por tipo de negócio (menu e dicas mudam para padaria, salão, barbearia...)
+- **Cadastro inicial por tipo de negócio** (`/configurar`): padaria, salão, barbearia, loja ou outro. O segmento
+  liga os módulos certos (agenda só para quem trabalha com hora marcada), cria categorias de produtos, serviços e
+  contas e, se quiser, cadastros de exemplo (pães e salgados na padaria, corte e barba na barbearia...)
+- **Configurações** (dono/admin): liga e desliga módulos (produtos, serviços, agenda, financeiro, relatórios),
+  troca os nomes das telas ("Barbeiros", "Fregueses", "Cabeleireira"...) e gerencia as categorias.
+  Tudo que muda por segmento está em `src/lib/segments.ts`
+- **Histórico do cliente**: total gasto, ticket médio, última visita, o que mais leva, compras, atendimentos
+  (com faltas e profissional preferido), contas em aberto e **aniversário** com idade e link de parabéns no
+  WhatsApp; lista de aniversariantes em Clientes e no painel
 - Cadastros de **clientes** (CPF/CNPJ validado, inclusive CNPJ alfanumérico), **produtos** (preço, custo, estoque, estoque mínimo, EAN, NCM) e **serviços** (preço, duração)
 - Painel com contadores, vendas do dia e alerta de estoque baixo
 - **PDV (ponto de venda)**: carrinho com produtos e serviços, leitor de código de barras (`3*789...` para quantidade),

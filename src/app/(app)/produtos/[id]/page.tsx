@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireSession } from "@/server/auth";
 import { getProduct } from "@/server/products";
+import { categorySuggestions } from "@/server/setup";
 import { PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
 import { isUuid } from "@/lib/ids";
@@ -12,11 +13,12 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
   const session = await requireSession();
   const product = isUuid(id) ? await getProduct(session.companyId, id) : null;
   if (!product) notFound();
+  const categories = await categorySuggestions(session.companyId, "produto");
 
   return (
     <>
       <PageHeader title={product.name} actions={<DeleteButton action={deleteProduct.bind(null, product.id)} />} />
-      <ProductForm product={product} />
+      <ProductForm product={product} categories={categories} />
     </>
   );
 }

@@ -50,17 +50,8 @@ const checkbox = z
   .optional()
   .transform((v) => v === "on" || v === "true");
 
-export const SEGMENTS = [
-  { value: "padaria", label: "Padaria / confeitaria" },
-  { value: "salao", label: "Salão de beleza" },
-  { value: "barbearia", label: "Barbearia" },
-  { value: "comercio", label: "Comércio / loja" },
-  { value: "outro", label: "Outro" },
-] as const;
-
 export const signupSchema = z.object({
   companyName: z.string().trim().min(2, "Informe o nome da empresa"),
-  segment: z.enum(["padaria", "salao", "barbearia", "comercio", "outro"]),
   name: z.string().trim().min(2, "Informe seu nome"),
   email: z.string().trim().toLowerCase().pipe(z.email("E-mail inválido")),
   password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres"),
@@ -109,6 +100,7 @@ export const productSchema = z.object({
   cost: money("Custo"),
   stockQty: quantity("Estoque"),
   minStock: quantity("Estoque mínimo"),
+  category: optText.pipe(z.string().max(60, "Categoria muito longa").nullable()),
   ncm: optText.pipe(
     z
       .string()
@@ -127,6 +119,7 @@ export const serviceSchema = z.object({
     .min(0, "Duração inválida")
     .max(24 * 60, "Duração inválida"),
   serviceCode: optText,
+  category: optText.pipe(z.string().max(60, "Categoria muito longa").nullable()),
   active: checkbox,
 });
 

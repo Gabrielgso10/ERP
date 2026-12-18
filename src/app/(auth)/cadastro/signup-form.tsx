@@ -1,8 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Button, Field, FormMessage, Input, Select } from "@/components/ui";
-import { SEGMENTS } from "@/lib/validators";
+import { Button, Field, FormMessage, Input } from "@/components/ui";
 import { signupAction } from "../actions";
 
 export function SignupForm() {
@@ -13,15 +12,6 @@ export function SignupForm() {
       <FormMessage message={state.message} />
       <Field label="Nome da empresa" name="companyName" error={state.errors?.companyName}>
         <Input name="companyName" defaultValue={v("companyName")} required />
-      </Field>
-      <Field label="Tipo de negócio" name="segment" error={state.errors?.segment}>
-        <Select name="segment" defaultValue={v("segment", "padaria")}>
-          {SEGMENTS.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </Select>
       </Field>
       <Field label="Seu nome" name="name" error={state.errors?.name}>
         <Input name="name" defaultValue={v("name")} autoComplete="name" required />

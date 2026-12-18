@@ -5,7 +5,7 @@ import { Card, EmptyState, PageHeader, cx } from "@/components/ui";
 import { BarList, PeriodFilter, Tabs } from "@/components/period-filter";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import { addDaysISO, eachDay, formatDate, percentChange, resolvePeriod } from "@/lib/finance";
-import { hasAgenda } from "@/lib/config";
+import { hasModule } from "@/lib/segments";
 
 export const metadata = { title: "Relatórios" };
 
@@ -42,7 +42,7 @@ export default async function ReportsPage({
   const session = await requireManager();
   const company = await getCurrentCompany();
   const sp = await searchParams;
-  const views = REPORT_VIEWS.filter((v) => v.value !== "profissional" || hasAgenda(company.segment));
+  const views = REPORT_VIEWS.filter((v) => v.value !== "profissional" || hasModule(company, "agenda"));
   const view = (views.find((v) => v.value === sp.por)?.value ?? "dia") as ReportView;
   const { from, to, preset } = resolvePeriod(sp, "mes");
 

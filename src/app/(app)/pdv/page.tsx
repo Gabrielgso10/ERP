@@ -7,7 +7,7 @@ import { OpenCashForm } from "../caixa/cash-forms";
 import { Pos, type PosAppointment } from "./pos";
 import { getAppointmentForCheckout } from "@/server/agenda";
 import { canCharge, formatTime, toLocal } from "@/lib/agenda";
-import { hasAgenda } from "@/lib/config";
+import { hasModule } from "@/lib/segments";
 import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "PDV" };
@@ -36,25 +36,29 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   const c = schema.customers;
   const pr = schema.professionals;
   const [products, services, customers, professionals] = await Promise.all([
-    db
-      .select({ id: p.id, name: p.name, unit: p.unit, priceCents: p.priceCents, stockQty: p.stockQty, barcode: p.barcode, sku: p.sku })
-      .from(p)
-      .where(and(eq(p.companyId, session.companyId), eq(p.active, true)))
-      .orderBy(asc(p.name))
-      .limit(5000),
-    db
-      .select({ id: s.id, name: s.name, priceCents: s.priceCents, durationMin: s.durationMin })
-      .from(s)
-      .where(and(eq(s.companyId, session.companyId), eq(s.active, true)))
-      .orderBy(asc(s.name))
-      .limit(1000),
+    hasModule(company, "produtos")
+      ? db
+          .select({ id: p.id, name: p.name, unit: p.unit, priceCents: p.priceCents, stockQty: p.stockQty, barcode: p.barcode, sku: p.sku })
+          .from(p)
+          .where(and(eq(p.companyId, session.companyId), eq(p.active, true)))
+          .orderBy(asc(p.name))
+          .limit(5000)
+      : Promise.resolve([]),
+    hasModule(company, "servicos")
+      ? db
+          .select({ id: s.id, name: s.name, priceCents: s.priceCents, durationMin: s.durationMin })
+          .from(s)
+          .where(and(eq(s.companyId, session.companyId), eq(s.active, true)))
+          .orderBy(asc(s.name))
+          .limit(1000)
+      : Promise.resolve([]),
     db
       .select({ id: c.id, name: c.name })
       .from(c)
       .where(and(eq(c.companyId, session.companyId), eq(c.active, true)))
       .orderBy(asc(c.name))
       .limit(5000),
-    hasAgenda(company.segment)
+    hasModule(company, "agenda")
       ? db
           .select({ id: pr.id, name: pr.name })
           .from(pr)
@@ -66,7 +70,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   // Cobrança de um agendamento: abre o PDV com cliente e serviços já no carrinho.
   let appointment: PosAppointment | null = null;
   let appointmentError: string | null = null;
-  if (agendamento && isUuid(agendamento) && hasAgenda(company.segment)) {
+  if (agendamento && isUuid(agendamento) && hasModule(company, "agenda")) {
     const a = await getAppointmentForCheckout(session.companyId, agendamento);
     if (!a) appointmentError = "Agendamento não encontrado.";
     else if (!canCharge(a.status, !!a.saleId)) appointmentError = a.saleId ? "Este atendimento já foi cobrado." : "Agendamento cancelado ou com falta não pode ser cobrado.";
@@ -95,7 +99,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
         services={services}
         customers={customers}
         professionals={professionals}
-        servicesFirst={company.segment === "salao" || company.segment === "barbearia"}
+        servicesFirst={hasModule(company, "agenda")}
       />
     </>
   );

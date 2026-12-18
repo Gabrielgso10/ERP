@@ -4,7 +4,10 @@ import { db, schema } from "@/db";
 import { getCurrentCompany, requireSession } from "@/server/auth";
 import { Card, PageHeader, cx } from "@/components/ui";
 import { BarList } from "@/components/period-filter";
-import { SEGMENT_TIPS, canSeeFinance, hasAgenda } from "@/lib/config";
+import { canSeeFinance, segmentTip } from "@/lib/config";
+import { companyTerms, hasModule } from "@/lib/segments";
+import { birthdayLabel, birthdayMessage, upcomingBirthdays, whatsappLink } from "@/lib/customers";
+import { customersWithBirthday } from "@/server/customer-history";
 import { countToday } from "@/server/agenda";
 import { revenueByDay, revenueByItem, revenueSummary } from "@/server/reports";
 import { cashFlow, openTotals } from "@/server/finance";
@@ -38,10 +41,14 @@ function Stat({
   return href ? <Link href={href}>{body}</Link> : body;
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ bemvindo?: string }> }) {
   const session = await requireSession();
   const company = await getCurrentCompany();
+  const { bemvindo } = await searchParams;
+  const t = companyTerms(company);
+  const has = (m: Parameters<typeof hasModule>[1]) => hasModule(company, m);
   const manager = canSeeFinance(session.role);
+  const finance = manager && has("financeiro");
   const today = todayISO();
   const mFrom = monthStart(today);
   // Mesmo pedaço do mês passado (1 até o mesmo dia), para comparar de forma justa.
@@ -49,7 +56,7 @@ export default async function DashboardPage() {
   const prevDay = Math.min(Number(today.slice(8)), daysInMonth(Number(prevFrom.slice(0, 4)), Number(prevFrom.slice(5, 7))));
   const prevTo = `${prevFrom.slice(0, 8)}${String(prevDay).padStart(2, "0")}`;
 
-  const [counts, lowStock, day, month, prevMonth, daily, top, receber, pagar, flow] = await Promise.all([
+  const [counts, lowStock, day, month, prevMonth, daily, top, receber, pagar, flow, withBirthday] = await Promise.all([
     Promise.all(
       [schema.customers, schema.products, schema.services].map((t) =>
         db.select({ n: count() }).from(t).where(eq(t.companyId, company.id)).then((r) => r[0].n),
@@ -79,12 +86,15 @@ export default async function DashboardPage() {
     manager ? revenueSummary(company.id, prevFrom, prevTo) : null,
     manager ? revenueByDay(company.id, mFrom, today) : [],
     manager ? revenueByItem(company.id, mFrom, today, "all", 5) : [],
-    manager ? openTotals(company.id, "receber", today) : null,
-    manager ? openTotals(company.id, "pagar", today) : null,
-    manager ? cashFlow(company.id, mFrom, monthEnd(today)) : [],
+    finance ? openTotals(company.id, "receber", today) : null,
+    finance ? openTotals(company.id, "pagar", today) : null,
+    finance ? cashFlow(company.id, mFrom, monthEnd(today)) : [],
+    customersWithBirthday(company.id),
   ]);
+  const birthdays = upcomingBirthdays(withBirthday, today, 7);
+  const from = company.tradeName ?? company.name;
   const [nCustomers, nProducts, nServices] = counts;
-  const agendaToday = hasAgenda(company.segment) ? await countToday(company.id, today) : null;
+  const agendaToday = has("agenda") ? await countToday(company.id, today) : null;
   const isNew = nCustomers + nProducts + nServices < 3;
 
   const flowToDate = flow.filter((r) => r.date <= today);
@@ -100,7 +110,22 @@ export default async function DashboardPage() {
   return (
     <>
       <PageHeader title={`Olá, ${session.name.split(" ")[0]}!`} />
-      {isNew && <p className="mb-6 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{SEGMENT_TIPS[company.segment]}</p>}
+      {(isNew || bemvindo) && (
+        <p className="mb-6 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          {bemvindo ? "Tudo pronto! " : ""}
+          {segmentTip(company.segment)}
+          {manager && (
+            <>
+              {" "}
+              Módulos, nomes das telas e categorias ficam em{" "}
+              <Link href="/configuracoes" className="font-medium underline">
+                Configurações
+              </Link>
+              .
+            </>
+          )}
+        </p>
+      )}
 
       <h2 className="mb-2 text-sm font-semibold tracking-wide text-slate-500 uppercase">Hoje</h2>
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -112,7 +137,7 @@ export default async function DashboardPage() {
         />
         {agendaToday && (
           <Stat
-            label="Agenda de hoje"
+            label={`${t.agenda} de hoje`}
             value={`${agendaToday.pending} a atender`}
             sub={`${agendaToday.done} atendido(s) · ${agendaToday.noShow} falta(s)`}
             href="/agenda"
@@ -135,7 +160,7 @@ export default async function DashboardPage() {
             href="/financeiro?tipo=pagar"
           />
         )}
-        {!manager && <Stat label="Clientes" value={String(nCustomers)} href="/clientes" />}
+        {!manager && <Stat label={t.clientes} value={String(nCustomers)} href="/clientes" />}
       </div>
 
       {month && prevMonth && (
@@ -146,17 +171,17 @@ export default async function DashboardPage() {
               label="Faturamento do mês"
               value={formatMoney(month.totalCents)}
               sub={<MonthChange value={percentChange(month.totalCents, prevMonth.totalCents)} />}
-              href="/relatorios?periodo=mes"
+              href={has("relatorios") ? "/relatorios?periodo=mes" : undefined}
             />
-            <Stat label="Vendas no mês" value={String(month.count)} sub={`ticket médio ${formatMoney(month.ticketCents)}`} href="/relatorios?periodo=mes" />
-            <Stat label="Despesas pagas" value={formatMoney(monthPaid)} href="/financeiro?tipo=pagar&situacao=pagas" />
-            <Stat
+            <Stat label="Vendas no mês" value={String(month.count)} sub={`ticket médio ${formatMoney(month.ticketCents)}`} href={has("relatorios") ? "/relatorios?periodo=mes" : undefined} />
+            {finance && <Stat label="Despesas pagas" value={formatMoney(monthPaid)} href="/financeiro?tipo=pagar&situacao=pagas" />}
+            {finance && <Stat
               label="Resultado até hoje"
               value={formatMoney(monthResult)}
               tone={monthResult < 0 ? "bad" : "good"}
               sub={`Previsto no fim do mês: ${formatMoney(monthProjected)}`}
               href="/financeiro/fluxo?periodo=mes"
-            />
+            />}
           </div>
           <div className="mb-8 grid gap-6 lg:grid-cols-[1fr_22rem]">
             <Card>
@@ -188,25 +213,61 @@ export default async function DashboardPage() {
         </>
       )}
 
-      <Card>
-        <h2 className="mb-3 font-semibold">Estoque baixo</h2>
-        {lowStock.length === 0 ? (
-          <p className="text-sm text-slate-500">Nenhum produto abaixo do estoque mínimo.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100 text-sm">
-            {lowStock.map((item) => (
-              <li key={item.id} className="flex justify-between py-2">
-                <Link href={`/produtos/${item.id}`} className="hover:underline">
-                  {item.name}
-                </Link>
-                <span className="text-red-600">
-                  {formatQuantity(item.stockQty)} {item.unit} (mín. {formatQuantity(item.minStock)})
-                </span>
-              </li>
-            ))}
-          </ul>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <h2 className="mb-3 flex items-center justify-between font-semibold">
+            Aniversariantes da semana
+            <Link href="/clientes?ver=aniversariantes" className="text-sm font-normal text-emerald-700 hover:underline">
+              Ver todos
+            </Link>
+          </h2>
+          {birthdays.length === 0 ? (
+            <p className="text-sm text-slate-500">Ninguém faz aniversário nos próximos 7 dias.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 text-sm">
+              {birthdays.slice(0, 8).map(({ row, info }) => {
+                const wa = whatsappLink(row.phone, birthdayMessage(row.name, from));
+                return (
+                  <li key={row.id} className="flex items-center justify-between gap-2 py-2">
+                    <Link href={`/clientes/${row.id}`} className="hover:underline">
+                      🎂 {row.name} <span className="text-slate-500">· {info.turning} anos</span>
+                    </Link>
+                    <span className="flex items-center gap-3">
+                      <span className={info.inDays === 0 ? "font-medium text-amber-700" : "text-slate-600"}>{birthdayLabel(info)}</span>
+                      {wa && (
+                        <a href={wa} target="_blank" rel="noopener noreferrer" className="text-emerald-700 hover:underline">
+                          WhatsApp
+                        </a>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+        {has("produtos") && (
+          <Card>
+            <h2 className="mb-3 font-semibold">Estoque baixo</h2>
+            {lowStock.length === 0 ? (
+              <p className="text-sm text-slate-500">Nenhum produto abaixo do estoque mínimo.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100 text-sm">
+                {lowStock.map((item) => (
+                  <li key={item.id} className="flex justify-between py-2">
+                    <Link href={`/produtos/${item.id}`} className="hover:underline">
+                      {item.name}
+                    </Link>
+                    <span className="text-red-600">
+                      {formatQuantity(item.stockQty)} {item.unit} (mín. {formatQuantity(item.minStock)})
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
         )}
-      </Card>
+      </div>
     </>
   );
 }

@@ -58,12 +58,18 @@ export async function listGroup(companyId: string, groupId: string) {
 
 /** Categorias sugeridas + as que a empresa já usou. */
 export async function listCategories(companyId: string, type: FinanceTypeValue) {
-  const used = await db
-    .selectDistinct({ category: f.category })
-    .from(f)
-    .where(and(eq(f.companyId, companyId), eq(f.type, type), isNotNull(f.category)))
-    .limit(200);
-  const all = new Set([...DEFAULT_CATEGORIES[type], ...used.map((u) => u.category!).filter(Boolean)]);
+  const c = schema.categories;
+  const [used, own] = await Promise.all([
+    db
+      .selectDistinct({ category: f.category })
+      .from(f)
+      .where(and(eq(f.companyId, companyId), eq(f.type, type), isNotNull(f.category)))
+      .limit(200),
+    db.select({ name: c.name }).from(c).where(and(eq(c.companyId, companyId), eq(c.kind, type))),
+  ]);
+  // Categorias do segmento (Configurações); empresas sem nenhuma cadastrada usam a lista padrão.
+  const base = own.length ? own.map((o) => o.name) : DEFAULT_CATEGORIES[type];
+  const all = new Set([...base, ...used.map((u) => u.category!).filter(Boolean)]);
   return [...all].sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
 

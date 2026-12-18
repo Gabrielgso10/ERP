@@ -28,7 +28,7 @@ export async function signupAction(_prev: FormState, form: FormData): Promise<Fo
   const { user, company } = await db.transaction(async (tx) => {
     const [company] = await tx
       .insert(schema.companies)
-      .values({ name: data.companyName, segment: data.segment })
+      .values({ name: data.companyName })
       .returning();
     const [user] = await tx
       .insert(schema.users)
@@ -38,7 +38,7 @@ export async function signupAction(_prev: FormState, form: FormData): Promise<Fo
   });
 
   await createSession({ userId: user.id, companyId: company.id, role: user.role, name: user.name });
-  redirect("/painel");
+  redirect("/configurar");
 }
 
 export async function loginAction(_prev: FormState, form: FormData): Promise<FormState> {
