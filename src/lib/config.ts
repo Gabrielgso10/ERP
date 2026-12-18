@@ -1,50 +1,47 @@
+import { companyTerms, hasModule, SEGMENT_PROFILES, type Segment } from "./segments";
+
 /** Nome provisório do produto — troque aqui quando tiver a marca definida. */
 export const APP_NAME = "Gestão Fácil";
 
-export type Segment = "padaria" | "salao" | "barbearia" | "comercio" | "outro";
-
-/** Negócios de serviço com hora marcada: mostram agenda e profissionais. */
-export function hasAgenda(segment: Segment): boolean {
-  return segment === "salao" || segment === "barbearia";
-}
+export type { Segment };
 
 type NavItem = { href: string; label: string };
+type CompanyLike = Parameters<typeof companyTerms>[0];
+type Role = "owner" | "admin" | "staff";
 
-/**
- * Adaptação por tipo de negócio: a ordem do menu e os textos mudam conforme o
- * segmento. Novos segmentos/módulos entram aqui.
- */
-export function navFor(segment: Segment, role: "owner" | "admin" | "staff" = "owner"): NavItem[] {
-  const base = navForSegment(segment);
-  if (role === "staff") return base;
-  return [...base, { href: "/financeiro", label: "Financeiro" }, { href: "/relatorios", label: "Relatórios" }];
-}
-
-/** Contas a pagar/receber e relatórios de faturamento ficam escondidos para funcionário. */
+/** Contas a pagar/receber, relatórios e configurações ficam escondidos para funcionário. */
 export function canSeeFinance(role: string): boolean {
   return role !== "staff";
 }
 
-function navForSegment(segment: Segment): NavItem[] {
-  const clientes = { href: "/clientes", label: "Clientes" };
-  const produtos = { href: "/produtos", label: segment === "padaria" ? "Produtos e estoque" : "Produtos" };
-  const servicos = { href: "/servicos", label: "Serviços" };
+/**
+ * Menu da empresa: só os módulos ligados, na ordem que faz sentido para o segmento
+ * (agenda primeiro em quem trabalha com hora marcada) e com os termos da empresa.
+ */
+export function navFor(company: CompanyLike, role: Role = "owner"): NavItem[] {
+  const t = companyTerms(company);
+  const has = (m: Parameters<typeof hasModule>[1]) => hasModule(company, m);
   const painel = { href: "/painel", label: "Painel" };
-  const pdv = { href: "/pdv", label: segment === "salao" || segment === "barbearia" ? "Cobrar atendimento" : "PDV (vender)" };
+  const pdv = { href: "/pdv", label: t.pdv };
   const vendas = { href: "/vendas", label: "Vendas" };
   const caixa = { href: "/caixa", label: "Abrir/fechar caixa" };
-  if (hasAgenda(segment)) {
-    const agenda = { href: "/agenda", label: "Agenda" };
-    const profissionais = { href: "/profissionais", label: "Profissionais" };
-    return [painel, agenda, pdv, vendas, caixa, servicos, profissionais, clientes, produtos];
+  const clientes = { href: "/clientes", label: t.clientes };
+  const produtos = has("produtos") ? { href: "/produtos", label: t.produtos } : null;
+  const servicos = has("servicos") ? { href: "/servicos", label: t.servicos } : null;
+  const agenda = has("agenda") ? { href: "/agenda", label: t.agenda } : null;
+  const profissionais = has("agenda") ? { href: "/profissionais", label: t.profissionais } : null;
+
+  const items = agenda
+    ? [painel, agenda, pdv, vendas, caixa, servicos, profissionais, clientes, produtos]
+    : [painel, pdv, vendas, caixa, produtos, clientes, servicos];
+  if (role !== "staff") {
+    if (has("financeiro")) items.push({ href: "/financeiro", label: "Financeiro" });
+    if (has("relatorios")) items.push({ href: "/relatorios", label: "Relatórios" });
+    items.push({ href: "/configuracoes", label: "Configurações" });
   }
-  return [painel, pdv, vendas, caixa, produtos, clientes, servicos];
+  return items.filter((i): i is NavItem => i !== null);
 }
 
-export const SEGMENT_TIPS: Record<Segment, string> = {
-  padaria: "Comece cadastrando seus produtos (pães, bolos, salgados) com a unidade certa (UN ou KG) e o estoque mínimo.",
-  salao: "Comece cadastrando seus serviços com preço e duração e as profissionais com o horário de cada uma. Depois é só marcar na Agenda.",
-  barbearia: "Comece cadastrando seus serviços (corte, barba, combo) com preço e duração e os barbeiros com o expediente. Depois é só marcar na Agenda.",
-  comercio: "Comece cadastrando seus produtos com código de barras e NCM para emitir nota depois.",
-  outro: "Comece pelos cadastros de clientes, produtos e serviços.",
-};
+export function segmentTip(segment: Segment): string {
+  return SEGMENT_PROFILES[segment].tip;
+}

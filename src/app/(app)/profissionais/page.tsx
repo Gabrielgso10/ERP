@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireAgenda } from "@/server/agenda-guard";
+import { companyTerms } from "@/lib/segments";
 import { getProfessional, listProfessionals } from "@/server/agenda";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { formatPhone } from "@/lib/format";
@@ -8,13 +9,14 @@ import { WEEKDAYS_SHORT, formatTime } from "@/lib/agenda";
 export const metadata = { title: "Profissionais" };
 
 export default async function ProfessionalsPage() {
-  const { session } = await requireAgenda();
+  const { session, company } = await requireAgenda();
+  const t = companyTerms(company);
   const list = await listProfessionals(session.companyId);
   const rows = await Promise.all(list.map((p) => getProfessional(session.companyId, p.id)));
 
   return (
     <>
-      <PageHeader title="Profissionais" actions={<ButtonLink href="/profissionais/novo">Novo profissional</ButtonLink>} />
+      <PageHeader title={t.profissionais} actions={<ButtonLink href="/profissionais/novo">Novo {t.profissional.toLowerCase()}</ButtonLink>} />
       {rows.length === 0 ? (
         <EmptyState>Nenhum profissional cadastrado ainda. Cadastre quem atende para usar a agenda.</EmptyState>
       ) : (

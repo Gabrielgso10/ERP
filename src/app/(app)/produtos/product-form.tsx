@@ -10,7 +10,7 @@ const UNITS = ["UN", "KG", "G", "L", "ML", "CX", "PCT", "DZ"];
 
 const qty = (v?: string) => (v == null ? "" : String(Number(v)).replace(".", ","));
 
-export function ProductForm({ product }: { product?: Product }) {
+export function ProductForm({ product, categories = [] }: { product?: Product; categories?: string[] }) {
   const [state, action, pending] = useActionState(saveProduct.bind(null, product?.id ?? null), {});
   const v = (k: string, d?: string | number | null) => state.values?.[k] ?? (d == null ? "" : String(d));
   const e = state.errors ?? {};
@@ -28,6 +28,14 @@ export function ProductForm({ product }: { product?: Product }) {
             <option key={u}>{u}</option>
           ))}
         </Select>
+      </Field>
+      <Field label="Categoria" name="category" error={e.category} hint="Escolha da lista ou digite uma nova" className="md:col-span-6">
+        <Input name="category" list="produto-categories" autoComplete="off" defaultValue={v("category", product?.category ?? "")} />
+        <datalist id="produto-categories">
+          {categories.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
       </Field>
       <Field label="Código interno (SKU)" name="sku" error={e.sku} className="md:col-span-3">
         <Input name="sku" defaultValue={v("sku", product?.sku ?? "")} />

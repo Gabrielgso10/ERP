@@ -4,6 +4,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   smallint,
   numeric,
   pgEnum,
@@ -45,6 +46,15 @@ export const companies = pgTable("companies", {
   tradeName: text("trade_name"),
   cnpj: text("cnpj"),
   segment: segmentEnum("segment").notNull().default("outro"),
+  /**
+   * Módulos ligados (ver src/lib/segments.ts). Nulo = padrão do segmento.
+   * Ex.: padaria vem sem agenda; salão e barbearia vêm com agenda e profissionais.
+   */
+  modules: text("modules").array(),
+  /** Quando o dono terminou o cadastro inicial (/configurar). Nulo = ainda não configurou. */
+  onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+  /** Nomes que a empresa trocou nas telas (ex.: "Cabeleireira" no lugar de "Profissional"). Ver src/lib/segments.ts. */
+  terms: jsonb("terms").$type<Record<string, string>>(),
   ...timestamps,
 });
 
@@ -106,6 +116,8 @@ export const products = pgTable(
     stockQty: numeric("stock_qty", { precision: 14, scale: 3 }).notNull().default("0"),
     minStock: numeric("min_stock", { precision: 14, scale: 3 }).notNull().default("0"),
     ncm: text("ncm"), // necessário para NF-e/NFC-e
+    /** Categoria (nome livre, sugerido pela tabela `categories`): Pães, Bolos, Bebidas... */
+    category: text("category"),
     active: boolean("active").notNull().default(true),
     ...timestamps,
   },
@@ -126,10 +138,34 @@ export const services = pgTable(
     priceCents: integer("price_cents").notNull().default(0),
     durationMin: integer("duration_min").notNull().default(30),
     serviceCode: text("service_code"), // item da lista de serviços (NFS-e)
+    /** Categoria (nome livre, sugerido pela tabela `categories`): Cabelo, Barba, Unhas... */
+    category: text("category"),
     active: boolean("active").notNull().default(true),
     ...timestamps,
   },
   (t) => [index("services_company_idx").on(t.companyId, t.name)],
+);
+
+/**
+ * Categorias por empresa, criadas no cadastro inicial conforme o segmento e editáveis
+ * em Configurações. Produtos, serviços e contas guardam o nome (texto), então apagar
+ * uma categoria daqui não mexe nos cadastros antigos; ela só deixa de ser sugerida.
+ */
+export const categoryKindEnum = pgEnum("category_kind", ["produto", "servico", "pagar", "receber"]);
+
+export const categories = pgTable(
+  "categories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    kind: categoryKindEnum("kind").notNull(),
+    name: text("name").notNull(),
+    position: smallint("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("categories_company_kind_name_uq").on(t.companyId, t.kind, sql`lower(${t.name})`)],
 );
 
 /* ------------------------------------------------------------------ */
@@ -467,6 +503,8 @@ export type Professional = typeof professionals.$inferSelect;
 export type ProfessionalHour = typeof professionalHours.$inferSelect;
 export type Appointment = typeof appointments.$inferSelect;
 export type AppointmentService = typeof appointmentServices.$inferSelect;
+export type Category = typeof categories.$inferSelect;
+export type CategoryKind = (typeof categoryKindEnum.enumValues)[number];
 export type FinanceEntry = typeof financeEntries.$inferSelect;
 export type FinanceType = (typeof financeTypeEnum.enumValues)[number];
 export type AppointmentStatus = (typeof appointmentStatusEnum.enumValues)[number];

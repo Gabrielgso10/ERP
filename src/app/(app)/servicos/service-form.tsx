@@ -6,7 +6,7 @@ import { Button, ButtonLink, Field, FormMessage, Input } from "@/components/ui";
 import { centsToInput } from "@/lib/format";
 import { saveService } from "./actions";
 
-export function ServiceForm({ service }: { service?: Service }) {
+export function ServiceForm({ service, categories = [] }: { service?: Service; categories?: string[] }) {
   const [state, action, pending] = useActionState(saveService.bind(null, service?.id ?? null), {});
   const v = (k: string, d?: string | number | null) => state.values?.[k] ?? (d == null ? "" : String(d));
   const e = state.errors ?? {};
@@ -17,6 +17,14 @@ export function ServiceForm({ service }: { service?: Service }) {
       </div>
       <Field label="Nome *" name="name" error={e.name} className="md:col-span-6">
         <Input name="name" defaultValue={v("name", service?.name)} required />
+      </Field>
+      <Field label="Categoria" name="category" error={e.category} hint="Escolha da lista ou digite uma nova" className="md:col-span-6">
+        <Input name="category" list="servico-categories" autoComplete="off" defaultValue={v("category", service?.category ?? "")} />
+        <datalist id="servico-categories">
+          {categories.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
       </Field>
       <Field label="Preço (R$)" name="price" error={e.price} className="md:col-span-2">
         <Input name="price" inputMode="decimal" placeholder="0,00" defaultValue={v("price", service ? centsToInput(service.priceCents) : "")} />

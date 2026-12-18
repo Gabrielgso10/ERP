@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireSession } from "@/server/auth";
+import { getCurrentCompany, requireSession } from "@/server/auth";
+import { companyTerms } from "@/lib/segments";
 import { listServices } from "@/server/services";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { SearchBox } from "@/components/search-box";
@@ -9,13 +10,14 @@ export const metadata = { title: "Serviços" };
 
 export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const session = await requireSession();
+  const t = companyTerms(await getCurrentCompany());
   const { q } = await searchParams;
   const rows = await listServices(session.companyId, q);
 
   return (
     <>
-      <PageHeader title="Serviços" actions={<ButtonLink href="/servicos/novo">Novo serviço</ButtonLink>} />
-      <SearchBox q={q} placeholder="Buscar serviço" />
+      <PageHeader title={t.servicos} actions={<ButtonLink href="/servicos/novo">Novo {t.servico.toLowerCase()}</ButtonLink>} />
+      <SearchBox q={q} placeholder="Buscar por nome ou categoria" />
       {rows.length === 0 ? (
         <EmptyState>{q ? "Nenhum serviço encontrado." : "Nenhum serviço cadastrado ainda."}</EmptyState>
       ) : (
@@ -24,6 +26,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-4 py-2">Nome</th>
+                <th className="px-4 py-2">Categoria</th>
                 <th className="px-4 py-2 text-right">Preço</th>
                 <th className="px-4 py-2 text-right">Duração</th>
                 <th className="px-4 py-2">Situação</th>
@@ -37,6 +40,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
                       {r.name}
                     </Link>
                   </td>
+                  <td className="px-4 py-2 text-slate-600">{r.category ?? ""}</td>
                   <td className="px-4 py-2 text-right">{formatMoney(r.priceCents)}</td>
                   <td className="px-4 py-2 text-right">{r.durationMin} min</td>
                   <td className="px-4 py-2">

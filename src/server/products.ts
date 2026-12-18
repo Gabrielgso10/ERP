@@ -7,7 +7,7 @@ const t = schema.products;
 export async function listProducts(companyId: string, q?: string) {
   const term = q?.trim();
   const filter = term
-    ? or(ilike(t.name, `%${term}%`), ilike(t.sku, `%${term}%`), ilike(t.barcode, `%${term}%`))
+    ? or(ilike(t.name, `%${term}%`), ilike(t.sku, `%${term}%`), ilike(t.barcode, `%${term}%`), ilike(t.category, `%${term}%`))
     : undefined;
   return db.select().from(t).where(and(eq(t.companyId, companyId), filter)).orderBy(asc(t.name)).limit(200);
 }
