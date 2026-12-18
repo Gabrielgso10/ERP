@@ -41,3 +41,9 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# protótipo fiscal
+node_modules/
+*.pfx
+*.p12
+prototipos/fiscal/tmp/
