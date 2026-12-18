@@ -396,6 +396,7 @@ export async function getAppointmentForCheckout(companyId: string, id: string) {
     saleId: appt.appt.saleId,
     customerId: appt.appt.customerId,
     customerName: appt.appt.customerName,
+    professionalId: appt.appt.professionalId,
     professionalName: appt.professionalName,
     startsAt: appt.appt.startsAt,
     serviceIds: appt.services.map((s) => s.serviceId).filter((x): x is string => !!x),
@@ -408,7 +409,7 @@ export async function getAppointmentForCheckout(companyId: string, id: string) {
  */
 export async function linkAppointmentToSale(tx: Tx, companyId: string, appointmentId: string, saleId: string) {
   const [appt] = await tx
-    .select({ id: a.id, status: a.status, saleId: a.saleId })
+    .select({ id: a.id, status: a.status, saleId: a.saleId, professionalId: a.professionalId })
     .from(a)
     .where(and(eq(a.companyId, companyId), eq(a.id, appointmentId)))
     .for("update");
@@ -416,6 +417,7 @@ export async function linkAppointmentToSale(tx: Tx, companyId: string, appointme
   if (appt.saleId) throw new AgendaError("Este atendimento já foi cobrado.");
   if (!BLOCKING_STATUSES.includes(appt.status)) throw new AgendaError("Agendamento cancelado ou com falta não pode ser cobrado.");
   await tx.update(a).set({ saleId, status: "atendido" }).where(eq(a.id, appt.id));
+  return { professionalId: appt.professionalId };
 }
 
 /** Cancelou a venda: solta o agendamento para poder cobrar de novo. */

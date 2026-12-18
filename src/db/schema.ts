@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   date,
   index,
@@ -209,6 +210,11 @@ export const sales = pgTable(
       .references(() => cashRegisters.id, { onDelete: "restrict" }),
     customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    /**
+     * Profissional que atendeu (salão/barbearia). Preenchido sozinho quando a venda vem
+     * de um agendamento, ou escolhido no PDV. Base do relatório de faturamento por profissional.
+     */
+    professionalId: uuid("professional_id").references((): AnyPgColumn => professionals.id, { onDelete: "set null" }),
     status: saleStatusEnum("status").notNull().default("completed"),
     subtotalCents: integer("subtotal_cents").notNull(),
     discountCents: integer("discount_cents").notNull().default(0),
@@ -225,6 +231,7 @@ export const sales = pgTable(
     uniqueIndex("sales_company_number_uq").on(t.companyId, t.number),
     index("sales_company_created_idx").on(t.companyId, t.createdAt),
     index("sales_register_idx").on(t.cashRegisterId),
+    index("sales_professional_idx").on(t.companyId, t.professionalId),
   ],
 );
 
@@ -400,6 +407,52 @@ export const appointmentServices = pgTable(
   (t) => [index("appointment_services_appt_idx").on(t.appointmentId)],
 );
 
+/* ------------------------------------------------------------------ */
+/* Financeiro: contas a pagar e a receber                              */
+/* ------------------------------------------------------------------ */
+
+export const financeTypeEnum = pgEnum("finance_type", ["pagar", "receber"]);
+
+/**
+ * Conta a pagar (aluguel, fornecedor, luz...) ou a receber (fiado, pacote, serviço faturado).
+ * Em aberto enquanto `paidDate` é nulo; "atrasada" é calculado (vencimento < hoje).
+ * Parcelas/recorrências compartilham `groupId` e são numeradas em `installment`/`installments`.
+ * As vendas do PDV NÃO entram aqui: já são recebidas no caixa e o fluxo de caixa soma as duas fontes.
+ */
+export const financeEntries = pgTable(
+  "finance_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    type: financeTypeEnum("type").notNull(),
+    description: text("description").notNull(),
+    category: text("category"),
+    /** Fornecedor (a pagar) ou de quem receber, quando não é um cliente cadastrado. */
+    counterparty: text("counterparty"),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    amountCents: integer("amount_cents").notNull(),
+    dueDate: date("due_date").notNull(),
+    /** Data do pagamento/recebimento. Nulo = em aberto. */
+    paidDate: date("paid_date"),
+    /** Valor efetivamente pago (pode ter juros ou desconto). */
+    paidAmountCents: integer("paid_amount_cents"),
+    paymentMethod: paymentMethodEnum("payment_method"),
+    groupId: uuid("group_id"),
+    installment: smallint("installment").notNull().default(1),
+    installments: smallint("installments").notNull().default(1),
+    notes: text("notes"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [
+    index("finance_entries_due_idx").on(t.companyId, t.type, t.dueDate),
+    index("finance_entries_paid_idx").on(t.companyId, t.paidDate),
+    index("finance_entries_group_idx").on(t.groupId),
+  ],
+);
+
 export type Company = typeof companies.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
@@ -414,4 +467,6 @@ export type Professional = typeof professionals.$inferSelect;
 export type ProfessionalHour = typeof professionalHours.$inferSelect;
 export type Appointment = typeof appointments.$inferSelect;
 export type AppointmentService = typeof appointmentServices.$inferSelect;
+export type FinanceEntry = typeof financeEntries.$inferSelect;
+export type FinanceType = (typeof financeTypeEnum.enumValues)[number];
 export type AppointmentStatus = (typeof appointmentStatusEnum.enumValues)[number];

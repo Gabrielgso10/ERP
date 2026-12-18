@@ -7,7 +7,7 @@ import { NavLinks } from "./nav-links";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
   const company = await getCurrentCompany();
-  const nav = navFor(company.segment);
+  const nav = navFor(company.segment, session.role);
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 md:flex-row">

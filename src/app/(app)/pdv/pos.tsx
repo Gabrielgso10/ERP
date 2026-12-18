@@ -24,8 +24,15 @@ export type PosProduct = {
 };
 export type PosService = { id: string; name: string; priceCents: number; durationMin: number };
 export type PosCustomer = { id: string; name: string };
+export type PosProfessional = { id: string; name: string };
 /** Agendamento sendo cobrado (vem da agenda do salão/barbearia). */
-export type PosAppointment = { id: string; label: string; customerId: string | null; serviceIds: string[] };
+export type PosAppointment = {
+  id: string;
+  label: string;
+  customerId: string | null;
+  professionalId: string | null;
+  serviceIds: string[];
+};
 
 type CatalogItem = {
   key: string;
@@ -47,6 +54,7 @@ export function Pos({
   products,
   services,
   customers,
+  professionals = [],
   servicesFirst,
   appointment = null,
   notice = null,
@@ -54,6 +62,7 @@ export function Pos({
   products: PosProduct[];
   services: PosService[];
   customers: PosCustomer[];
+  professionals?: PosProfessional[];
   servicesFirst: boolean;
   appointment?: PosAppointment | null;
   notice?: string | null;
@@ -91,6 +100,7 @@ export function Pos({
   const [linked, setLinked] = useState<PosAppointment | null>(appointment);
   const [cart, setCart] = useState<CartLine[]>(initialCart);
   const [customerId, setCustomerId] = useState(appointment?.customerId ?? "");
+  const [professionalId, setProfessionalId] = useState(appointment?.professionalId ?? "");
   const [discount, setDiscount] = useState("");
   const [payments, setPayments] = useState<PaymentLine[]>([]);
   const [notes, setNotes] = useState("");
@@ -149,6 +159,7 @@ export function Pos({
     setLinked(null);
     setCart([]);
     setCustomerId("");
+    setProfessionalId("");
     setDiscount("");
     setPayments([]);
     setNotes("");
@@ -169,6 +180,7 @@ export function Pos({
         items: cart.map((l) => ({ kind: l.kind, id: l.id, quantity: parseQuantity(l.qty)! })),
         customerId: customerId || null,
         appointmentId: linked?.id ?? null,
+        professionalId: professionalId || null,
         discountCents,
         payments: paymentInputs,
         notes,
@@ -333,6 +345,19 @@ export function Pos({
               ))}
             </Select>
           </label>
+          {professionals.length > 0 && (
+            <label className="col-span-2 flex flex-col gap-1 text-sm">
+              <span className="font-medium text-slate-700">Profissional (opcional)</span>
+              <Select name="professionalId" value={professionalId} onChange={(e) => setProfessionalId(e.target.value)}>
+                <option value="">Nenhum</option>
+                {professionals.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-slate-700">Desconto (R$)</span>
             <Input name="discount" inputMode="decimal" placeholder="0,00" value={discount} onChange={(e) => setDiscount(e.target.value)} />

@@ -124,6 +124,8 @@ export const saleInputSchema = z.object({
   customerId: uuid.nullable().optional().transform((v) => v ?? null),
   /** Agendamento que está sendo cobrado (salão/barbearia). */
   appointmentId: uuid.nullable().optional().transform((v) => v ?? null),
+  /** Profissional que atendeu (opcional; vindo da agenda, o servidor usa o do agendamento). */
+  professionalId: uuid.nullable().optional().transform((v) => v ?? null),
   discountCents: cents("Desconto").default(0),
   payments: z
     .array(
