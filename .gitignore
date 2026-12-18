@@ -47,3 +47,5 @@ node_modules/
 *.pfx
 *.p12
 prototipos/fiscal/tmp/
+!.env.producao.example
+/backups

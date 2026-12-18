@@ -2,28 +2,48 @@
 //
 // Sem credenciais (provedor simulado):
 //   node --experimental-strip-types demo-homologacao.ts
-// Com a Focus NFe (homologação, sem valor fiscal):
+// Com o emissor PRÓPRIO e gratuito (direto na SEFAZ e na Sefin Nacional, homologação):
+//   CERTIFICADO=empresa.pfx SENHA_CERTIFICADO=... CNPJ_EMITENTE=... IE_EMITENTE=... \
+//   RAZAO_SOCIAL=... UF=SP MUNICIPIO_IBGE=... MUNICIPIO=... ID_CSC=1 CSC=... \
+//   node --experimental-strip-types demo-homologacao.ts --proprio
+// Com a Focus NFe (paga; homologação, sem valor fiscal):
 //   FOCUS_TOKEN_HOMOLOGACAO=... CNPJ_EMITENTE=... MUNICIPIO_IBGE=... \
 //   node --experimental-strip-types demo-homologacao.ts --focus
 import { randomUUID } from "node:crypto";
 import {
-  FocusNFe, FormaPagamento, type ProvedorFiscal, ProvedorSimulado, type Servico, type Venda,
+  criarEmissorProprio, type Emitente, FocusNFe, FormaPagamento, type ProvedorFiscal, ProvedorSimulado, type Servico,
+  type Venda,
 } from "./src/index.ts";
 
 const env = process.env;
+const emitente: Emitente = {
+  cnpj: env.CNPJ_EMITENTE ?? "00000000000191",
+  codigoMunicipioIbge: env.MUNICIPIO_IBGE ?? "3550308",
+  inscricaoMunicipal: env.INSCRICAO_MUNICIPAL || undefined,
+  razaoSocial: env.RAZAO_SOCIAL,
+  inscricaoEstadual: env.IE_EMITENTE,
+  crt: 1,
+  opcaoSimplesNacional: 3,
+  endereco: {
+    logradouro: env.LOGRADOURO ?? "RUA TESTE", numero: env.NUMERO ?? "1", bairro: env.BAIRRO ?? "CENTRO",
+    municipio: env.MUNICIPIO ?? "SAO PAULO", uf: env.UF ?? "SP", cep: env.CEP ?? "01001000",
+  },
+};
+
 let provedor: ProvedorFiscal;
-if (process.argv.includes("--focus")) {
+if (process.argv.includes("--proprio")) {
+  if (!env.CERTIFICADO || !env.SENHA_CERTIFICADO) { console.error("Defina CERTIFICADO e SENHA_CERTIFICADO."); process.exit(2); }
+  provedor = await criarEmissorProprio(emitente, {
+    certificado: env.CERTIFICADO, senha: env.SENHA_CERTIFICADO,
+    idCsc: env.ID_CSC ? Number(env.ID_CSC) : undefined, csc: env.CSC, pasta: "tmp/demo",
+  }, { ambiente: "homologacao" }); // nunca produção aqui
+} else if (process.argv.includes("--focus")) {
   if (!env.FOCUS_TOKEN_HOMOLOGACAO) { console.error("Defina FOCUS_TOKEN_HOMOLOGACAO."); process.exit(2); }
   provedor = new FocusNFe({ token: env.FOCUS_TOKEN_HOMOLOGACAO, ambiente: "homologacao" }); // nunca produção aqui
 } else {
   provedor = new ProvedorSimulado();
 }
 
-const emitente = {
-  cnpj: env.CNPJ_EMITENTE ?? "00000000000191",
-  codigoMunicipioIbge: env.MUNICIPIO_IBGE ?? "3550308",
-  inscricaoMunicipal: env.INSCRICAO_MUNICIPAL || undefined,
-};
 const sufixo = randomUUID().slice(0, 8);
 
 const venda: Venda = {

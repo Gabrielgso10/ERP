@@ -15,12 +15,30 @@ export const FormaPagamento = {
 } as const;
 export type FormaPagamento = (typeof FormaPagamento)[keyof typeof FormaPagamento];
 
+export interface Endereco {
+  logradouro: string;
+  numero: string;
+  complemento?: string;
+  bairro: string;
+  municipio: string; // nome, ex.: "São Paulo"
+  uf: string; // ex.: "SP"
+  cep: string;
+  telefone?: string;
+}
+
 export interface Emitente {
   cnpj: string;
   inscricaoMunicipal?: string;
   codigoMunicipioIbge?: string; // ex.: "3550308" (São Paulo)
   /** NFS-e nacional (opSimpNac): 1 não optante, 2 MEI, 3 ME/EPP */
   opcaoSimplesNacional?: 1 | 2 | 3;
+  // Campos abaixo só são exigidos pelo emissor próprio (a Focus guarda isso no cadastro dela)
+  razaoSocial?: string;
+  nomeFantasia?: string;
+  inscricaoEstadual?: string;
+  /** CRT da NFC-e: 1 Simples Nacional, 2 SN excesso de sublimite, 3 Regime normal, 4 MEI */
+  crt?: 1 | 2 | 3 | 4;
+  endereco?: Endereco;
 }
 
 export interface ItemVenda {
@@ -82,6 +100,10 @@ export interface ResultadoEmissao {
   chave?: string;
   urlDanfe?: string;
   urlXml?: string;
+  /** Protocolo de autorização da SEFAZ (emissor próprio; necessário para cancelar) */
+  protocolo?: string;
+  /** XML assinado (emissor próprio; guardar por 5 anos) */
+  xml?: string;
   mensagem?: string;
   bruto: unknown;
 }

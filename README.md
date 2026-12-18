@@ -36,6 +36,18 @@ Nome provisório do produto: **Gestão Fácil** (troque em `src/lib/config.ts`).
 Banco único com coluna `company_id` em todas as tabelas de negócio. A empresa vem **sempre da sessão no servidor**
 (`requireSession()` em `src/server/auth.ts`), nunca do formulário, e toda consulta, alteração e exclusão filtra por ela.
 
+## Custos: tudo gratuito
+
+O projeto foi montado para rodar sem mensalidade de terceiros:
+
+- **Software**: só bibliotecas open source; banco PostgreSQL.
+- **Nota fiscal**: emissor próprio (NFC-e direto na SEFAZ, NFS-e direto no emissor nacional do governo),
+  sem tarifa por nota. Ver `prototipos/fiscal` e `docs/emissao-fiscal-comparativo.md`.
+  O único custo fiscal é do próprio cliente: o certificado digital A1 dele (~R$ 100 a 250/ano).
+- **Hospedagem**: servidor Always Free da Oracle Cloud com Docker (`docker-compose.prod.yml`), HTTPS grátis
+  com Caddy/Let's Encrypt e backup diário. Ver `docs/hospedagem-gratuita.md`.
+  Vercel Hobby não serve: o plano grátis proíbe uso comercial.
+
 ## Rodando localmente
 
 Pré-requisitos: Node 22+ e Docker (ou um Postgres próprio).
@@ -49,6 +61,15 @@ npm run dev                   # http://localhost:3000
 ```
 
 Acesse `/cadastro` para criar a primeira empresa.
+
+### Produção (servidor gratuito)
+
+```bash
+cp .env.producao.example .env      # senha do banco, AUTH_SECRET e DOMINIO
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Sobe Postgres, aplica as migrações, o app e o Caddy (HTTPS). Detalhes em `docs/hospedagem-gratuita.md`.
 
 ### Scripts
 
