@@ -1,0 +1,117 @@
+import Link from "next/link";
+import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { requireManager } from "@/server/auth";
+import { getFiscalSettings } from "@/server/fiscal/settings";
+import { ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";
+import { PeriodFilter } from "@/components/period-filter";
+import { dayRange, formatDateTime, formatMoney } from "@/lib/format";
+import { resolvePeriod } from "@/lib/finance";
+import { FISCAL_ENV_LABELS, FISCAL_ENV_SHORT, FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
+
+export const metadata = { title: "Notas fiscais" };
+
+export default async function FiscalDocumentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ periodo?: string; de?: string; ate?: string }>;
+}) {
+  const session = await requireManager();
+  const sp = await searchParams;
+  const { from: fromIso, to: toIso, preset } = resolvePeriod(sp, "mes");
+  const from = dayRange(fromIso)!.from;
+  const to = dayRange(toIso)!.to;
+  const d = schema.fiscalDocuments;
+
+  const [settings, rows] = await Promise.all([
+    getFiscalSettings(session.companyId),
+    db
+      .select({ doc: d, saleNumber: schema.sales.number })
+      .from(d)
+      .innerJoin(schema.sales, eq(schema.sales.id, d.saleId))
+      .where(and(eq(d.companyId, session.companyId), gte(d.createdAt, from), lt(d.createdAt, to)))
+      .orderBy(desc(d.createdAt))
+      .limit(1000),
+  ]);
+  const [totals] = await db
+    .select({
+      authorized: sql<number>`coalesce(sum(${d.totalCents}) filter (where ${d.status} = 'autorizado' and ${d.environment} = 'producao'), 0)::int`,
+      count: sql<number>`count(*) filter (where ${d.status} = 'autorizado' and ${d.environment} = 'producao')::int`,
+    })
+    .from(d)
+    .where(and(eq(d.companyId, session.companyId), gte(d.createdAt, from), lt(d.createdAt, to)));
+
+  return (
+    <>
+      <PageHeader
+        title="Notas fiscais"
+        actions={
+          <ButtonLink href="/configuracoes/fiscal" variant="secondary">
+            Configurar
+          </ButtonLink>
+        }
+      />
+      <p className="mb-4 text-sm text-slate-500">
+        Ambiente: <strong>{FISCAL_ENV_LABELS[settings?.environment ?? "simulacao"]}</strong>. Notas autorizadas em
+        produção no período: <strong>{totals.count}</strong>, somando <strong>{formatMoney(totals.authorized)}</strong>.
+        Guarde os XMLs por 5 anos (eles ficam salvos aqui e no backup do banco).
+      </p>
+      <PeriodFilter basePath="/notas" from={fromIso} to={toIso} preset={preset} />
+      {rows.length === 0 ? (
+        <EmptyState>Nenhuma nota no período. As notas são emitidas pela tela de cada venda ou sozinhas no PDV.</EmptyState>
+      ) : (
+        <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600">
+              <tr>
+                <th className="px-4 py-2">Data</th>
+                <th className="px-4 py-2">Nota</th>
+                <th className="px-4 py-2">Venda</th>
+                <th className="px-4 py-2">Situação</th>
+                <th className="px-4 py-2 text-right">Valor</th>
+                <th className="px-4 py-2"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map(({ doc, saleNumber }) => (
+                <tr key={doc.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(doc.createdAt)}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">
+                    {doc.kind === "nfce" ? "NFC-e" : "NFS-e"} {doc.series}/{doc.number}
+                    {doc.environment !== "producao" && <span className="ml-1 text-xs text-slate-500">({FISCAL_ENV_SHORT[doc.environment]})</span>}
+                  </td>
+                  <td className="px-4 py-2">
+                    <Link href={`/vendas/${doc.saleId}`} className="text-emerald-700 hover:underline">
+                      nº {saleNumber}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-2">
+                    <span
+                      className={cx(
+                        "rounded-full px-2 py-0.5 text-xs font-medium",
+                        doc.status === "autorizado"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : doc.status === "rejeitado" || doc.status === "erro"
+                            ? "bg-red-100 text-red-700"
+                            : "bg-slate-100 text-slate-700",
+                      )}
+                      title={doc.message ?? undefined}
+                    >
+                      {FISCAL_STATUS_LABELS[doc.status]}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2 text-right">{formatMoney(doc.totalCents)}</td>
+                  <td className="px-4 py-2 text-right">
+                    <Link href={`/notas/${doc.id}/xml`} prefetch={false} className="text-xs text-emerald-700 hover:underline">
+                      Baixar
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}

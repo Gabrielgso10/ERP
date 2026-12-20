@@ -3,9 +3,22 @@
 Sistema de gestão (SaaS multi-empresa) para padarias, salões de beleza, barbearias e pequenos comércios.
 Nome provisório do produto: **Gestão Fácil** (troque em `src/lib/config.ts`).
 
+Versão **1.0**: pronta para uso, com a emissão fiscal pronta para homologação (falta só testar com um CNPJ e
+certificado A1 reais, veja `docs/nota-fiscal.md`).
+
 ## O que já tem
 
 - Cadastro de empresa + login (cada empresa só enxerga os próprios dados)
+- **Equipe e acessos** (`/equipe`): dono cadastra gerentes e funcionários com senha provisória (a pessoa cria a
+  dela no 1º acesso), muda papel, desativa e redefine senha. Desativar ou trocar o papel derruba a sessão na hora.
+  **Minha conta** (`/conta`): trocar nome e senha e sair de todos os aparelhos
+- **Papéis**: dono (tudo), gerente (tudo menos mexer em donos) e funcionário (vende, agenda e atende; não vê
+  custos, financeiro, relatórios, notas, equipe nem configurações). Regras em `src/lib/permissions.ts`
+- **Nota fiscal com emissor próprio** (sem tarifa por nota): NFC-e direto na SEFAZ e NFS-e nacional, configurada em
+  Configurações > Nota fiscal (dados da empresa, certificado A1 cifrado, CSC, CFOP/CSOSN/NCM padrão e código do
+  serviço). Emite pela tela da venda ou sozinho no PDV, cancela com justificativa, baixa o XML e lista as notas do
+  período em **Notas fiscais**. Ambientes: simulação (treino, sem certificado), homologação e produção
+- **Cupom para impressão** (80 mm) de cada venda; com NFC-e autorizada vira o DANFE NFC-e com chave e QR Code
 - **Cadastro inicial por tipo de negócio** (`/configurar`): padaria, salão, barbearia, loja ou outro. O segmento
   liga os módulos certos (agenda só para quem trabalha com hora marcada), cria categorias de produtos, serviços e
   contas e, se quiser, cadastros de exemplo (pães e salgados na padaria, corte e barba na barbearia...)
@@ -55,7 +68,8 @@ Nome provisório do produto: **Gestão Fácil** (troque em `src/lib/config.ts`).
 | Login | Sessão própria em cookie httpOnly (JWT assinado com `jose`) + senhas com `bcryptjs` | Simples, sem dependência externa; dá para trocar por Auth.js depois |
 | Validação | Zod | Mesmas regras no servidor e nos testes |
 | Estilo | Tailwind CSS 4 | Rápido de evoluir |
-| Testes | Vitest | Regras de negócio (dinheiro, CPF/CNPJ, validações) |
+| Testes | Vitest + Playwright | Regras de negócio (dinheiro, CPF/CNPJ, notas, permissões) e fluxos no navegador |
+| Nota fiscal | NFeWizard (`@nfewizard/nfce` e `/nfse`) | Assina e envia direto para SEFAZ/Sefin, sem tarifa |
 
 ### Multi-empresa (multi-tenant)
 
@@ -81,7 +95,7 @@ Pré-requisitos: Node 22+ e Docker (ou um Postgres próprio).
 ```bash
 cp .env.example .env          # ajuste AUTH_SECRET
 docker compose up -d          # sobe o Postgres
-npm install
+npm install                   # sem Java instalado: npm ci --ignore-scripts && npm rebuild libxmljs2 esbuild
 npm run db:migrate            # cria as tabelas
 npm run dev                   # http://localhost:3000
 ```
@@ -91,16 +105,22 @@ Acesse `/cadastro` para criar a primeira empresa.
 ### Produção (servidor gratuito)
 
 ```bash
-cp .env.producao.example .env      # senha do banco, AUTH_SECRET e DOMINIO
+cp .env.producao.example .env      # senha do banco, AUTH_SECRET, FISCAL_SECRET e DOMINIO
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-Sobe Postgres, aplica as migrações, o app e o Caddy (HTTPS). Detalhes em `docs/hospedagem-gratuita.md`.
+Sobe Postgres, aplica as migrações, o app e o Caddy (HTTPS). Detalhes em `docs/hospedagem-gratuita.md`;
+atualização, backup, restauração e monitoramento em `docs/operacao.md`.
+
+O GitHub Actions (`.github/workflows/ci.yml`) roda lint, testes, build, testes de ponta a ponta e a imagem Docker em
+cada pull request.
 
 ### Scripts
 
 - `npm run dev` / `npm run build` / `npm start`
-- `npm test` — testes (Vitest)
+- `npm test` — testes de regra de negócio (Vitest)
+- `npm run test:e2e` — testes de ponta a ponta no navegador (Playwright; rode `npm run build` antes e tenha o Postgres
+  no ar). Cobrem cadastro, caixa, venda, nota em simulação e homologação, cupom, equipe, sessão revogada e bloqueio de login
 - `npm run typecheck` / `npm run lint`
 - `npm run db:generate` — gera migração após mudar `src/db/schema.ts`
 - `npm run db:migrate` — aplica migrações
@@ -145,24 +165,39 @@ Sobe Postgres, aplica as migrações, o app e o Caddy (HTTPS). Detalhes em `docs
 - Sem o módulo Financeiro, a entrada de mercadoria não gera conta a pagar.
 - Compra com parcela já paga não pode ser estornada (desfaça a baixa no financeiro antes).
 
+### Regras de equipe e nota fiscal (decisões provisórias)
+
+- Gerente faz tudo que o dono faz, menos criar, alterar ou desativar donos. A empresa nunca fica sem um dono ativo.
+- Ninguém desativa o próprio acesso nem muda o próprio papel.
+- Qualquer usuário emite a nota da venda; só dono/gerente cancela nota. Só o dono liga o ambiente de produção.
+- Cancelar a venda não cancela a nota sozinho (a tela avisa).
+- Número rejeitado pela SEFAZ não é reaproveitado (a próxima tentativa usa o número seguinte); a inutilização
+  desses números ainda é manual.
+
 ## Estrutura
 
 ```
 src/
   app/(auth)/        login, cadastro e ações de autenticação
-  app/(app)/         área logada: painel, clientes, produtos, serviços
+  app/(setup)/       cadastro inicial e criação de senha no 1º acesso
+  app/(app)/         área logada (painel, PDV, vendas, cadastros, estoque, financeiro, notas, equipe...)
+  app/(print)/       cupom para impressão
+  app/api/health/    healthcheck (Docker e monitoramento)
   components/        componentes de interface
   db/                schema do banco (Drizzle) e conexão
-  lib/               formatação BR, validações, config por segmento
-  server/            consultas sempre filtradas por empresa
+  lib/               regras puras: formatação BR, validações, segmentos, permissões, fiscal
+  server/            consultas sempre filtradas por empresa; server/fiscal = envio das notas
   proxy.ts           redireciona quem não está logado
 drizzle/             migrações SQL
-tests/               testes
+tests/               testes de regra de negócio (Vitest)
+e2e/                 testes de ponta a ponta (Playwright)
+docs/                nota fiscal, hospedagem gratuita e operação
 ```
 
 ## Próximos passos sugeridos
 
-1. Recebimento parcial de pedido de compra e importação do XML da NF-e do fornecedor
+1. Homologar a nota fiscal com um CNPJ e certificado A1 reais (roteiro em `docs/nota-fiscal.md`), depois
+   contingência offline e inutilização de números
 2. Comissão por profissional (a base já existe no relatório por profissional)
-3. Emissão de NFC-e / NF-e / NFS-e via API fiscal (ex.: Focus NFe)
-4. Usuários da equipe e permissões por papel (`owner`, `admin`, `staff` já existem no banco)
+3. Recebimento parcial de pedido de compra e importação do XML da NF-e do fornecedor
+4. Cobrança da assinatura dos clientes do SaaS (planos, período de teste e bloqueio por inadimplência)

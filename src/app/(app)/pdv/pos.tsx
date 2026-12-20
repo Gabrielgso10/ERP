@@ -201,6 +201,14 @@ export function Pos({
           </p>
         )}
         {linked && <p className="mb-4 text-sm text-emerald-700">Agendamento marcado como atendido.</p>}
+        {done.fiscal.map((f) => (
+          <p
+            key={f.kind}
+            className={`mb-3 rounded-md px-3 py-2 text-sm ${f.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}
+          >
+            {f.kind === "nfce" ? "NFC-e" : "NFS-e"}: {f.ok ? "emitida" : f.message}
+          </p>
+        ))}
         <div className="flex justify-center gap-2">
           {linked && (
             <Link href="/agenda" className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">
@@ -213,6 +221,14 @@ export function Pos({
           <Link href={`/vendas/${done.id}`} className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">
             Ver venda
           </Link>
+          <a
+            href={`/vendas/${done.id}/cupom`}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50"
+          >
+            Imprimir cupom
+          </a>
         </div>
       </Card>
     );

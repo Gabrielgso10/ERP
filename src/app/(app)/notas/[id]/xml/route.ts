@@ -1,0 +1,34 @@
+import { and, eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { getSession } from "@/server/auth";
+import { isUuid } from "@/lib/ids";
+
+/** Download do XML autorizado (ou do JSON montado, em simulação/rejeição). */
+export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const session = await getSession();
+  if (!session) return new Response("Não autorizado", { status: 401 });
+  const { id } = await ctx.params;
+  if (!isUuid(id)) return new Response("Não encontrado", { status: 404 });
+  const d = schema.fiscalDocuments;
+  const [doc] = await db
+    .select()
+    .from(d)
+    .where(and(eq(d.id, id), eq(d.companyId, session.companyId)))
+    .limit(1);
+  if (!doc) return new Response("Não encontrado", { status: 404 });
+  const base = `${doc.kind}-${doc.series}-${doc.number}${doc.environment === "producao" ? "" : "-" + doc.environment}`;
+  if (doc.xml) {
+    return new Response(doc.xml, {
+      headers: {
+        "Content-Type": "application/xml; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${doc.accessKey ?? base}.xml"`,
+      },
+    });
+  }
+  return new Response(JSON.stringify(doc.payload, null, 2), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${base}.json"`,
+    },
+  });
+}

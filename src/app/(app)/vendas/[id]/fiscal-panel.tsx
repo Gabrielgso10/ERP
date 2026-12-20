@@ -1,0 +1,135 @@
+"use client";
+
+import { useActionState, useState, useTransition } from "react";
+import Link from "next/link";
+import { Button, Card, Field, FormMessage, Input, cx } from "@/components/ui";
+import type { FormState } from "@/lib/validators";
+import { cancelDocumentAction, emitDocumentAction } from "./fiscal-actions";
+
+export type PanelDoc = {
+  id: string;
+  kind: "nfce" | "nfse";
+  status: string;
+  statusLabel: string;
+  environment: string;
+  number: number;
+  series: string;
+  total: string;
+  accessKey: string | null;
+  message: string | null;
+  createdAt: string;
+  cancelReason: string | null;
+};
+
+const KIND = { nfce: "NFC-e", nfse: "NFS-e" } as const;
+
+function statusClass(s: string) {
+  if (s === "autorizado") return "bg-emerald-100 text-emerald-800";
+  if (s === "simulado") return "bg-sky-100 text-sky-800";
+  if (s === "processando") return "bg-amber-100 text-amber-800";
+  if (s === "cancelado") return "bg-slate-200 text-slate-700";
+  return "bg-red-100 text-red-700";
+}
+
+function CancelDoc({ doc, saleId }: { doc: PanelDoc; saleId: string }) {
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState(cancelDocumentAction.bind(null, doc.id, saleId), {});
+  if (!open) {
+    return (
+      <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => setOpen(true)}>
+        Cancelar nota
+      </button>
+    );
+  }
+  return (
+    <form action={action} className="mt-2 flex flex-wrap items-end gap-2">
+      <Field label="Justificativa (mín. 15 caracteres)" name="reason" error={state.errors?.reason} className="min-w-64 flex-1">
+        <Input name="reason" minLength={15} maxLength={255} required />
+      </Field>
+      <Button variant="danger" disabled={pending}>
+        {pending ? "Cancelando..." : "Confirmar cancelamento"}
+      </Button>
+      <div className="w-full">
+        <FormMessage message={state.message} ok={state.ok} />
+      </div>
+    </form>
+  );
+}
+
+export function FiscalPanel({
+  saleId,
+  docs,
+  canEmit,
+  canCancel,
+  hint,
+}: {
+  saleId: string;
+  docs: PanelDoc[];
+  canEmit: ("nfce" | "nfse")[];
+  canCancel: boolean;
+  hint?: string;
+}) {
+  const [result, setResult] = useState<FormState>({});
+  const [pending, start] = useTransition();
+
+  return (
+    <Card>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Nota fiscal</h2>
+        <div className="flex flex-wrap gap-2">
+          {canEmit.map((kind) => (
+            <Button
+              key={kind}
+              type="button"
+              disabled={pending}
+              onClick={() => start(async () => setResult(await emitDocumentAction(saleId, kind)))}
+            >
+              {pending ? "Emitindo..." : `Emitir ${KIND[kind]}`}
+            </Button>
+          ))}
+          <a
+            href={`/vendas/${saleId}/cupom`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Imprimir cupom
+          </a>
+        </div>
+      </div>
+      <FormMessage message={result.message} ok={result.ok} />
+      {hint && <p className="mb-2 text-sm text-slate-500">{hint}</p>}
+      {docs.length === 0 ? (
+        <p className="text-sm text-slate-500">Nenhuma nota emitida para esta venda.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100 text-sm">
+          {docs.map((doc) => (
+            <li key={doc.id} className="py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong>
+                  {KIND[doc.kind]} nº {doc.number}
+                </strong>
+                <span className="text-slate-500">série {doc.series}</span>
+                <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", statusClass(doc.status))}>{doc.statusLabel}</span>
+                {doc.environment !== "produção" && (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{doc.environment}</span>
+                )}
+                <span className="ml-auto">{doc.total}</span>
+              </div>
+              <p className="text-xs text-slate-500">{doc.createdAt}</p>
+              {doc.accessKey && <p className="font-mono text-xs break-all text-slate-600">Chave: {doc.accessKey}</p>}
+              {doc.message && <p className={cx("text-xs", doc.status === "rejeitado" ? "text-red-700" : "text-slate-600")}>{doc.message}</p>}
+              {doc.cancelReason && <p className="text-xs text-slate-600">Motivo do cancelamento: {doc.cancelReason}</p>}
+              <div className="mt-1 flex gap-3">
+                <Link href={`/notas/${doc.id}/xml`} prefetch={false} className="text-xs text-emerald-700 hover:underline">
+                  Baixar {doc.status === "autorizado" || doc.status === "cancelado" ? "XML" : "dados (JSON)"}
+                </Link>
+                {canCancel && (doc.status === "autorizado" || doc.status === "simulado") && <CancelDoc doc={doc} saleId={saleId} />}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}

@@ -9,3 +9,6 @@ prototipos/fiscal/tmp
 *.pfx
 *.p12
 backups
+e2e
+test-results
+playwright-report

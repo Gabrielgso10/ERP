@@ -38,7 +38,7 @@ Cuidados com a Oracle:
 5. Baixe o ERP e configure:
    ```bash
    git clone https://github.com/Gabrielgso10/ERP.git && cd ERP
-   cp .env.producao.example .env   # preencha senha, AUTH_SECRET e DOMINIO
+   cp .env.producao.example .env   # preencha senha, AUTH_SECRET, FISCAL_SECRET e DOMINIO
    docker compose -f docker-compose.prod.yml up -d --build
    ```
 6. Acesse `https://SEU_DOMINIO/cadastro`.
@@ -60,10 +60,12 @@ O serviço `backup` grava um `pg_dump` por dia em `./backups` e apaga os com mai
 Copie essa pasta para fora do servidor (o Object Storage da Oracle tem 20 GB grátis, ou um
 Google Drive com `rclone`). Restaurar: `pg_restore -h localhost -U erp -d erp --clean arquivo.dump`.
 
+Mais detalhes de operação (monitoramento, restauração, chaves) em `docs/operacao.md`.
+
 ## Quando vai deixar de ser grátis
 
 - Muitos clientes ou exigência de alta disponibilidade (dois servidores, banco gerenciado).
-- Certificados A1 dos clientes guardados no servidor pedem cuidado extra (criptografia e backup).
+- Certificados A1 dos clientes já ficam cifrados no banco (`FISCAL_SECRET`); guarde essa chave fora do servidor.
 - Suporte: o plano grátis da Oracle não tem atendimento.
 
 ## Fontes

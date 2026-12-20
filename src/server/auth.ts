@@ -12,6 +12,8 @@ import {
   verifySession,
   type SessionPayload,
 } from "@/lib/session";
+import { isManager } from "@/lib/permissions";
+import type { User } from "@/db/schema";
 
 export async function hashPassword(password: string) {
   return bcrypt.hash(password, 10);
@@ -21,12 +23,19 @@ export async function verifyPassword(password: string, hash: string) {
   return bcrypt.compare(password, hash);
 }
 
-export async function createSession(payload: SessionPayload) {
-  const token = await signSession(payload);
+/** Cria o cookie de sessão de um usuário (lido do banco, para levar papel e versão atuais). */
+export async function createSession(user: Pick<User, "id" | "companyId" | "role" | "name" | "sessionVersion">) {
+  const token = await signSession({
+    userId: user.id,
+    companyId: user.companyId,
+    role: user.role,
+    name: user.name,
+    ver: user.sessionVersion,
+  });
   const store = await cookies();
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" && process.env.INSECURE_COOKIES !== "1",
     sameSite: "lax",
     path: "/",
     maxAge: SESSION_TTL_SECONDS,
@@ -38,13 +47,24 @@ export async function destroySession() {
   store.delete(SESSION_COOKIE);
 }
 
-/** Sessão atual (ou null). Confere no banco se o usuário ainda está ativo. */
-export const getSession = cache(async (): Promise<SessionPayload | null> => {
+export type CurrentSession = SessionPayload & { mustChangePassword: boolean };
+
+/**
+ * Sessão atual (ou null). Confere no banco a cada requisição: usuário ativo, mesma empresa e
+ * mesma versão de sessão. Papel e nome vêm do banco, então trocar o papel de alguém vale na hora.
+ */
+export const getSession = cache(async (): Promise<CurrentSession | null> => {
   const store = await cookies();
   const session = await verifySession(store.get(SESSION_COOKIE)?.value);
   if (!session) return null;
   const [user] = await db
-    .select({ id: schema.users.id })
+    .select({
+      id: schema.users.id,
+      role: schema.users.role,
+      name: schema.users.name,
+      sessionVersion: schema.users.sessionVersion,
+      mustChangePassword: schema.users.mustChangePassword,
+    })
     .from(schema.users)
     .where(
       and(
@@ -54,11 +74,12 @@ export const getSession = cache(async (): Promise<SessionPayload | null> => {
       ),
     )
     .limit(1);
-  return user ? session : null;
+  if (!user || user.sessionVersion !== session.ver) return null;
+  return { ...session, role: user.role, name: user.name, mustChangePassword: user.mustChangePassword };
 });
 
 /** Use em toda página/ação autenticada: redireciona para /login se não houver sessão. */
-export async function requireSession(): Promise<SessionPayload> {
+export async function requireSession(): Promise<CurrentSession> {
   const session = await getSession();
   if (!session) redirect("/login");
   return session;
@@ -75,9 +96,9 @@ export const getCurrentCompany = cache(async () => {
   return company;
 });
 
-/** Financeiro e relatórios: só dono e administrador. Funcionário volta para o painel. */
-export async function requireManager(): Promise<SessionPayload> {
+/** Financeiro, relatórios, equipe e configurações: só dono e administrador. Funcionário volta para o painel. */
+export async function requireManager(): Promise<CurrentSession> {
   const session = await requireSession();
-  if (session.role === "staff") redirect("/painel");
+  if (!isManager(session.role)) redirect("/painel");
   return session;
 }

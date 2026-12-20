@@ -6,6 +6,7 @@ import {
   parseMoneyToCents,
   parseQuantity,
 } from "./format";
+import { passwordProblem } from "./permissions";
 
 /** Campo de texto opcional: string vazia vira null. */
 const optText = z
@@ -50,11 +51,17 @@ const checkbox = z
   .optional()
   .transform((v) => v === "on" || v === "true");
 
+/** Senha nova: mínimo 8 caracteres, com letras e números (ver src/lib/permissions.ts). */
+export const passwordField = z.string().superRefine((v, ctx) => {
+  const problem = passwordProblem(v);
+  if (problem) ctx.addIssue({ code: "custom", message: problem });
+});
+
 export const signupSchema = z.object({
   companyName: z.string().trim().min(2, "Informe o nome da empresa"),
   name: z.string().trim().min(2, "Informe seu nome"),
   email: z.string().trim().toLowerCase().pipe(z.email("E-mail inválido")),
-  password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres"),
+  password: passwordField,
 });
 
 export const loginSchema = z.object({
@@ -107,6 +114,8 @@ export const productSchema = z.object({
       .regex(/^\d{8}$/, "NCM deve ter 8 dígitos")
       .nullable(),
   ),
+  cfop: optText.pipe(z.string().regex(/^\d{4}$/, "CFOP tem 4 dígitos").nullable()),
+  csosn: optText.pipe(z.string().regex(/^\d{3}$/, "CSOSN tem 3 dígitos").nullable()),
   /** Desmarcado = insumo (não aparece no PDV). */
   sellable: checkbox,
   active: checkbox,
@@ -120,7 +129,7 @@ export const serviceSchema = z.object({
     .int("Duração inválida")
     .min(0, "Duração inválida")
     .max(24 * 60, "Duração inválida"),
-  serviceCode: optText,
+  serviceCode: optText.pipe(z.string().regex(/^\d{6}$/, "Código de tributação nacional tem 6 dígitos (ex.: 060101)").nullable()),
   category: optText.pipe(z.string().max(60, "Categoria muito longa").nullable()),
   active: checkbox,
 });

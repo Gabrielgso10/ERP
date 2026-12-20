@@ -32,7 +32,13 @@ export function ServiceForm({ service, categories = [] }: { service?: Service; c
       <Field label="Duração (minutos)" name="durationMin" error={e.durationMin} className="md:col-span-2">
         <Input name="durationMin" type="number" min={0} step={5} defaultValue={v("durationMin", service?.durationMin ?? 30)} />
       </Field>
-      <Field label="Código do serviço (NFS-e)" name="serviceCode" error={e.serviceCode} hint="Opcional por enquanto" className="md:col-span-2">
+      <Field
+        label="Código de tributação (NFS-e)"
+        name="serviceCode"
+        error={e.serviceCode}
+        hint="6 dígitos. Vazio = padrão da empresa"
+        className="md:col-span-2"
+      >
         <Input name="serviceCode" defaultValue={v("serviceCode", service?.serviceCode ?? "")} />
       </Field>
       <label className="flex items-center gap-2 text-sm md:col-span-6">

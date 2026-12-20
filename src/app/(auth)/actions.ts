@@ -4,7 +4,11 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { createSession, destroySession, hashPassword, verifyPassword } from "@/server/auth";
+import { clientIp, loginLockMinutes, recordLoginAttempt } from "@/server/rate-limit";
 import { formToObject, loginSchema, signupSchema, zodErrors, type FormState } from "@/lib/validators";
+
+// Hash de uma senha qualquer, usado quando o e-mail não existe (tempo de resposta igual).
+const DUMMY_HASH = "$2b$10$ZTF33ku1bdvjiIdZ//5oI.yxgFzx8l4MINGqiNlRS7PTqUqkHa1i2";
 
 function withoutPassword(form: FormData) {
   const values = formToObject(form);
@@ -25,7 +29,7 @@ export async function signupAction(_prev: FormState, form: FormData): Promise<Fo
   if (existing) return { errors: { email: "Já existe uma conta com este e-mail" }, values: withoutPassword(form) };
 
   const passwordHash = await hashPassword(data.password);
-  const { user, company } = await db.transaction(async (tx) => {
+  const { user } = await db.transaction(async (tx) => {
     const [company] = await tx
       .insert(schema.companies)
       .values({ name: data.companyName })
@@ -37,7 +41,7 @@ export async function signupAction(_prev: FormState, form: FormData): Promise<Fo
     return { user, company };
   });
 
-  await createSession({ userId: user.id, companyId: company.id, role: user.role, name: user.name });
+  await createSession(user);
   redirect("/configurar");
 }
 
@@ -45,16 +49,31 @@ export async function loginAction(_prev: FormState, form: FormData): Promise<For
   const parsed = loginSchema.safeParse(formToObject(form));
   if (!parsed.success) return { errors: zodErrors(parsed.error), values: withoutPassword(form) };
 
-  const [user] = await db
-    .select()
-    .from(schema.users)
-    .where(eq(schema.users.email, parsed.data.email))
-    .limit(1);
-  const ok = user && user.active && (await verifyPassword(parsed.data.password, user.passwordHash));
-  if (!ok) return { message: "E-mail ou senha incorretos", values: withoutPassword(form) };
+  const { email, password } = parsed.data;
+  const ip = await clientIp();
+  const lock = await loginLockMinutes(email, ip);
+  if (lock > 0) {
+    return {
+      message: `Muitas tentativas erradas. Tente de novo em ${lock} minuto${lock > 1 ? "s" : ""}.`,
+      values: withoutPassword(form),
+    };
+  }
 
-  await createSession({ userId: user.id, companyId: user.companyId, role: user.role, name: user.name });
-  redirect("/painel");
+  const [user] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
+  // Compara mesmo sem usuário, para não revelar pelo tempo de resposta quais e-mails existem.
+  const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !ok || !user.active) {
+    await recordLoginAttempt(email, ip, false);
+    return {
+      message: user && ok && !user.active ? "Seu acesso foi desativado. Fale com o dono da empresa." : "E-mail ou senha incorretos",
+      values: withoutPassword(form),
+    };
+  }
+
+  await recordLoginAttempt(email, ip, true);
+  await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, user.id));
+  await createSession(user);
+  redirect(user.mustChangePassword ? "/trocar-senha" : "/painel");
 }
 
 export async function logoutAction() {

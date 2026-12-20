@@ -68,6 +68,12 @@ export function ProductForm({ product, categories = [] }: { product?: Product; c
       <Field label="NCM" name="ncm" error={e.ncm} hint="8 dígitos, usado na nota fiscal" className="md:col-span-2">
         <Input name="ncm" inputMode="numeric" maxLength={8} defaultValue={v("ncm", product?.ncm ?? "")} />
       </Field>
+      <Field label="CFOP" name="cfop" error={e.cfop} hint="Vazio = padrão da empresa" className="md:col-span-2">
+        <Input name="cfop" inputMode="numeric" maxLength={4} defaultValue={v("cfop", product?.cfop ?? "")} />
+      </Field>
+      <Field label="CSOSN" name="csosn" error={e.csosn} hint="Vazio = padrão da empresa" className="md:col-span-2">
+        <Input name="csosn" inputMode="numeric" maxLength={3} defaultValue={v("csosn", product?.csosn ?? "")} />
+      </Field>
       <label className="flex items-center gap-2 text-sm md:col-span-6">
         <input type="checkbox" name="sellable" defaultChecked={state.values ? state.values.sellable === "on" : (product?.sellable ?? true)} /> Vende no
         PDV <span className="text-slate-500">(desmarque para insumos como farinha, ovos e embalagens)</span>

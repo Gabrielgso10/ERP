@@ -12,6 +12,8 @@ export type SessionPayload = {
   companyId: string;
   role: "owner" | "admin" | "staff";
   name: string;
+  /** users.session_version no momento do login. Se mudar no banco, o cookie deixa de valer. */
+  ver: number;
 };
 
 function getKey() {
@@ -40,6 +42,7 @@ export async function verifySession(token: string | undefined): Promise<SessionP
       companyId: payload.companyId,
       role: payload.role as SessionPayload["role"],
       name: String(payload.name ?? ""),
+      ver: typeof payload.ver === "number" ? payload.ver : 0,
     };
   } catch {
     return null;

@@ -49,3 +49,10 @@ node_modules/
 prototipos/fiscal/tmp/
 !.env.producao.example
 /backups
+
+# testes de ponta a ponta
+/test-results/
+/playwright-report/
+.ccr-ca.crt
+*.pfx
+*.p12

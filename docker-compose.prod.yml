@@ -32,6 +32,11 @@ services:
     environment:
       DATABASE_URL: postgres://erp:${POSTGRES_PASSWORD}@db:5432/erp
       AUTH_SECRET: ${AUTH_SECRET:?defina AUTH_SECRET no .env}
+      # Chave que cifra certificados A1 e CSC no banco. Não troque depois de enviar certificados.
+      FISCAL_SECRET: ${FISCAL_SECRET:?defina FISCAL_SECRET no .env}
+    volumes:
+      # Logs e XMLs de retorno do emissor fiscal (os XMLs autorizados também ficam no banco).
+      - fiscal-data:/app/data/fiscal
     depends_on:
       migrate: { condition: service_completed_successfully }
 
@@ -46,7 +51,8 @@ services:
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
-    depends_on: [app]
+    depends_on:
+      app: { condition: service_healthy }
 
   # Cópia diária do banco em ./backups (guarda 14 dias). Copie a pasta para fora do servidor também.
   backup:
@@ -70,3 +76,4 @@ services:
 volumes:
   erp-db:
   caddy-data:
+  fiscal-data:

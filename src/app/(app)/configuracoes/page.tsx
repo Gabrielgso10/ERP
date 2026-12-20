@@ -1,6 +1,6 @@
 import { getCurrentCompany, requireManager } from "@/server/auth";
 import { listCategoryRows } from "@/server/setup";
-import { Card, PageHeader } from "@/components/ui";
+import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { SetupForm } from "@/components/setup-form";
 import { companyModules, companyTerms } from "@/lib/segments";
 import { saveSettings } from "./actions";
@@ -15,7 +15,19 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Configurações" />
+      <PageHeader
+        title="Configurações"
+        actions={
+          <>
+            <ButtonLink href="/configuracoes/fiscal" variant="secondary">
+              Nota fiscal
+            </ButtonLink>
+            <ButtonLink href="/equipe" variant="secondary">
+              Equipe e acessos
+            </ButtonLink>
+          </>
+        }
+      />
       <div className="flex max-w-4xl flex-col gap-10">
         <SetupForm
           action={saveSettings}

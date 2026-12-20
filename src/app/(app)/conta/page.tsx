@@ -1,0 +1,46 @@
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { requireSession } from "@/server/auth";
+import { Button, Card, PageHeader } from "@/components/ui";
+import { ROLE_LABELS } from "@/lib/permissions";
+import { ChangePasswordForm, ProfileForm } from "./account-forms";
+import { logoutEverywhere } from "./actions";
+
+export const metadata = { title: "Minha conta" };
+
+export default async function AccountPage() {
+  const session = await requireSession();
+  const [user] = await db
+    .select({ email: schema.users.email })
+    .from(schema.users)
+    .where(eq(schema.users.id, session.userId))
+    .limit(1);
+
+  return (
+    <>
+      <PageHeader title="Minha conta" />
+      <p className="mb-6 text-sm text-slate-500">
+        {user?.email} · {ROLE_LABELS[session.role]}
+      </p>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <h2 className="mb-4 font-semibold">Dados</h2>
+          <ProfileForm name={session.name} />
+        </Card>
+        <Card>
+          <h2 className="mb-4 font-semibold">Trocar senha</h2>
+          <ChangePasswordForm />
+        </Card>
+        <Card className="lg:col-span-2">
+          <h2 className="mb-1 font-semibold">Sair de todos os aparelhos</h2>
+          <p className="mb-3 text-sm text-slate-500">
+            Use se esqueceu o sistema aberto em outro computador ou celular. Você também sai deste.
+          </p>
+          <form action={logoutEverywhere}>
+            <Button variant="secondary">Sair de todos os aparelhos</Button>
+          </form>
+        </Card>
+      </div>
+    </>
+  );
+}

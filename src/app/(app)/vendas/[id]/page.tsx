@@ -6,6 +6,11 @@ import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
 import { paymentLabel } from "@/lib/sales";
 import { CancelSaleForm } from "./cancel-form";
+import { FiscalPanel } from "./fiscal-panel";
+import { listSaleDocuments } from "@/server/fiscal/emit";
+import { getFiscalSettings } from "@/server/fiscal/settings";
+import { FISCAL_ENV_SHORT, FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
+import { isManager } from "@/lib/permissions";
 
 export const metadata = { title: "Venda" };
 
@@ -16,6 +21,17 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   if (!data) notFound();
   const { sale, items, payments } = data;
   const canceled = sale.status === "canceled";
+  const [docs, fiscal] = await Promise.all([listSaleDocuments(session.companyId, sale.id), getFiscalSettings(session.companyId)]);
+  const activeKinds = new Set(docs.filter((d) => ["simulado", "processando", "autorizado"].includes(d.status)).map((d) => d.kind));
+  const hasProducts = items.some((i) => i.kind === "product");
+  const hasServices = items.some((i) => i.kind === "service");
+  const canEmit: ("nfce" | "nfse")[] = canceled
+    ? []
+    : [
+        ...(fiscal?.nfceEnabled && hasProducts && !activeKinds.has("nfce") ? (["nfce"] as const) : []),
+        ...(fiscal?.nfseEnabled && hasServices && !activeKinds.has("nfse") ? (["nfse"] as const) : []),
+      ];
+  const authorizedOpen = docs.some((d) => d.status === "autorizado");
 
   return (
     <>
@@ -119,6 +135,34 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             </dl>
           </Card>
         </div>
+      </div>
+      <div className="mt-6">
+        <FiscalPanel
+          saleId={sale.id}
+          canEmit={canEmit}
+          canCancel={isManager(session.role)}
+          hint={
+            !fiscal || (!fiscal.nfceEnabled && !fiscal.nfseEnabled)
+              ? "A emissão de notas está desligada. Ligue em Configurações > Nota fiscal."
+              : canceled && authorizedOpen
+                ? "Esta venda foi cancelada, mas a nota continua autorizada. Cancele a nota também."
+                : undefined
+          }
+          docs={docs.map((d) => ({
+            id: d.id,
+            kind: d.kind,
+            status: d.status,
+            statusLabel: FISCAL_STATUS_LABELS[d.status] ?? d.status,
+            environment: FISCAL_ENV_SHORT[d.environment],
+            number: d.number,
+            series: d.series,
+            total: formatMoney(d.totalCents),
+            accessKey: d.accessKey,
+            message: d.message,
+            createdAt: formatDateTime(d.createdAt),
+            cancelReason: d.cancelReason,
+          }))}
+        />
       </div>
       {!canceled && data.cashOpen && session.role !== "staff" && (
         <Card className="mt-6">

@@ -70,9 +70,32 @@ export const users = pgTable(
     passwordHash: text("password_hash").notNull(),
     role: roleEnum("role").notNull().default("staff"),
     active: boolean("active").notNull().default(true),
+    /**
+     * Versão da sessão: sobe quando a senha muda, o papel muda ou o usuário é desativado.
+     * Cookies emitidos com versão antiga deixam de valer na hora (logout em todos os aparelhos).
+     */
+    sessionVersion: integer("session_version").notNull().default(0),
+    /** Precisa trocar a senha no próximo acesso (senha provisória criada pelo dono). */
+    mustChangePassword: boolean("must_change_password").notNull().default(false),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_uq").on(t.email), index("users_company_idx").on(t.companyId)],
+);
+
+/**
+ * Tentativas de login (para bloquear força bruta). A chave é o e-mail e, separadamente, o IP.
+ * Linhas antigas são apagadas sozinhas no próximo login (ver src/server/rate-limit.ts).
+ */
+export const loginAttempts = pgTable(
+  "login_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: text("key").notNull(),
+    success: boolean("success").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("login_attempts_key_idx").on(t.key, t.createdAt)],
 );
 
 export const customers = pgTable(
@@ -116,6 +139,9 @@ export const products = pgTable(
     stockQty: numeric("stock_qty", { precision: 14, scale: 3 }).notNull().default("0"),
     minStock: numeric("min_stock", { precision: 14, scale: 3 }).notNull().default("0"),
     ncm: text("ncm"), // necessário para NF-e/NFC-e
+    /** CFOP e CSOSN próprios do produto (nulo = padrão da empresa em Configurações > Nota fiscal). */
+    cfop: text("cfop"),
+    csosn: text("csosn"),
     /** Aparece no PDV. Insumos (farinha, ovos...) ficam desmarcados: só entram em compras e receitas. */
     sellable: boolean("sellable").notNull().default(true),
     /** Ficha técnica: quanto uma receita rende, na unidade do produto (ex.: 2,5 KG de pão). Nulo = sem receita. */
@@ -663,6 +689,124 @@ export const productions = pgTable(
   ],
 );
 
+/* ------------------------------------------------------------------ */
+/* Nota fiscal (emissor próprio: NFC-e na SEFAZ e NFS-e nacional)      */
+/* ------------------------------------------------------------------ */
+
+/** simulacao = monta e valida a nota sem enviar (para treinar e demonstrar, sem certificado). */
+export const fiscalEnvironmentEnum = pgEnum("fiscal_environment", ["simulacao", "homologacao", "producao"]);
+export const fiscalKindEnum = pgEnum("fiscal_kind", ["nfce", "nfse"]);
+export const fiscalStatusEnum = pgEnum("fiscal_status", [
+  "simulado",
+  "processando",
+  "autorizado",
+  "rejeitado",
+  "cancelado",
+  "erro",
+]);
+
+/** Dados fiscais da empresa (um registro por empresa). Segredos ficam cifrados (AES-256-GCM). */
+export const fiscalSettings = pgTable("fiscal_settings", {
+  companyId: uuid("company_id")
+    .primaryKey()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  environment: fiscalEnvironmentEnum("environment").notNull().default("simulacao"),
+  nfceEnabled: boolean("nfce_enabled").notNull().default(false),
+  nfseEnabled: boolean("nfse_enabled").notNull().default(false),
+  /** Emite sozinho ao finalizar a venda no PDV. */
+  autoEmit: boolean("auto_emit").notNull().default(false),
+  legalName: text("legal_name"),
+  tradeName: text("trade_name"),
+  cnpj: text("cnpj"),
+  stateRegistration: text("state_registration"),
+  municipalRegistration: text("municipal_registration"),
+  /** CRT: 1 Simples Nacional, 2 SN excesso de sublimite, 4 MEI. (3 = regime normal, ainda não suportado.) */
+  crt: smallint("crt").notNull().default(1),
+  /** NFS-e nacional (opSimpNac): 1 não optante, 2 MEI, 3 ME/EPP. */
+  simplesOption: smallint("simples_option").notNull().default(3),
+  cityIbge: text("city_ibge"),
+  street: text("street"),
+  number: text("number"),
+  complement: text("complement"),
+  district: text("district"),
+  city: text("city"),
+  state: text("state"),
+  zipCode: text("zip_code"),
+  phone: text("phone"),
+  nfceSeries: text("nfce_series").notNull().default("1"),
+  dpsSeries: text("dps_series").notNull().default("1"),
+  cscId: integer("csc_id"),
+  cscEnc: text("csc_enc"),
+  defaultCfop: text("default_cfop").notNull().default("5102"),
+  defaultCsosn: text("default_csosn").notNull().default("102"),
+  defaultNcm: text("default_ncm"),
+  /** cTribNac padrão dos serviços (ex.: 060101 = cabeleireiros, barbeiros). Confirmar com o contador. */
+  defaultServiceCode: text("default_service_code"),
+  certEnc: text("cert_enc"),
+  certPasswordEnc: text("cert_password_enc"),
+  certSubject: text("cert_subject"),
+  certValidTo: timestamp("cert_valid_to", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+/** Numeração própria por empresa, tipo, série e ambiente (UPDATE ... RETURNING: nunca repete). */
+export const fiscalSequences = pgTable(
+  "fiscal_sequences",
+  {
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    kind: fiscalKindEnum("kind").notNull(),
+    series: text("series").notNull(),
+    environment: fiscalEnvironmentEnum("environment").notNull(),
+    lastNumber: integer("last_number").notNull().default(0),
+  },
+  (t) => [uniqueIndex("fiscal_sequences_uq").on(t.companyId, t.kind, t.series, t.environment)],
+);
+
+/** Notas emitidas (ou tentadas). O XML autorizado precisa ser guardado por 5 anos. */
+export const fiscalDocuments = pgTable(
+  "fiscal_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "restrict" }),
+    kind: fiscalKindEnum("kind").notNull(),
+    environment: fiscalEnvironmentEnum("environment").notNull(),
+    status: fiscalStatusEnum("status").notNull(),
+    series: text("series").notNull(),
+    number: integer("number").notNull(),
+    totalCents: integer("total_cents").notNull(),
+    accessKey: text("access_key"),
+    protocol: text("protocol"),
+    /** URL do QR Code da NFC-e (consulta pública). */
+    qrCodeUrl: text("qr_code_url"),
+    xml: text("xml"),
+    /** Dados enviados ao emissor (para auditoria e para reenviar). */
+    payload: jsonb("payload"),
+    message: text("message"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    cancelReason: text("cancel_reason"),
+    ...timestamps,
+  },
+  (t) => [
+    index("fiscal_documents_company_idx").on(t.companyId, t.createdAt),
+    index("fiscal_documents_sale_idx").on(t.saleId),
+    // Uma nota válida por venda e tipo (rejeitadas e com erro podem ser refeitas).
+    uniqueIndex("fiscal_documents_one_active_uq")
+      .on(t.saleId, t.kind)
+      .where(sql`status in ('simulado', 'processando', 'autorizado')`),
+  ],
+);
+
 export type Company = typeof companies.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
@@ -688,3 +832,9 @@ export type PurchaseStatus = (typeof purchaseStatusEnum.enumValues)[number];
 export type StockReason = (typeof stockReasonEnum.enumValues)[number];
 export type Production = typeof productions.$inferSelect;
 export type AppointmentStatus = (typeof appointmentStatusEnum.enumValues)[number];
+export type FiscalSettings = typeof fiscalSettings.$inferSelect;
+export type FiscalDocument = typeof fiscalDocuments.$inferSelect;
+export type FiscalEnvironment = (typeof fiscalEnvironmentEnum.enumValues)[number];
+export type FiscalStatus = (typeof fiscalStatusEnum.enumValues)[number];
+export type FiscalKind = (typeof fiscalKindEnum.enumValues)[number];
+export type Role = (typeof roleEnum.enumValues)[number];
