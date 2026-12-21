@@ -1,0 +1,279 @@
+import "server-only";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import type { SessionPayload } from "@/lib/session";
+import { applyStockMove, type Tx } from "./stock";
+import { AgendaError, linkAppointmentToSale, unlinkSaleFromAppointment } from "./agenda";
+import { lineTotalCents, validateSale, type SaleInput, saleInputSchema } from "@/lib/sales";
+
+/** Erro de regra de negócio: a mensagem pode ser mostrada ao usuário. */
+export class SaleError extends Error {}
+
+const s = schema.sales;
+
+/**
+ * Registra a venda numa única transação: confere o caixa aberto, busca preços no
+ * cadastro (nunca confia no navegador), grava itens e pagamentos e baixa o estoque.
+ * Estoque pode ficar negativo: a venda não é bloqueada, o PDV só avisa.
+ */
+export async function createSale(session: SessionPayload, raw: SaleInput) {
+  try {
+    return await createSaleTx(session, raw);
+  } catch (err) {
+    if (err instanceof AgendaError) throw new SaleError(err.message);
+    throw err;
+  }
+}
+
+async function createSaleTx(session: SessionPayload, raw: SaleInput) {
+  const parsed = saleInputSchema.safeParse(raw);
+  if (!parsed.success) throw new SaleError(parsed.error.issues[0]?.message ?? "Dados inválidos");
+  const input = parsed.data;
+  const companyId = session.companyId;
+
+  return db.transaction(async (tx) => {
+    // Trava o caixa aberto: serializa as vendas da empresa (numeração e baixa de estoque).
+    const [register] = await tx
+      .select({ id: schema.cashRegisters.id })
+      .from(schema.cashRegisters)
+      .where(and(eq(schema.cashRegisters.companyId, companyId), eq(schema.cashRegisters.status, "open")))
+      .for("update");
+    if (!register) throw new SaleError("Abra o caixa antes de vender.");
+
+    if (input.customerId) {
+      const [c] = await tx
+        .select({ id: schema.customers.id })
+        .from(schema.customers)
+        .where(and(eq(schema.customers.companyId, companyId), eq(schema.customers.id, input.customerId)));
+      if (!c) throw new SaleError("Cliente não encontrado.");
+    }
+
+    if (input.professionalId) {
+      const [p] = await tx
+        .select({ id: schema.professionals.id })
+        .from(schema.professionals)
+        .where(and(eq(schema.professionals.companyId, companyId), eq(schema.professionals.id, input.professionalId)));
+      if (!p) throw new SaleError("Profissional não encontrado.");
+    }
+
+    const productIds = [...new Set(input.items.filter((i) => i.kind === "product").map((i) => i.id))];
+    const serviceIds = [...new Set(input.items.filter((i) => i.kind === "service").map((i) => i.id))];
+    const [products, services] = await Promise.all([
+      productIds.length
+        ? tx
+            .select()
+            .from(schema.products)
+            .where(
+              and(
+                eq(schema.products.companyId, companyId),
+                eq(schema.products.active, true),
+                inArray(schema.products.id, productIds),
+              ),
+            )
+        : [],
+      serviceIds.length
+        ? tx
+            .select()
+            .from(schema.services)
+            .where(
+              and(
+                eq(schema.services.companyId, companyId),
+                eq(schema.services.active, true),
+                inArray(schema.services.id, serviceIds),
+              ),
+            )
+        : [],
+    ]);
+    const productMap = new Map(products.map((p) => [p.id, p]));
+    const serviceMap = new Map(services.map((x) => [x.id, x]));
+
+    const lines = input.items.map((item) => {
+      if (item.kind === "product") {
+        const p = productMap.get(item.id);
+        if (!p) throw new SaleError("Um dos produtos não existe mais ou está inativo.");
+        return {
+          kind: "product" as const,
+          productId: p.id,
+          serviceId: null,
+          description: p.name,
+          unit: p.unit,
+          quantity: item.quantity,
+          unitPriceCents: p.priceCents,
+          totalCents: lineTotalCents(item.quantity, p.priceCents),
+        };
+      }
+      const sv = serviceMap.get(item.id);
+      if (!sv) throw new SaleError("Um dos serviços não existe mais ou está inativo.");
+      return {
+        kind: "service" as const,
+        productId: null,
+        serviceId: sv.id,
+        description: sv.name,
+        unit: "UN",
+        quantity: item.quantity,
+        unitPriceCents: sv.priceCents,
+        totalCents: lineTotalCents(item.quantity, sv.priceCents),
+      };
+    });
+
+    const error = validateSale(lines, input.discountCents, input.payments);
+    if (error) throw new SaleError(error);
+
+    const subtotalCents = lines.reduce((acc, l) => acc + l.totalCents, 0);
+    const totalCents = subtotalCents - input.discountCents;
+    const paidCents = input.payments.reduce((acc, p) => acc + p.amountCents, 0);
+    const changeCents = paidCents - totalCents;
+
+    const [{ next }] = await tx
+      .select({ next: sql<number>`coalesce(max(${s.number}), 0)::int + 1` })
+      .from(s)
+      .where(eq(s.companyId, companyId));
+
+    const [sale] = await tx
+      .insert(s)
+      .values({
+        companyId,
+        number: next,
+        cashRegisterId: register.id,
+        customerId: input.customerId,
+        userId: session.userId,
+        professionalId: input.professionalId,
+        subtotalCents,
+        discountCents: input.discountCents,
+        totalCents,
+        changeCents,
+        notes: input.notes,
+      })
+      .returning({ id: s.id, number: s.number });
+
+    await tx.insert(schema.saleItems).values(lines.map((l) => ({ ...l, companyId, saleId: sale.id })));
+    if (input.payments.length) {
+      await tx
+        .insert(schema.salePayments)
+        .values(input.payments.map((p) => ({ ...p, companyId, saleId: sale.id })));
+    }
+
+    await moveStock(tx, companyId, session.userId, sale.id, lines, -1, "venda");
+
+    if (input.appointmentId) {
+      const appt = await linkAppointmentToSale(tx, companyId, input.appointmentId, sale.id);
+      // Sem escolha no PDV, o faturamento vai para quem fez o atendimento.
+      if (!input.professionalId) {
+        await tx.update(s).set({ professionalId: appt.professionalId }).where(eq(s.id, sale.id));
+      }
+    }
+
+    return { id: sale.id, number: sale.number, totalCents, changeCents };
+  });
+}
+
+
+/** Soma as quantidades por produto e aplica no estoque (sign -1 = saída, +1 = devolução). */
+async function moveStock(
+  tx: Tx,
+  companyId: string,
+  userId: string,
+  saleId: string,
+  lines: { productId: string | null; quantity: string }[],
+  sign: 1 | -1,
+  reason: "venda" | "cancelamento_venda",
+) {
+  const perProduct = new Map<string, number>();
+  for (const l of lines) {
+    if (!l.productId) continue;
+    perProduct.set(l.productId, (perProduct.get(l.productId) ?? 0) + Math.round(Number(l.quantity) * 1000));
+  }
+  for (const [productId, milli] of perProduct) {
+    const qty = ((sign * milli) / 1000).toFixed(3);
+    // Produto apagado depois da venda: não há estoque para devolver.
+    const [exists] = await tx
+      .select({ id: schema.products.id })
+      .from(schema.products)
+      .where(and(eq(schema.products.companyId, companyId), eq(schema.products.id, productId)));
+    if (!exists) continue;
+    await applyStockMove(tx, { companyId, productId, quantity: qty, reason, saleId, userId });
+  }
+}
+
+/** Cancela a venda e devolve os produtos ao estoque. Só enquanto o caixa da venda estiver aberto. */
+export async function cancelSale(session: SessionPayload, saleId: string, reason: string) {
+  const companyId = session.companyId;
+  await db.transaction(async (tx) => {
+    const [sale] = await tx
+      .select({ id: s.id, status: s.status, cashRegisterId: s.cashRegisterId })
+      .from(s)
+      .where(and(eq(s.companyId, companyId), eq(s.id, saleId)))
+      .for("update");
+    if (!sale) throw new SaleError("Venda não encontrada.");
+    if (sale.status === "canceled") throw new SaleError("Esta venda já foi cancelada.");
+
+    const [register] = await tx
+      .select({ status: schema.cashRegisters.status })
+      .from(schema.cashRegisters)
+      .where(eq(schema.cashRegisters.id, sale.cashRegisterId));
+    if (register?.status !== "open") throw new SaleError("O caixa desta venda já foi fechado; não é possível cancelar.");
+
+    await tx
+      .update(s)
+      .set({ status: "canceled", canceledAt: new Date(), canceledBy: session.userId, cancelReason: reason })
+      .where(eq(s.id, sale.id));
+
+    const items = await tx
+      .select({ productId: schema.saleItems.productId, quantity: schema.saleItems.quantity })
+      .from(schema.saleItems)
+      .where(eq(schema.saleItems.saleId, sale.id));
+    await moveStock(tx, companyId, session.userId, sale.id, items, 1, "cancelamento_venda");
+    // Se veio da agenda, o atendimento volta a poder ser cobrado.
+    await unlinkSaleFromAppointment(tx, companyId, sale.id);
+  });
+}
+
+export type SalesFilter = { from?: Date; to?: Date; cashRegisterId?: string };
+
+export async function listSales(companyId: string, filter: SalesFilter = {}) {
+  const conds = [eq(s.companyId, companyId)];
+  if (filter.from) conds.push(gte(s.createdAt, filter.from));
+  if (filter.to) conds.push(lt(s.createdAt, filter.to));
+  if (filter.cashRegisterId) conds.push(eq(s.cashRegisterId, filter.cashRegisterId));
+
+  const rows = await db
+    .select({
+      id: s.id,
+      number: s.number,
+      createdAt: s.createdAt,
+      status: s.status,
+      totalCents: s.totalCents,
+      customerName: schema.customers.name,
+      methods: sql<string[]>`coalesce((select array_agg(distinct p.method::text) from sale_payments p where p.sale_id = "sales"."id"), '{}')`,
+    })
+    .from(s)
+    .leftJoin(schema.customers, eq(schema.customers.id, s.customerId))
+    .where(and(...conds))
+    .orderBy(desc(s.createdAt))
+    .limit(500);
+  return rows;
+}
+
+export async function getSale(companyId: string, id: string) {
+  const [sale] = await db
+    .select({
+      sale: s,
+      customerName: schema.customers.name,
+      userName: schema.users.name,
+    })
+    .from(s)
+    .leftJoin(schema.customers, eq(schema.customers.id, s.customerId))
+    .leftJoin(schema.users, eq(schema.users.id, s.userId))
+    .where(and(eq(s.companyId, companyId), eq(s.id, id)))
+    .limit(1);
+  if (!sale) return null;
+  const [items, payments, register] = await Promise.all([
+    db.select().from(schema.saleItems).where(eq(schema.saleItems.saleId, id)),
+    db.select().from(schema.salePayments).where(eq(schema.salePayments.saleId, id)),
+    db
+      .select({ status: schema.cashRegisters.status })
+      .from(schema.cashRegisters)
+      .where(eq(schema.cashRegisters.id, sale.sale.cashRegisterId)),
+  ]);
+  return { ...sale, items, payments, cashOpen: register[0]?.status === "open" };
+}

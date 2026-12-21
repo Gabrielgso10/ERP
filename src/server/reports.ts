@@ -1,0 +1,178 @@
+import "server-only";
+import { commissionCents } from "@/lib/commission";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { dayRange, TIME_ZONE } from "@/lib/format";
+
+/**
+ * Relatórios de faturamento. Fonte: vendas concluídas do PDV (canceladas ficam de fora).
+ * Valores por item já descontam o desconto da venda proporcionalmente, então a soma
+ * dos itens bate com o total faturado.
+ */
+
+const s = schema.sales;
+const it = schema.saleItems;
+
+function range(from: string, to: string) {
+  return { start: dayRange(from)!.from, end: dayRange(to)!.to };
+}
+
+function salesWhere(companyId: string, from: string, to: string) {
+  const { start, end } = range(from, to);
+  return and(eq(s.companyId, companyId), eq(s.status, "completed"), gte(s.createdAt, start), lt(s.createdAt, end));
+}
+
+const localDay = sql<string>`to_char((${s.createdAt} at time zone ${sql.raw(`'${TIME_ZONE}'`)})::date, 'YYYY-MM-DD')`;
+/** Valor líquido do item: total do item x (total da venda / subtotal). */
+const netItem = sql<number>`coalesce(sum(round(${it.totalCents}::numeric * ${s.totalCents} / nullif(${s.subtotalCents}, 0))), 0)::bigint`;
+
+export type RevenueSummary = { count: number; totalCents: number; discountCents: number; ticketCents: number };
+
+export async function revenueSummary(companyId: string, from: string, to: string): Promise<RevenueSummary> {
+  const [row] = await db
+    .select({
+      count: sql<number>`count(*)::int`,
+      total: sql<number>`coalesce(sum(${s.totalCents}), 0)::bigint`,
+      discount: sql<number>`coalesce(sum(${s.discountCents}), 0)::bigint`,
+    })
+    .from(s)
+    .where(salesWhere(companyId, from, to));
+  const count = row?.count ?? 0;
+  const totalCents = Number(row?.total ?? 0);
+  return {
+    count,
+    totalCents,
+    discountCents: Number(row?.discount ?? 0),
+    ticketCents: count ? Math.round(totalCents / count) : 0,
+  };
+}
+
+export async function revenueByDay(companyId: string, from: string, to: string) {
+  const rows = await db
+    .select({
+      date: localDay,
+      count: sql<number>`count(*)::int`,
+      total: sql<number>`coalesce(sum(${s.totalCents}), 0)::bigint`,
+    })
+    .from(s)
+    .where(salesWhere(companyId, from, to))
+    .groupBy(localDay)
+    .orderBy(localDay);
+  return rows.map((r) => ({ date: r.date, count: r.count, totalCents: Number(r.total) }));
+}
+
+export type ItemRevenue = { key: string; name: string; quantity: number; sales: number; totalCents: number };
+
+/** Faturamento por produto ou por serviço, do que mais vendeu para o que menos vendeu. */
+export async function revenueByItem(
+  companyId: string,
+  from: string,
+  to: string,
+  kind: "product" | "service" | "all",
+  limit = 500,
+): Promise<ItemRevenue[]> {
+  // Agrupa pelo cadastro; itens cujo cadastro foi excluído agrupam pelo nome gravado na venda.
+  const key = sql<string>`coalesce(${it.productId}::text, ${it.serviceId}::text, 'desc:' || ${it.description})`;
+  const name = sql<string>`coalesce(max(${schema.products.name}), max(${schema.services.name}), max(${it.description}))`;
+  const rows = await db
+    .select({
+      key,
+      name,
+      kind: it.kind,
+      quantity: sql<string>`coalesce(sum(${it.quantity}), 0)`,
+      sales: sql<number>`count(distinct ${s.id})::int`,
+      total: netItem,
+    })
+    .from(it)
+    .innerJoin(s, eq(s.id, it.saleId))
+    .leftJoin(schema.products, eq(schema.products.id, it.productId))
+    .leftJoin(schema.services, eq(schema.services.id, it.serviceId))
+    .where(and(salesWhere(companyId, from, to), kind === "all" ? undefined : eq(it.kind, kind)))
+    .groupBy(key, it.kind)
+    .orderBy(sql`${netItem} desc`)
+    .limit(limit);
+  return rows.map((r) => ({
+    key: r.key,
+    name: kind === "all" ? `${r.name}${r.kind === "service" ? " (serviço)" : ""}` : r.name,
+    quantity: Number(r.quantity),
+    sales: r.sales,
+    totalCents: Number(r.total),
+  }));
+}
+
+export type ProfessionalRevenue = {
+  professionalId: string | null;
+  name: string;
+  sales: number;
+  servicesCents: number;
+  productsCents: number;
+  totalCents: number;
+  ticketCents: number;
+  commissionBps: number;
+  commissionCents: number;
+};
+
+/** Faturamento por profissional (salão/barbearia). Vendas sem profissional aparecem numa linha própria. */
+export async function revenueByProfessional(companyId: string, from: string, to: string): Promise<ProfessionalRevenue[]> {
+  const rows = await db
+    .select({
+      professionalId: s.professionalId,
+      name: sql<string | null>`max(${schema.professionals.name})`,
+      commissionBps: sql<number>`coalesce(max(${schema.professionals.commissionBps}), 0)::int`,
+      sales: sql<number>`count(distinct ${s.id})::int`,
+      services: sql<number>`coalesce(sum(round(${it.totalCents}::numeric * ${s.totalCents} / nullif(${s.subtotalCents}, 0))) filter (where ${it.kind} = 'service'), 0)::bigint`,
+      products: sql<number>`coalesce(sum(round(${it.totalCents}::numeric * ${s.totalCents} / nullif(${s.subtotalCents}, 0))) filter (where ${it.kind} = 'product'), 0)::bigint`,
+    })
+    .from(s)
+    .innerJoin(it, eq(it.saleId, s.id))
+    .leftJoin(schema.professionals, eq(schema.professionals.id, s.professionalId))
+    .where(salesWhere(companyId, from, to))
+    .groupBy(s.professionalId);
+  return rows
+    .map((r) => {
+      const servicesCents = Number(r.services);
+      const productsCents = Number(r.products);
+      const totalCents = servicesCents + productsCents;
+      return {
+        professionalId: r.professionalId,
+        name: r.professionalId ? (r.name ?? "Profissional excluído") : "Sem profissional",
+        sales: r.sales,
+        servicesCents,
+        productsCents,
+        totalCents,
+        ticketCents: r.sales ? Math.round(totalCents / r.sales) : 0,
+        commissionBps: r.commissionBps,
+        commissionCents: commissionCents(servicesCents, r.commissionBps),
+      };
+    })
+    .sort((a, b) => (a.professionalId == null ? 1 : b.professionalId == null ? -1 : b.totalCents - a.totalCents));
+}
+
+/** Recebido por forma de pagamento. O troco é descontado do dinheiro. */
+export async function revenueByPayment(companyId: string, from: string, to: string) {
+  const p = schema.salePayments;
+  const [rows, [change]] = await Promise.all([
+    db
+      .select({
+        method: p.method,
+        sales: sql<number>`count(distinct ${s.id})::int`,
+        total: sql<number>`coalesce(sum(${p.amountCents}), 0)::bigint`,
+      })
+      .from(p)
+      .innerJoin(s, eq(s.id, p.saleId))
+      .where(salesWhere(companyId, from, to))
+      .groupBy(p.method),
+    db
+      .select({ total: sql<number>`coalesce(sum(${s.changeCents}), 0)::bigint` })
+      .from(s)
+      .where(salesWhere(companyId, from, to)),
+  ]);
+  const changeCents = Number(change?.total ?? 0);
+  return rows
+    .map((r) => ({
+      method: r.method,
+      sales: r.sales,
+      totalCents: Number(r.total) - (r.method === "dinheiro" ? changeCents : 0),
+    }))
+    .sort((a, b) => b.totalCents - a.totalCents);
+}

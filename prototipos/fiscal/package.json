@@ -1,0 +1,25 @@
+{
+  "name": "emissor-fiscal",
+  "private": true,
+  "type": "module",
+  "description": "Protótipo: emissão de NFC-e e NFS-e nacional, com emissor próprio gratuito (NFeWizard) ou provedor pago (Focus NFe)",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "demo": "node --experimental-strip-types --no-warnings demo-homologacao.ts",
+    "demo:proprio": "node --experimental-strip-types --no-warnings demo-homologacao.ts --proprio",
+    "demo:focus": "node --experimental-strip-types --no-warnings demo-homologacao.ts --focus",
+    "validar": "node --experimental-strip-types --no-warnings scripts/validar-schemas.ts"
+  },
+  "dependencies": {
+    "@nfewizard/nfce": "^1.2.0",
+    "@nfewizard/nfse": "^1.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  }
+}

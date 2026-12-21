@@ -1,0 +1,72 @@
+import Link from "next/link";
+import { getCurrentCompany, requireSession } from "@/server/auth";
+import { companyTerms } from "@/lib/segments";
+import { listProducts } from "@/server/products";
+import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
+import { SearchBox } from "@/components/search-box";
+import { formatMoney, formatQuantity } from "@/lib/format";
+import { canSeeFinance } from "@/lib/config";
+import { formatPct, isLowStock, margin } from "@/lib/stock";
+
+export const metadata = { title: "Produtos" };
+
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const session = await requireSession();
+  const t = companyTerms(await getCurrentCompany());
+  const { q } = await searchParams;
+  const rows = await listProducts(session.companyId, q);
+  const manager = canSeeFinance(session.role);
+
+  return (
+    <>
+      <PageHeader title={t.produtos} actions={manager ? <ButtonLink href="/produtos/novo">Novo produto</ButtonLink> : undefined} />
+      <SearchBox q={q} placeholder="Buscar por nome, categoria, código ou código de barras" />
+      {rows.length === 0 ? (
+        <EmptyState>{q ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}</EmptyState>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600">
+              <tr>
+                <th className="px-4 py-2">Nome</th>
+                <th className="px-4 py-2">Categoria</th>
+                <th className="px-4 py-2">Código</th>
+                <th className="px-4 py-2 text-right">Preço</th>
+                {manager && <th className="px-4 py-2 text-right">Margem</th>}
+                <th className="px-4 py-2 text-right">Estoque</th>
+                <th className="px-4 py-2">Situação</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => {
+                const low = isLowStock(r);
+                return (
+                  <tr key={r.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-2">
+                      <Link href={`/produtos/${r.id}`} className="font-medium text-emerald-700 hover:underline">
+                        {r.name}
+                      </Link>
+                      {!r.sellable && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">insumo</span>}
+                    </td>
+                    <td className="px-4 py-2 text-slate-600">{r.category ?? ""}</td>
+                    <td className="px-4 py-2">{r.sku ?? r.barcode}</td>
+                    <td className="px-4 py-2 text-right">{r.sellable ? formatMoney(r.priceCents) : "—"}</td>
+                    {manager && (
+                      <td className="px-4 py-2 text-right text-slate-600">{r.sellable ? formatPct(margin(r.priceCents, r.costCents).marginPct) : ""}</td>
+                    )}
+                    <td className={`px-4 py-2 text-right ${low ? "font-medium text-red-600" : ""}`}>
+                      {formatQuantity(r.stockQty)} {r.unit}
+                    </td>
+                    <td className="px-4 py-2">
+                      <Badge active={r.active} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
