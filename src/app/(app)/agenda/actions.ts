@@ -60,10 +60,10 @@ export async function freeSlotsAction(input: {
   date: string;
   durationMin: number;
   excludeId?: string | null;
-}): Promise<number[]> {
+}): Promise<{ slots: number[]; worksThatDay: boolean }> {
   const { session } = await requireAgenda();
   const range = dayRange(input.date);
-  if (!range || !isUuid(input.professionalId)) return [];
+  if (!range || !isUuid(input.professionalId)) return { slots: [], worksThatDay: false };
   const companyId = session.companyId;
   const ph = schema.professionalHours;
   const a = schema.appointments;
@@ -97,5 +97,5 @@ export async function freeSlotsAction(input: {
     };
   });
   const duration = Math.min(Math.max(Math.round(input.durationMin) || 30, 5), 12 * 60);
-  return freeSlots(hours, busyMin, duration);
+  return { slots: freeSlots(hours, busyMin, duration), worksThatDay: hours.length > 0 };
 }

@@ -104,7 +104,7 @@ export default async function ReportsPage({
       {table.rows.length === 0 ? (
         <EmptyState>Nenhuma venda no período.</EmptyState>
       ) : (
-        <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
+        <div className={cx("grid gap-6", table.columns.length > 6 ? "2xl:grid-cols-[1fr_22rem]" : "xl:grid-cols-[1fr_22rem]")}>
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-slate-600">

@@ -5,6 +5,7 @@ import { listServices } from "@/server/services";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { SearchBox } from "@/components/search-box";
 import { formatMoney } from "@/lib/format";
+import { isManager } from "@/lib/permissions";
 
 export const metadata = { title: "Serviços" };
 
@@ -16,7 +17,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title={t.servicos} actions={<ButtonLink href="/servicos/novo">Novo {t.servico.toLowerCase()}</ButtonLink>} />
+      <PageHeader title={t.servicos} actions={isManager(session.role) ? <ButtonLink href="/servicos/novo">Novo {t.servico.toLowerCase()}</ButtonLink> : undefined} />
       <SearchBox q={q} placeholder="Buscar por nome ou categoria" />
       {rows.length === 0 ? (
         <EmptyState>{q ? "Nenhum serviço encontrado." : "Nenhum serviço cadastrado ainda."}</EmptyState>

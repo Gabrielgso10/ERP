@@ -412,6 +412,8 @@ export const professionals = pgTable(
     phone: text("phone"),
     /** Cor dos blocos na agenda (#rrggbb). */
     color: text("color").notNull().default("#10b981"),
+    /** Comissão sobre serviços, em centésimos de ponto percentual (40% = 4000). */
+    commissionBps: integer("commission_bps").notNull().default(0),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     active: boolean("active").notNull().default(true),
     ...timestamps,

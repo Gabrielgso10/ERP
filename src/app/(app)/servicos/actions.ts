@@ -7,11 +7,13 @@ import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
 import { formToObject, serviceSchema, zodErrors, type FormState } from "@/lib/validators";
 import { isUuid } from "@/lib/ids";
+import { isManager } from "@/lib/permissions";
 
 const t = schema.services;
 
 export async function saveService(id: string | null, _prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
+  if (!isManager(session.role)) return { message: "Só o dono ou o gerente cadastra e altera serviços.", values: formToObject(form) };
   const parsed = serviceSchema.safeParse(formToObject(form));
   if (!parsed.success) return { errors: zodErrors(parsed.error), values: formToObject(form) };
   const { price, ...rest } = parsed.data;
@@ -34,7 +36,7 @@ export async function saveService(id: string | null, _prev: FormState, form: For
 
 export async function deleteService(id: string) {
   const session = await requireSession();
-  if (isUuid(id)) {
+  if (isManager(session.role) && isUuid(id)) {
     await db.delete(t).where(and(eq(t.id, id), eq(t.companyId, session.companyId)));
   }
   revalidatePath("/servicos");

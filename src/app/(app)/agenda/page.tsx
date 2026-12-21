@@ -54,7 +54,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
             →
           </Link>
         </div>
-        <form className="flex items-center gap-2" action="/agenda">
+        <form className="flex min-w-0 flex-wrap items-center gap-2" action="/agenda">
           <input
             type="date"
             name="data"
@@ -66,7 +66,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
             name="prof"
             defaultValue={profFilter ?? ""}
             aria-label="Profissional"
-            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+            className="max-w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
           >
             <option value="">Todos os profissionais</option>
             {day.professionals.map((p) => (

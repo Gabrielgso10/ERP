@@ -1,15 +1,16 @@
 import { requireAgenda } from "@/server/agenda-guard";
 import { PageHeader } from "@/components/ui";
+import { isManager } from "@/lib/permissions";
 import { ProfessionalForm } from "../professional-form";
 
 export const metadata = { title: "Novo profissional" };
 
 export default async function NewProfessionalPage() {
-  await requireAgenda();
+  const { session } = await requireAgenda();
   return (
     <>
       <PageHeader title="Novo profissional" />
-      <ProfessionalForm />
+      <ProfessionalForm showCommission={isManager(session.role)} />
     </>
   );
 }

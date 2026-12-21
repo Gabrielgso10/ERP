@@ -31,9 +31,25 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
 
   return (
     <>
-      <PageHeader title={product.name} actions={<DeleteButton action={deleteProduct.bind(null, product.id)} />} />
+      <PageHeader title={product.name} actions={manager ? <DeleteButton action={deleteProduct.bind(null, product.id)} /> : undefined} />
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
-        <ProductForm product={product} categories={categories} />
+        {manager ? (
+          <ProductForm product={product} categories={categories} />
+        ) : (
+          <Card className="max-w-xl">
+            <dl className="grid grid-cols-2 gap-2 text-sm">
+              <dt className="text-slate-500">Preço</dt>
+              <dd className="text-right">{formatMoney(product.priceCents)}</dd>
+              <dt className="text-slate-500">Unidade</dt>
+              <dd className="text-right">{product.unit}</dd>
+              <dt className="text-slate-500">Categoria</dt>
+              <dd className="text-right">{product.category ?? "—"}</dd>
+              <dt className="text-slate-500">Em estoque</dt>
+              <dd className="text-right">{formatQuantity(product.stockQty)} {product.unit}</dd>
+            </dl>
+            <p className="mt-4 text-xs text-slate-500">Só o dono ou o gerente altera este cadastro.</p>
+          </Card>
+        )}
         {manager && (
           <div className="space-y-6">
             {product.sellable && (

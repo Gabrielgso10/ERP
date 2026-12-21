@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button, ButtonLink, Field, FormMessage, Input } from "@/components/ui";
 import { WEEKDAYS, weekHoursToForm } from "@/lib/agenda";
+import { bpsToInput } from "@/lib/commission";
 import { saveProfessionalAction } from "./actions";
 
 type Prof = {
@@ -11,6 +12,7 @@ type Prof = {
   phone: string | null;
   color: string;
   active: boolean;
+  commissionBps: number;
   hours: { weekday: number; startMin: number; endMin: number }[];
 };
 
@@ -22,7 +24,7 @@ const DEFAULT_HOURS = [2, 3, 4, 5, 6].flatMap((d) => [
   { weekday: d, startMin: 13 * 60, endMin: 19 * 60 },
 ]);
 
-export function ProfessionalForm({ professional }: { professional?: Prof }) {
+export function ProfessionalForm({ professional, showCommission }: { professional?: Prof; showCommission: boolean }) {
   const [state, action, pending] = useActionState(saveProfessionalAction.bind(null, professional?.id ?? null), {});
   const sv = state.values;
   const v = (k: string, d?: string | null) => sv?.[k] ?? (d ?? "");
@@ -40,6 +42,17 @@ export function ProfessionalForm({ professional }: { professional?: Prof }) {
       <Field label="Telefone" name="phone" error={e.phone} className="md:col-span-2">
         <Input name="phone" inputMode="tel" defaultValue={v("phone", professional?.phone)} />
       </Field>
+      {showCommission && (
+        <Field
+          label="Comissão sobre serviços (%)"
+          name="commission"
+          error={e.commission}
+          hint="Aparece no relatório por profissional. Vazio = sem comissão."
+          className="md:col-span-2"
+        >
+          <Input name="commission" inputMode="decimal" placeholder="ex.: 40" defaultValue={v("commission", bpsToInput(professional?.commissionBps ?? 0))} />
+        </Field>
+      )}
       <fieldset className="md:col-span-6">
         <legend className="mb-1 text-sm font-medium text-slate-700">Cor na agenda</legend>
         <div className="flex flex-wrap gap-2">

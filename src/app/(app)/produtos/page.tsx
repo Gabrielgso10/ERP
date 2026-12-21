@@ -19,7 +19,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title={t.produtos} actions={<ButtonLink href="/produtos/novo">Novo produto</ButtonLink>} />
+      <PageHeader title={t.produtos} actions={manager ? <ButtonLink href="/produtos/novo">Novo produto</ButtonLink> : undefined} />
       <SearchBox q={q} placeholder="Buscar por nome, categoria, código ou código de barras" />
       {rows.length === 0 ? (
         <EmptyState>{q ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}</EmptyState>

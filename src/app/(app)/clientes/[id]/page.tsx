@@ -71,7 +71,7 @@ export default async function CustomerPage({
         actions={
           <>
             {agenda && <ButtonLink href={`/agenda/novo?cliente=${customer.id}`}>Agendar</ButtonLink>}
-            <DeleteButton action={deleteCustomer.bind(null, customer.id)} />
+            {canSeeFinance(session.role) && <DeleteButton action={deleteCustomer.bind(null, customer.id)} />}
           </>
         }
       />

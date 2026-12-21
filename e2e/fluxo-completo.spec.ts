@@ -121,6 +121,14 @@ test("equipe: funcionário com senha provisória, troca no 1º acesso e não vê
   await page.waitForURL("**/painel");
   await page.goto("/equipe");
   await page.waitForURL("**/painel");
+  // Funcionário consulta produtos, mas não cadastra, não altera preço e não exclui.
+  await page.goto("/produtos/novo");
+  await page.waitForURL("**/painel");
+  await page.goto("/produtos");
+  await expect(page.getByRole("link", { name: "Novo produto" })).toHaveCount(0);
+  await page.locator("table a").first().click();
+  await expect(page.getByText("Só o dono ou o gerente altera este cadastro.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Excluir/ })).toHaveCount(0);
 });
 
 test("dono desativa o funcionário e a sessão dele cai na hora", async ({ browser }) => {

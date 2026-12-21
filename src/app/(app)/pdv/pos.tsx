@@ -237,7 +237,19 @@ export function Pos({
   const stockOf = (l: CartLine) => products.find((p) => p.id === l.id)?.stockQty;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-5">
+    <div className={cx("grid gap-4 lg:grid-cols-5", cart.length > 0 && "pb-20 lg:pb-0")}>
+      {/* No celular o carrinho fica abaixo do catálogo: esta barra mostra o total e leva até o pagamento. */}
+      {cart.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] lg:hidden">
+          <span className="text-sm">
+            {cart.length} {cart.length === 1 ? "item" : "itens"}
+            <strong className="block text-lg">{formatMoney(totals.totalCents)}</strong>
+          </span>
+          <Button type="button" onClick={() => document.getElementById("pdv-carrinho")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+            Ver itens e pagar
+          </Button>
+        </div>
+      )}
       {notice && !linked && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 lg:col-span-5">{notice}</p>
       )}
@@ -291,7 +303,7 @@ export function Pos({
       </div>
 
       {/* Carrinho e pagamento */}
-      <Card className="flex flex-col gap-4 lg:col-span-2">
+      <Card id="pdv-carrinho" className="flex flex-col gap-4 lg:col-span-2">
         {linked && (
           <div className="flex items-start justify-between gap-2 rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
             <span>
@@ -401,7 +413,7 @@ export function Pos({
           </div>
         </dl>
 
-        <div>
+        <div id="pdv-pagamento" className="scroll-mt-4">
           <h2 className="mb-2 font-semibold">Pagamento</h2>
           <div className="mb-2 flex flex-wrap gap-1">
             {PAYMENT_METHODS.map((m) => (

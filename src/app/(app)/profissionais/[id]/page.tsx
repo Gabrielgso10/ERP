@@ -4,6 +4,7 @@ import { getProfessional } from "@/server/agenda";
 import { PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
 import { isUuid } from "@/lib/ids";
+import { isManager } from "@/lib/permissions";
 import { ProfessionalForm } from "../professional-form";
 import { deleteProfessionalAction } from "../actions";
 
@@ -22,7 +23,7 @@ export default async function EditProfessionalPage({ params }: { params: Promise
       <p className="mb-4 text-sm text-slate-500">
         Se este profissional já tiver agendamentos, ele é só desativado para manter o histórico.
       </p>
-      <ProfessionalForm professional={professional} />
+      <ProfessionalForm professional={professional} showCommission={isManager(session.role)} />
     </>
   );
 }

@@ -51,6 +51,7 @@ export function AppointmentForm({
   const [customerId, setCustomerId] = useState(sv?.customerId ?? initial.customerId ?? "");
   const [serviceFilter, setServiceFilter] = useState("");
   const [slots, setSlots] = useState<number[] | null>(null);
+  const [slotsNote, setSlotsNote] = useState("");
 
   const chosen = useMemo(() => selected.map((id) => services.find((s) => s.id === id)).filter((s): s is FormService => !!s), [selected, services]);
   const sumDuration = chosen.reduce((acc, s) => acc + s.durationMin, 0);
@@ -65,7 +66,16 @@ export function AppointmentForm({
     freeSlotsAction({ professionalId, date, durationMin: duration, excludeId: initial.id ?? null }).then((r) => {
       if (!alive) return;
       const now = toLocal(new Date());
-      setSlots(date === now.date ? r.filter((m) => m > now.minutes) : date < now.date ? [] : r);
+      setSlots(date === now.date ? r.slots.filter((m) => m > now.minutes) : date < now.date ? [] : r.slots);
+      setSlotsNote(
+        date < now.date
+          ? "Essa data já passou."
+          : !r.worksThatDay
+            ? "Esse profissional não trabalha neste dia da semana (veja o expediente no cadastro dele). Dá para marcar como encaixe."
+            : date === now.date && r.slots.length > 0
+              ? "Os horários livres de hoje já passaram. Dá para marcar como encaixe."
+              : "Nenhum horário livre para essa duração neste dia. Dá para marcar como encaixe.",
+      );
     });
     return () => {
       alive = false;
@@ -111,7 +121,7 @@ export function AppointmentForm({
         {slots == null ? (
           <p className="text-xs text-slate-500">Escolha o profissional e a data.</p>
         ) : slots.length === 0 ? (
-          <p className="text-xs text-slate-500">Nenhum horário livre para essa duração neste dia (dá para marcar como encaixe).</p>
+          <p className="text-xs text-slate-500">{slotsNote}</p>
         ) : (
           <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
             {slots.map((m) => (
@@ -223,7 +233,7 @@ export function AppointmentForm({
           type="number"
           min={5}
           step={5}
-          placeholder={String(Math.max(sumDuration, 5))}
+          placeholder={chosen.length ? String(sumDuration) : "Escolha os serviços"}
           value={customDuration}
           onChange={(ev) => setCustomDuration(ev.target.value)}
         />

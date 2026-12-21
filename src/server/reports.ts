@@ -1,4 +1,5 @@
 import "server-only";
+import { commissionCents } from "@/lib/commission";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { dayRange, TIME_ZONE } from "@/lib/format";
@@ -107,6 +108,8 @@ export type ProfessionalRevenue = {
   productsCents: number;
   totalCents: number;
   ticketCents: number;
+  commissionBps: number;
+  commissionCents: number;
 };
 
 /** Faturamento por profissional (salão/barbearia). Vendas sem profissional aparecem numa linha própria. */
@@ -115,6 +118,7 @@ export async function revenueByProfessional(companyId: string, from: string, to:
     .select({
       professionalId: s.professionalId,
       name: sql<string | null>`max(${schema.professionals.name})`,
+      commissionBps: sql<number>`coalesce(max(${schema.professionals.commissionBps}), 0)::int`,
       sales: sql<number>`count(distinct ${s.id})::int`,
       services: sql<number>`coalesce(sum(round(${it.totalCents}::numeric * ${s.totalCents} / nullif(${s.subtotalCents}, 0))) filter (where ${it.kind} = 'service'), 0)::bigint`,
       products: sql<number>`coalesce(sum(round(${it.totalCents}::numeric * ${s.totalCents} / nullif(${s.subtotalCents}, 0))) filter (where ${it.kind} = 'product'), 0)::bigint`,
@@ -137,6 +141,8 @@ export async function revenueByProfessional(companyId: string, from: string, to:
         productsCents,
         totalCents,
         ticketCents: r.sales ? Math.round(totalCents / r.sales) : 0,
+        commissionBps: r.commissionBps,
+        commissionCents: commissionCents(servicesCents, r.commissionBps),
       };
     })
     .sort((a, b) => (a.professionalId == null ? 1 : b.professionalId == null ? -1 : b.totalCents - a.totalCents));

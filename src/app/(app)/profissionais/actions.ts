@@ -8,6 +8,8 @@ import { deleteOrDeactivateProfessional, saveProfessional } from "@/server/agend
 import { formToObject, zodErrors, type FormState } from "@/lib/validators";
 import { parseWeekHours } from "@/lib/agenda";
 import { isUuid } from "@/lib/ids";
+import { isManager } from "@/lib/permissions";
+import { parsePercentToBps } from "@/lib/commission";
 
 const professionalSchema = z.object({
   name: z.string().trim().min(2, "Informe o nome"),
@@ -38,7 +40,14 @@ export async function saveProfessionalAction(id: string | null, _prev: FormState
     };
   }
   if (id && !isUuid(id)) return { message: "Profissional não encontrado", values };
-  const saved = await saveProfessional(session.companyId, id, parsed.data, hours.hours);
+  // Comissão é assunto do dono/gerente: o funcionário não vê nem altera.
+  let commissionBps: number | undefined;
+  if (isManager(session.role)) {
+    const bps = parsePercentToBps(values.commission as string | undefined);
+    if (bps == null) return { errors: { commission: "Use um percentual de 0 a 100, ex.: 40 ou 37,5" }, values };
+    commissionBps = bps;
+  }
+  const saved = await saveProfessional(session.companyId, id, { ...parsed.data, commissionBps }, hours.hours);
   if (!saved) return { message: "Profissional não encontrado", values };
   revalidatePath("/profissionais");
   revalidatePath("/agenda", "layout");

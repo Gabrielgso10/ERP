@@ -1,4 +1,4 @@
-import { requireSession } from "@/server/auth";
+import { requireManager } from "@/server/auth";
 import { categorySuggestions } from "@/server/setup";
 import { PageHeader } from "@/components/ui";
 import { ServiceForm } from "../service-form";
@@ -6,7 +6,7 @@ import { ServiceForm } from "../service-form";
 export const metadata = { title: "Novo serviço" };
 
 export default async function NewServicePage() {
-  const session = await requireSession();
+  const session = await requireManager();
   const categories = await categorySuggestions(session.companyId, "servico");
   return (
     <>

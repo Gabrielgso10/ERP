@@ -50,6 +50,13 @@
       "when": 1797770613642,
       "tag": "0006_versao_profissional",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797856050016,
+      "tag": "0007_comissao",
+      "breakpoints": true
     }
   ]
 }

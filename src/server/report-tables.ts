@@ -70,10 +70,11 @@ export async function buildReport(companyId: string, view: ReportView, from: str
           { label: "Produtos", kind: "money" },
           { label: "Total", kind: "money" },
           { label: "Ticket médio", kind: "money" },
+          { label: "Comissão (serviços)", kind: "money" },
           { label: "% do total", kind: "percent" },
         ],
         rows: withShare(
-          rows.map((r) => [r.name, r.sales, r.servicesCents, r.productsCents, r.totalCents, r.ticketCents]),
+          rows.map((r) => [r.name, r.sales, r.servicesCents, r.productsCents, r.totalCents, r.ticketCents, r.commissionCents]),
           4,
         ),
         valueCol: 4,

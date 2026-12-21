@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { count, eq } from "drizzle-orm";
+import { count, countDistinct, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getCurrentCompany, requireSession } from "@/server/auth";
 import { Card, PageHeader, cx } from "@/components/ui";
@@ -13,6 +13,7 @@ import { revenueByDay, revenueByItem, revenueSummary } from "@/server/reports";
 import { cashFlow, openTotals } from "@/server/finance";
 import { lowStockProducts } from "@/server/stock";
 import { formatMoney, formatQuantity, todayISO } from "@/lib/format";
+import { onboardingPending, onboardingSteps } from "@/lib/onboarding";
 import { addMonths, daysInMonth, eachDay, monthEnd, monthStart, percentChange, sumBy } from "@/lib/finance";
 
 export const metadata = { title: "Painel" };
@@ -79,6 +80,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const [nCustomers, nProducts, nServices] = counts;
   const agendaToday = has("agenda") ? await countToday(company.id, today) : null;
   const isNew = nCustomers + nProducts + nServices < 3;
+  const steps = manager ? await loadOnboarding(company.id, { produtos: has("produtos"), servicos: has("servicos"), agenda: has("agenda") }, nProducts, nServices, t) : [];
+  const showSteps = onboardingPending(steps);
 
   const flowToDate = flow.filter((r) => r.date <= today);
   const monthPaid = sumBy(flowToDate, (r) => r.paidCents);
@@ -108,6 +111,35 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </>
           )}
         </p>
+      )}
+
+      {showSteps && (
+        <Card className="mb-6">
+          <h2 className="font-semibold">Primeiros passos</h2>
+          <p className="mb-3 text-sm text-slate-500">
+            {steps.filter((s) => s.done).length} de {steps.length} feitos. Este guia some quando os passos principais estiverem prontos.
+          </p>
+          <ol className="grid gap-2 sm:grid-cols-2">
+            {steps.map((s) => (
+              <li key={s.key}>
+                <Link
+                  href={s.href}
+                  className={cx(
+                    "flex items-center gap-2 rounded-md border px-3 py-2 text-sm",
+                    s.done ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-slate-200 hover:border-emerald-400",
+                  )}
+                >
+                  <span aria-hidden className={cx("grid size-5 shrink-0 place-items-center rounded-full text-xs", s.done ? "bg-emerald-600 text-white" : "border border-slate-300")}>
+                    {s.done ? "✓" : ""}
+                  </span>
+                  <span className={cx(s.done && "line-through decoration-emerald-400")}>{s.label}</span>
+                  {s.optional && !s.done && <span className="ml-auto text-xs text-slate-400">opcional</span>}
+                  <span className="sr-only">{s.done ? "(feito)" : "(a fazer)"}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </Card>
       )}
 
       <h2 className="mb-2 text-sm font-semibold tracking-wide text-slate-500 uppercase">Hoje</h2>
@@ -278,5 +310,40 @@ function MonthChange({ value }: { value: number | null }) {
     <span className={up ? "text-emerald-700" : "text-red-600"}>
       {up ? "▲" : "▼"} {Math.abs(value).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% vs. mesmo período do mês passado
     </span>
+  );
+}
+
+async function loadOnboarding(
+  companyId: string,
+  modules: { produtos: boolean; servicos: boolean; agenda: boolean },
+  products: number,
+  services: number,
+  terms: { produtos: string; servicos: string; profissionais: string },
+) {
+  const first = <T,>(rows: T[]) => rows[0];
+  const [pros, withHours, users, sales, fiscal] = await Promise.all([
+    db.select({ n: count() }).from(schema.professionals).where(eq(schema.professionals.companyId, companyId)).then(first),
+    db
+      .select({ n: countDistinct(schema.professionalHours.professionalId) })
+      .from(schema.professionalHours)
+      .innerJoin(schema.professionals, eq(schema.professionals.id, schema.professionalHours.professionalId))
+      .where(eq(schema.professionals.companyId, companyId))
+      .then(first),
+    db.select({ n: count() }).from(schema.users).where(eq(schema.users.companyId, companyId)).then(first),
+    db.select({ n: count() }).from(schema.sales).where(eq(schema.sales.companyId, companyId)).then(first),
+    db.select({ cnpj: schema.fiscalSettings.cnpj }).from(schema.fiscalSettings).where(eq(schema.fiscalSettings.companyId, companyId)).then(first),
+  ]);
+  return onboardingSteps(
+    {
+      modules,
+      products,
+      services,
+      professionals: pros.n,
+      professionalsWithHours: withHours.n,
+      users: users.n,
+      sales: sales.n,
+      fiscalConfigured: Boolean(fiscal?.cnpj),
+    },
+    terms,
   );
 }

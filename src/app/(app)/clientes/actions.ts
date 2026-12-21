@@ -7,6 +7,7 @@ import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
 import { customerSchema, formToObject, zodErrors, type FormState } from "@/lib/validators";
 import { isUuid } from "@/lib/ids";
+import { isManager } from "@/lib/permissions";
 
 const t = schema.customers;
 
@@ -32,7 +33,8 @@ export async function saveCustomer(id: string | null, _prev: FormState, form: Fo
 
 export async function deleteCustomer(id: string) {
   const session = await requireSession();
-  if (isUuid(id)) {
+  // Funcionário cadastra e edita clientes, mas não apaga (some com o histórico de compras).
+  if (isManager(session.role) && isUuid(id)) {
     await db.delete(t).where(and(eq(t.id, id), eq(t.companyId, session.companyId)));
   }
   revalidatePath("/clientes");

@@ -50,7 +50,7 @@ export async function getProfessional(companyId: string, id: string) {
 export async function saveProfessional(
   companyId: string,
   id: string | null,
-  values: { name: string; phone: string | null; color: string; active: boolean },
+  values: { name: string; phone: string | null; color: string; active: boolean; commissionBps?: number },
   hours: { weekday: number; startMin: number; endMin: number }[],
 ): Promise<string | null> {
   return db.transaction(async (tx) => {
