@@ -17,6 +17,8 @@ const settingsSchema = z.object({
   /** Abre a gaveta nas vendas em dinheiro (só na impressão direta). */
   drawer: z.boolean().catch(true),
   accents: z.boolean().catch(true),
+  /** Reconhece o leitor pelo ritmo das teclas. Desligado, ele vale como um teclado comum. */
+  scanner: z.boolean().catch(true),
   baud: z.number().int().min(1200).max(921600).catch(9600),
   link: linkSchema.nullable().catch(null),
 });

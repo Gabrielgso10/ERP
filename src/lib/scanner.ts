@@ -1,14 +1,17 @@
 /**
  * Leitor de código de barras em "modo teclado" (o padrão de fábrica dos leitores USB e Bluetooth):
  * para o computador ele é um teclado que digita muito rápido e aperta Enter no fim. O navegador não diz
- * qual aparelho apertou a tecla, então o leitor é reconhecido pelo ritmo, que ninguém alcança digitando.
+ * qual aparelho apertou a tecla, então o leitor é reconhecido pelo ritmo. É um palpite muito bom, não uma
+ * certeza: por isso há regra mais dura dentro de campos e dá para desligar em Aparelhos.
  */
 const MAX_AVERAGE_GAP_MS = 60;
+/** Num campo de texto a pessoa pode estar digitando uma rajada curta: exige o ritmo de máquina ou um EAN/UPC válido. */
+const FIELD_AVERAGE_GAP_MS = 30;
 /** Um engasgo do computador ou do Bluetooth no meio da leitura não pode cortar o código em dois. */
 export const SCAN_MAX_GAP_MS = 200;
 const MIN_LENGTH = 4;
 
-export type ScanKey = { key: string; time: number; repeat?: boolean; modified?: boolean };
+export type ScanKey = { key: string; time: number; repeat?: boolean; modified?: boolean; /** O cursor está num campo de texto. */ inField?: boolean };
 
 export class ScanBuffer {
   private code = "";
@@ -16,11 +19,11 @@ export class ScanBuffer {
   private last = 0;
 
   /** Devolve o código quando a tecla encerra uma leitura. `started` indica o primeiro caractere de uma sequência. */
-  push({ key, time, repeat, modified }: ScanKey): { started: boolean; scan: string | null } {
+  push({ key, time, repeat, modified, inField }: ScanKey): { started: boolean; scan: string | null } {
     const none = { started: false, scan: null };
     if (key === "Shift" || key === "CapsLock") return none;
     if (key === "Enter" || key === "Tab") {
-      const scan = !modified && !repeat && this.fast() && time - this.last <= SCAN_MAX_GAP_MS ? this.code : null;
+      const scan = !modified && !repeat && this.fast(inField) && time - this.last <= SCAN_MAX_GAP_MS ? this.code : null;
       this.reset();
       return { started: false, scan };
     }
@@ -43,8 +46,9 @@ export class ScanBuffer {
     return code;
   }
 
-  private fast(): boolean {
-    return this.code.length >= MIN_LENGTH && (this.last - this.first) / (this.code.length - 1) <= MAX_AVERAGE_GAP_MS;
+  private fast(inField = false): boolean {
+    const limit = inField && !isGtin(this.code) ? FIELD_AVERAGE_GAP_MS : MAX_AVERAGE_GAP_MS;
+    return this.code.length >= MIN_LENGTH && (this.last - this.first) / (this.code.length - 1) <= limit;
   }
 
   reset() {

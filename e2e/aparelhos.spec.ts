@@ -161,6 +161,10 @@ test("térmica direta: conecta, testa, imprime sozinha e abre a gaveta só no di
   expect((await printed(page))[0]).toContain("TESTE DE IMPRESS");
   await scan(page, "7891234567895");
   await expect(page.getByText(/Leitor reconhecido/)).toContainText("7891234567895");
+  await page.getByLabel(/Reconhecer o leitor/).uncheck();
+  await scan(page, "7891234567895");
+  await page.waitForTimeout(300);
+  await expect(page.getByText("Reconhecimento desligado neste aparelho.")).toBeVisible();
 
   await page.goto("/pdv"); // página nova: reconhece sozinha
   const drawer = "\x1bp\x00";

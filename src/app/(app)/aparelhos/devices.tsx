@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Bluetooth, Keyboard, Printer, ScanBarcode, Usb } from "lucide-react";
 import { updateDeviceSettings, useDeviceSettings } from "@/components/device-settings";
-import { connectPrinter, directSupport, PrinterError, printerPresent, watchPrinters } from "@/components/printer";
+import { connectPrinter, directSupport, PrinterError, printerPresence, watchPrinters, type PrinterPresence } from "@/components/printer";
 import { useReceiptPrinter } from "@/components/receipt-printer";
 import { Button, Card, FormMessage, Select, cx } from "@/components/ui";
 import { useScanner } from "@/components/use-scanner";
@@ -57,7 +57,7 @@ function PrinterSection({ companyName, logoVersion, sells }: { companyName: stri
   const settings = useDeviceSettings();
   const mounted = useMounted();
   const printer = useReceiptPrinter();
-  const [present, setPresent] = useState(false);
+  const [present, setPresent] = useState<PrinterPresence>("missing");
   const [error, setError] = useState<string | null>(null);
   const { mode, link } = settings;
   const printing = printer.state.status === "printing";
@@ -66,9 +66,9 @@ function PrinterSection({ companyName, logoVersion, sells }: { companyName: stri
   useEffect(() => {
     let active = true;
     const check = () =>
-      void printerPresent().then(
+      void printerPresence().then(
         (p) => active && setPresent(p),
-        () => active && setPresent(false),
+        () => active && setPresent("missing"),
       );
     check();
     const stop = watchPrinters(check);
@@ -114,10 +114,12 @@ function PrinterSection({ companyName, logoVersion, sells }: { companyName: stri
 
       {mode === "direta" && mounted && (
         <div className="space-y-3 rounded-md bg-slate-50 p-3">
-          <Status ok={!!link && present}>
+          <Status ok={!!link && present === "found"}>
             {!link
               ? "Nenhuma impressora conectada."
-              : !present
+              : present === "ambiguous"
+                ? `${link.name}: há mais de uma igual autorizada. Conecte de novo e escolha a do cupom.`
+              : present === "missing"
                 ? `${link.name}: não encontrada. Ligue a impressora ou conecte de novo.`
                 : link.via === "usb"
                   ? `${link.name}: reconhecida.`
@@ -232,6 +234,7 @@ function PrinterSection({ companyName, logoVersion, sells }: { companyName: stri
 
 function ScannerSection() {
   const [code, setCode] = useState<string | null>(null);
+  const { scanner } = useDeviceSettings();
   useScanner((c) => setCode(c));
   return (
     <Section icon={<ScanBarcode className="size-5 text-emerald-700" aria-hidden />} title="Leitor de código de barras">
@@ -241,9 +244,18 @@ function ScannerSection() {
             Leitor reconhecido. Último código: <strong className="tabular-nums">{code}</strong>
           </>
         ) : (
-          "Leia qualquer código de barras agora para testar."
+          scanner ? "Leia qualquer código de barras agora para testar." : "Reconhecimento desligado neste aparelho."
         )}
       </Status>
+      <Check
+        label="Reconhecer o leitor em qualquer ponto da tela"
+        hint="Desligue se este aparelho não tem leitor ou se algo digitado muito rápido for tomado como código. Desligado, o leitor ainda escreve no campo onde está o cursor."
+        checked={scanner}
+        onChange={(on) => {
+          setCode(null);
+          updateDeviceSettings({ scanner: on });
+        }}
+      />
       <p className="text-sm text-slate-600">
         Não precisa conectar nada aqui: ligue o leitor no USB ou pareie o Bluetooth e use. Ele funciona no PDV, em produtos, no estoque, no inventário e
         nas compras, sem clicar em campo nenhum antes.

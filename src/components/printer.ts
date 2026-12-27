@@ -19,10 +19,11 @@ type UsbDevice = {
   configuration: { interfaces: { interfaceNumber: number; alternates: UsbAlternate[] }[] } | null;
   open(): Promise<void>;
   close(): Promise<void>;
+  forget?(): Promise<void>;
   selectConfiguration(n: number): Promise<void>;
   claimInterface(n: number): Promise<void>;
   selectAlternateInterface(n: number, alternate: number): Promise<void>;
-  transferOut(endpoint: number, data: BufferSource): Promise<{ status?: string }>;
+  transferOut(endpoint: number, data: BufferSource): Promise<{ status?: string; bytesWritten?: number }>;
 };
 type Usb = EventTarget & { getDevices(): Promise<UsbDevice[]>; requestDevice(o: { filters: { classCode?: number }[] }): Promise<UsbDevice> };
 type SerialPortLike = {
@@ -30,6 +31,7 @@ type SerialPortLike = {
   getInfo(): { usbVendorId?: number; usbProductId?: number; bluetoothServiceClassId?: number | string };
   open(o: { baudRate: number }): Promise<void>;
   close(): Promise<void>;
+  forget?(): Promise<void>;
 };
 type Serial = EventTarget & { getPorts(): Promise<SerialPortLike[]>; requestPort(): Promise<SerialPortLike> };
 
@@ -42,17 +44,8 @@ export function directSupport() {
 export class PrinterError extends Error {}
 
 const TIMEOUT_MS = 15_000;
-
-function withTimeout<T>(p: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new PrinterError("A impressora não respondeu. Confira se está ligada e com papel antes de imprimir de novo.")),
-      TIMEOUT_MS,
-    );
-  });
-  return Promise.race([p, limit]).finally(() => clearTimeout(timer));
-}
+/** Depois que algum dado saiu, não dá para saber o que foi impresso: a pessoa precisa olhar antes de repetir. */
+const CHECK_FIRST = "Olhe se o cupom saiu inteiro e se a gaveta abriu antes de imprimir de novo.";
 
 /** A janela de escolha foi fechada sem escolher nada. */
 const isCancel = (e: unknown) => e instanceof DOMException && (e.name === "NotFoundError" || e.name === "AbortError");
@@ -64,9 +57,12 @@ export async function connectPrinter(via: "usb" | "serial"): Promise<boolean> {
     if (via === "usb") {
       // Classe 7 = impressora; 255 = "do fabricante", usada por várias térmicas.
       const d = await nav().usb!.requestDevice({ filters: [{ classCode: 7 }, { classCode: 0xff }] });
+      await forgetTwins(await usbMatches(d), d);
       link = { via, name: d.productName || "Impressora USB", vendorId: d.vendorId, productId: d.productId, serial: d.serialNumber || null };
     } else {
-      const info = (await nav().serial!.requestPort()).getInfo();
+      const port = await nav().serial!.requestPort();
+      const info = port.getInfo();
+      await forgetTwins(await serialMatches(JSON.stringify(info)), port);
       link = { via, name: info.bluetoothServiceClassId ? "Impressora Bluetooth" : "Impressora na porta serial", info: JSON.stringify(info) };
     }
     updateDeviceSettings({ mode: "direta", link, auto: true });
@@ -77,20 +73,41 @@ export async function connectPrinter(via: "usb" | "serial"): Promise<boolean> {
   }
 }
 
-async function findUsb(link: Extract<PrinterLink, { via: "usb" }>) {
-  const same = ((await nav().usb?.getDevices()) ?? []).filter((d) => d.vendorId === link.vendorId && d.productId === link.productId);
-  return same.find((d) => (d.serialNumber || null) === link.serial) ?? (link.serial ? undefined : same[0]);
+async function usbMatches(id: { vendorId: number; productId: number; serialNumber?: string | null }) {
+  const all = (await nav().usb?.getDevices()) ?? [];
+  return all.filter((d) => d.vendorId === id.vendorId && d.productId === id.productId && (d.serialNumber || null) === (id.serialNumber || null));
 }
 
-async function findSerial(link: Extract<PrinterLink, { via: "serial" }>) {
-  return ((await nav().serial?.getPorts()) ?? []).find((p) => JSON.stringify(p.getInfo()) === link.info);
+async function serialMatches(info: string) {
+  return ((await nav().serial?.getPorts()) ?? []).filter((p) => JSON.stringify(p.getInfo()) === info);
 }
+
+/**
+ * Duas impressoras do mesmo modelo podem ser iguais para o navegador (no Bluetooth, sempre são). Quando a
+ * pessoa escolhe uma, a autorização das outras iguais é retirada, para o cupom nunca sair na errada.
+ */
+async function forgetTwins<T extends { forget?(): Promise<void> }>(matches: T[], chosen: T) {
+  for (const other of matches) if (other !== chosen) await other.forget?.();
+}
+
+function onlyOne<T>(matches: T[]): T {
+  if (matches.length > 1)
+    throw new PrinterError("Há mais de uma impressora igual autorizada e não dá para saber qual usar. Abra Aparelhos e conecte de novo a do cupom.");
+  if (!matches[0])
+    throw new PrinterError("Impressora não encontrada. Confira o cabo ou o Bluetooth e se ela está ligada, ou conecte de novo em Aparelhos.");
+  return matches[0];
+}
+
+const matchesOf = (link: PrinterLink): Promise<unknown[]> =>
+  link.via === "usb" ? usbMatches({ ...link, serialNumber: link.serial }) : serialMatches(link.info);
+
+export type PrinterPresence = "missing" | "ambiguous" | "found";
 
 /** O navegador ainda tem permissão e enxerga a impressora? (No Bluetooth ele não informa se está ligada.) */
-export async function printerPresent(): Promise<boolean> {
+export async function printerPresence(): Promise<PrinterPresence> {
   const { link } = getDeviceSettings();
-  if (!link) return false;
-  return !!(link.via === "usb" ? await findUsb(link) : await findSerial(link));
+  const count = link ? (await matchesOf(link)).length : 0;
+  return count === 0 ? "missing" : count > 1 ? "ambiguous" : "found";
 }
 
 /** Avisa quando um aparelho é ligado ou desligado. */
@@ -102,9 +119,12 @@ export function watchPrinters(onChange: () => void): () => void {
   };
 }
 
-async function sendUsb(link: Extract<PrinterLink, { via: "usb" }>, bytes: Uint8Array<ArrayBuffer>) {
-  const device = await findUsb(link);
-  if (!device) throw new PrinterError("Impressora não encontrada. Confira o cabo e se ela está ligada, ou conecte de novo em Aparelhos.");
+/** Um envio em andamento. `cancel` derruba a conexão, o que faz o envio preso terminar com erro. */
+type Job = { started: boolean; cancel?: () => Promise<unknown> };
+
+async function sendUsb(link: Extract<PrinterLink, { via: "usb" }>, bytes: Uint8Array<ArrayBuffer>, job: Job) {
+  const device = onlyOne(await usbMatches({ ...link, serialNumber: link.serial }));
+  job.cancel = () => device.close();
   await device.open();
   try {
     if (!device.configuration) await device.selectConfiguration(1);
@@ -118,20 +138,24 @@ async function sendUsb(link: Extract<PrinterLink, { via: "usb" }>, bytes: Uint8A
     await device.claimInterface(target.number);
     if (target.alt.alternateSetting) await device.selectAlternateInterface(target.number, target.alt.alternateSetting);
     for (let i = 0; i < bytes.length; i += 4096) {
-      const res = await device.transferOut(target.endpoint, bytes.slice(i, i + 4096));
-      if (res.status && res.status !== "ok") throw new PrinterError("A impressora recusou os dados. Desligue, ligue e tente de novo.");
+      const chunk = bytes.slice(i, i + 4096);
+      job.started = true;
+      const res = await device.transferOut(target.endpoint, chunk);
+      if ((res.status && res.status !== "ok") || (res.bytesWritten != null && res.bytesWritten !== chunk.length))
+        throw new PrinterError(`A impressora não recebeu o cupom inteiro. ${CHECK_FIRST}`);
     }
   } finally {
     await device.close().catch(() => {});
   }
 }
 
-async function sendSerial(link: Extract<PrinterLink, { via: "serial" }>, bytes: Uint8Array) {
-  const port = await findSerial(link);
-  if (!port) throw new PrinterError("Impressora não encontrada. Confira se ela está ligada e pareada, ou conecte de novo em Aparelhos.");
+async function sendSerial(link: Extract<PrinterLink, { via: "serial" }>, bytes: Uint8Array, job: Job) {
+  const port = onlyOne(await serialMatches(link.info));
   await port.open({ baudRate: getDeviceSettings().baud });
   try {
     const writer = port.writable!.getWriter();
+    job.cancel = () => writer.abort();
+    job.started = true;
     await writer.write(bytes);
     // Fechar o fluxo espera tudo sair; fechar só a porta descartaria o fim do cupom.
     await writer.close();
@@ -140,9 +164,10 @@ async function sendSerial(link: Extract<PrinterLink, { via: "serial" }>, bytes: 
   }
 }
 
-function toPrinterError(e: unknown): PrinterError {
+function toPrinterError(e: unknown, started = false): PrinterError {
   if (e instanceof PrinterError) return e;
   console.error(e);
+  if (started) return new PrinterError(`A conexão com a impressora caiu no meio do envio. ${CHECK_FIRST}`);
   const name = e instanceof DOMException ? e.name : "";
   if (name === "SecurityError")
     return new PrinterError(
@@ -153,21 +178,43 @@ function toPrinterError(e: unknown): PrinterError {
   return new PrinterError("Falha ao imprimir. Confira a impressora e tente de novo.");
 }
 
-/** Um envio de cada vez, abrindo e fechando a conexão: assim duas abas podem usar a mesma impressora. */
+/**
+ * Um envio de cada vez, abrindo e fechando a conexão: assim duas abas podem usar a mesma impressora.
+ * No tempo esgotado a conexão é derrubada, mas a fila só libera quando o envio preso termina de fato;
+ * até lá, um novo pedido é recusado em vez de sair em dobro ou misturado.
+ */
 let queue: Promise<unknown> = Promise.resolve();
+let stuck = false;
 
-function send(bytes: Uint8Array<ArrayBuffer>): Promise<void> {
-  const job = queue.then(async () => {
-    const { link } = getDeviceSettings();
-    if (!link) throw new PrinterError("Nenhuma impressora conectada. Abra Aparelhos e conecte a sua.");
-    try {
-      await withTimeout(link.via === "usb" ? sendUsb(link, bytes) : sendSerial(link, bytes));
-    } catch (e) {
-      throw toPrinterError(e);
-    }
+async function send(bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+  if (stuck) throw new PrinterError(`O envio anterior ainda está preso na impressora. Desligue e ligue a impressora. ${CHECK_FIRST}`);
+  const { link } = getDeviceSettings();
+  if (!link) throw new PrinterError("Nenhuma impressora conectada. Abra Aparelhos e conecte a sua.");
+
+  const job: Job = { started: false };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let expire: (e: PrinterError) => void = () => {};
+  const expired = new Promise<never>((_, reject) => (expire = reject));
+  const work = queue.then(() => {
+    if (stuck) throw new PrinterError(`O envio anterior ficou preso na impressora. ${CHECK_FIRST}`);
+    timer = setTimeout(() => {
+      stuck = true;
+      expire(new PrinterError(`A impressora não respondeu e o cupom pode ter saído em parte. Confira se está ligada e com papel. ${CHECK_FIRST}`));
+      void job.cancel?.().catch(() => {});
+    }, TIMEOUT_MS);
+    return link.via === "usb" ? sendUsb(link, bytes, job) : sendSerial(link, bytes, job);
   });
-  queue = job.catch(() => {});
-  return job;
+  queue = work
+    .catch(() => {})
+    .then(() => {
+      clearTimeout(timer);
+      stuck = false;
+    });
+  try {
+    await Promise.race([work, expired]);
+  } catch (e) {
+    throw toPrinterError(e, job.started);
+  }
 }
 
 export const openDrawer = () => send(Uint8Array.from(DRAWER_KICK));
