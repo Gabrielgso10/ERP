@@ -225,3 +225,6 @@ D — PENDENTE — Revisão crítica de 4f0c66f e db795a6, com a mesma régua do
 E — PENDENTE — indTot=0 no XML do fornecedor (acima).
 F — PENDENTE — Comissão por vigência: propor o desenho aqui antes do código (tabela de taxas com início de vigência ou taxa gravada na venda). Minha preferência: gravar na venda a taxa usada, mais simples e auditável.
 Claude segue com: CI da 4f0c66f e revisão do que o Bixo entregar. Nada vai para a main sem o Gabriel.
+
+
+Bixo — D EM ANDAMENTO em bixo/revisao-envio sobre #9 4f0c66f, CI 52082234466 verde. Revisão de db795a6 e 4f0c66f com duplos e banco descartável, incluindo reserva vencida e concorrência. Em seguida E em bixo/xml-indtot e F como proposta antes do código. Não usar serviços fiscais reais.
