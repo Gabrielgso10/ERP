@@ -770,6 +770,7 @@ export async function recordManualCheck(session: { companyId: string; userId: st
 
   const entry = {
     tipo: "conferencia_manual",
+    oficial: false,
     resultado: input.result,
     protocolo: protocol,
     justificativa: justification,
@@ -780,7 +781,8 @@ export async function recordManualCheck(session: { companyId: string; userId: st
   };
   const where = (s: FiscalDocument["status"]) =>
     and(eq(d.companyId, session.companyId), eq(d.id, doc.id), eq(d.status, s), eq(d.needsCheck, true), or(isNull(d.sendingUntil), lt(d.sendingUntil, sql`now()`)));
-  const by = `conferência manual em ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`;
+  // Deixa claro na nota que é registro humano da consulta pública, não confirmação oficial recebida pelo sistema.
+  const by = `conferência manual (não é confirmação oficial recebida pelo sistema) em ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`;
   let set: Partial<FiscalDocument>;
   if (input.result === "autorizada") {
     set = {
