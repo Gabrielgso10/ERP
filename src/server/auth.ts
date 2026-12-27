@@ -79,15 +79,31 @@ export const getSession = cache(async (): Promise<CurrentSession | null> => {
   return { ...session, role: user.role, permissions: user.permissions, name: user.name, mustChangePassword: user.mustChangePassword };
 });
 
-/** Use em toda página/ação autenticada: redireciona para /login se não houver sessão. */
-export async function requireSession(): Promise<CurrentSession> {
+/** Sessão mesmo com a senha provisória pendente. Só para a tela e a ação de criar a senha e para o visual da empresa. */
+export async function requireSignedIn(): Promise<CurrentSession> {
   const session = await getSession();
   if (!session) redirect("/login");
   return session;
 }
 
+/**
+ * Use em toda página/ação autenticada: redireciona para /login se não houver sessão e para
+ * /trocar-senha enquanto a pessoa estiver com a senha provisória, que outra pessoa conhece.
+ */
+export async function requireSession(): Promise<CurrentSession> {
+  const session = await requireSignedIn();
+  if (session.mustChangePassword) redirect("/trocar-senha");
+  return session;
+}
+
+/** Para rotas que respondem arquivo (sem redirecionar): sessão pronta para uso, ou null. */
+export async function getActiveSession(): Promise<CurrentSession | null> {
+  const session = await getSession();
+  return session && !session.mustChangePassword ? session : null;
+}
+
 export const getCurrentCompany = cache(async () => {
-  const session = await requireSession();
+  const session = await requireSignedIn();
   const [company] = await db
     .select()
     .from(schema.companies)
@@ -96,6 +112,12 @@ export const getCurrentCompany = cache(async () => {
   if (!company) redirect("/login");
   return company;
 });
+
+/** Nomes da empresa que não podem aparecer nas senhas da equipe (política de senha). */
+export async function companyNames(): Promise<string> {
+  const { name, tradeName } = await getCurrentCompany();
+  return `${name} ${tradeName ?? ""}`;
+}
 
 /** Página ou ação que exige uma permissão: quem não tem volta para o painel (que é aberto a todos). */
 export async function requirePermission(permission: Permission): Promise<CurrentSession> {

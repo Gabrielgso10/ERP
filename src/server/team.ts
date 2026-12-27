@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 const u = schema.users;
@@ -15,6 +15,7 @@ export async function listTeam(companyId: string) {
       active: u.active,
       mustChangePassword: u.mustChangePassword,
       lastLoginAt: u.lastLoginAt,
+      hasRecoveryCode: sql<boolean>`${u.recoveryCodeHash} is not null`,
       createdAt: u.createdAt,
     })
     .from(u)

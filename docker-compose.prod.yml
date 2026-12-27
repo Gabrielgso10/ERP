@@ -35,8 +35,11 @@ services:
       # Chave que cifra certificados A1 e CSC no banco. Não troque depois de enviar certificados.
       FISCAL_SECRET: ${FISCAL_SECRET:?defina FISCAL_SECRET no .env}
     volumes:
-      # Logs e XMLs de retorno do emissor fiscal (os XMLs autorizados também ficam no banco).
+      # XMLs de retorno do emissor fiscal (os XMLs autorizados também ficam no banco).
       - fiscal-data:/app/data/fiscal
+    # O app não precisa de nenhum privilégio do sistema.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
@@ -67,6 +70,7 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >
+        umask 077;
         while true; do
           pg_dump -h db -U erp -d erp -Fc -f /backups/erp-$$(date +%Y%m%d-%H%M).dump &&
           find /backups -name 'erp-*.dump' -mtime +14 -delete;

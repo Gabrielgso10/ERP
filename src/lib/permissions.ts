@@ -181,10 +181,44 @@ export function validateMemberChange(
   return null;
 }
 
-/** Regras mínimas de senha (as mesmas do cadastro). */
-export function passwordProblem(password: string): string | null {
+/** Palavras que, seguidas de uma data ou sequência, são as primeiras senhas que alguém tenta. */
+const COMMON_WORDS = new Set(
+  ("senha senhas minhasenha password passw qwerty asdfgh abc abcd admin administrador mudar teste brasil deus deusefiel jesus amor teamo " +
+    "flamengo corinthians palmeiras saopaulo santos vasco gremio cruzeiro padaria salao barbearia loja caixa gerente").split(" "),
+);
+
+function isCommonPassword(password: string): boolean {
+  const bare = password
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[^a-z0-9]/g, "");
+  const [, word, digits] = bare.match(/^(.*?)(\d*)$/)!;
+  if (COMMON_WORDS.has(word)) return digits.length <= 4 || "01234567890123456789".includes(digits) || /^(\d+)\1+$/.test(digits);
+  return /^(1234567?8?9?0?[a-z]{1,3}|1q2w3e4r(5t)?|a1b2c3d4)$/.test(bare);
+}
+
+/** Política de senha em uma frase, igual em todas as telas que criam senha. */
+export const PASSWORD_RULES = "Mínimo 8 caracteres, com letras e números. Não use seu nome, seu e-mail nem o nome da empresa.";
+
+/** De quem é a senha: esses dados são públicos e não podem fazer parte dela. */
+export type PasswordOwner = { name: string; email: string; company: string };
+
+const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+function usesOwnData(password: string, { name, email, company }: PasswordOwner): boolean {
+  const bare = plain(password).replace(/[^a-z0-9]/g, "");
+  // Pedaços curtos ("ana", "da") aparecem por acaso em senhas boas.
+  return plain(`${name} ${email.split("@")[0]} ${company}`)
+    .split(/[^a-z0-9]+/)
+    .some((part) => part.length >= 4 && bare.includes(part));
+}
+
+/** Política de senha. Sem `owner`, confere só o que não depende da pessoa. */
+export function passwordProblem(password: string, owner?: PasswordOwner): string | null {
   if (password.length < 8) return "A senha precisa ter pelo menos 8 caracteres";
   if (password.length > 200) return "Senha muito longa";
   if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return "Use letras e números na senha";
+  if (isCommonPassword(password)) return "Essa senha é muito fácil de adivinhar. Escolha outra";
+  if (owner && usesOwnData(password, owner)) return "Não use nome, e-mail nem o nome da empresa na senha";
   return null;
 }
