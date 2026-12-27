@@ -2,7 +2,9 @@
 
 import { useActionState, useState } from "react";
 import { Button, Field, FormMessage, Input, Select } from "@/components/ui";
+import { QtyInput } from "@/components/quantity";
 import { ADJUST_REASONS } from "@/lib/stock";
+import { unitName } from "@/lib/units";
 import { adjustStockAction } from "../../estoque/actions";
 
 export function AdjustStockForm({ productId, unit }: { productId: string; unit: string }) {
@@ -35,8 +37,8 @@ export function AdjustStockForm({ productId, unit }: { productId: string; unit: 
           </Select>
         </Field>
       )}
-      <Field label={`Quantidade (${unit})`} name="quantity" error={e.quantity} className={forced ? "sm:col-span-2" : ""}>
-        <Input name="quantity" inputMode="decimal" defaultValue={state.ok ? "" : (v.quantity ?? "")} required />
+      <Field label={`Quantidade em ${unitName(unit).toLowerCase()} (${unit})`} name="quantity" error={e.quantity} className={forced ? "sm:col-span-2" : ""}>
+        <QtyInput name="quantity" unit={unit} defaultValue={state.ok ? "" : (v.quantity ?? "")} required />
       </Field>
       <Field label="Observação" name="notes" error={e.notes} hint="Obrigatória: fica no histórico" className="sm:col-span-2">
         <Input name="notes" defaultValue={state.ok ? "" : (v.notes ?? "")} required minLength={3} placeholder="Ex.: 3 pães queimados" />

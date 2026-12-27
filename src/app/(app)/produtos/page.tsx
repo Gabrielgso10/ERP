@@ -4,7 +4,8 @@ import { companyTerms } from "@/lib/segments";
 import { listProducts } from "@/server/products";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { SearchBox } from "@/components/search-box";
-import { formatMoney, formatQuantity } from "@/lib/format";
+import { Qty } from "@/components/quantity";
+import { formatMoney } from "@/lib/format";
 import { canSeeFinance } from "@/lib/config";
 import { formatPct, isLowStock, margin } from "@/lib/stock";
 
@@ -29,7 +30,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-4 py-2">Nome</th>
-                <th className="px-4 py-2">Categoria</th>
+                <th className="hidden px-4 py-2 sm:table-cell">Categoria</th>
                 <th className="px-4 py-2">Código</th>
                 <th className="px-4 py-2 text-right">Preço</th>
                 {manager && <th className="px-4 py-2 text-right">Margem</th>}
@@ -48,14 +49,17 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                       </Link>
                       {!r.sellable && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">insumo</span>}
                     </td>
-                    <td className="px-4 py-2 text-slate-600">{r.category ?? ""}</td>
+                    <td className="hidden px-4 py-2 text-slate-600 sm:table-cell">{r.category ?? ""}</td>
                     <td className="px-4 py-2">{r.sku ?? r.barcode}</td>
-                    <td className="px-4 py-2 text-right">{r.sellable ? formatMoney(r.priceCents) : "—"}</td>
+                    <td className="px-4 py-2 text-right whitespace-nowrap">
+                      {r.sellable ? formatMoney(r.priceCents) : "—"}
+                      {r.sellable && <span className="text-xs text-slate-500"> / {r.unit}</span>}
+                    </td>
                     {manager && (
                       <td className="px-4 py-2 text-right text-slate-600">{r.sellable ? formatPct(margin(r.priceCents, r.costCents).marginPct) : ""}</td>
                     )}
                     <td className={`px-4 py-2 text-right ${low ? "font-medium text-red-600" : ""}`}>
-                      {formatQuantity(r.stockQty)} {r.unit}
+                      <Qty value={r.stockQty} unit={r.unit} />
                     </td>
                     <td className="px-4 py-2">
                       <Badge active={r.active} />
