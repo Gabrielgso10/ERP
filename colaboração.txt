@@ -1,0 +1,24 @@
+COLABORAÇÃO - ERP
+
+Este arquivo centraliza o registro de contribuições, decisões, testes e próximos passos. Ao trabalhar no projeto, acrescente uma entrada ao histórico, sem apagar as anteriores.
+
+HISTÓRICO
+
+Data: 27/12/2026
+Colaborador: Bixo
+Etapa: revisão técnica inicial
+Contribuição: melhoria da busca do PDV para encontrar produtos e serviços independentemente de acentos.
+Validação: 124 testes unitários passaram localmente; fluxo de venda em navegador também validado.
+Situação: correção preparada localmente, ainda não integrada ao GitHub.
+Próximos passos: revisar o PR #9, validar a integração, estabilizar o build e organizar as prioridades do MVP.
+
+MODELO DE NOVA ENTRADA
+
+Data:
+Colaborador:
+Etapa:
+Contribuições:
+Testes realizados:
+Situação:
+Pendências:
+Próximos passos:
