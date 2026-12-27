@@ -20,7 +20,7 @@ import {
   type PaymentMethodValue,
 } from "@/lib/sales";
 import { POS_KEYS } from "@/lib/pos-shortcuts";
-import { findByCode } from "@/lib/scanner";
+import { findByCode, readScan, splitQuantity } from "@/lib/scanner";
 import { loadReceipt } from "../vendas/receipt-action";
 import { finalizeSale, type FinalizeResult } from "./actions";
 
@@ -60,13 +60,6 @@ type CartLine = { key: string; kind: "product" | "service"; id: string; name: st
 type PaymentLine = { method: PaymentMethodValue; amount: string };
 
 const qtyToNumber = (q: string) => Number(parseQuantity(q) ?? 0);
-
-/** Quantidade antes do código ou do nome: "3*7891234567890", "0,5*pão". */
-function splitQuantity(text: string) {
-  const query = text.trim().toLowerCase();
-  const prefix = query.match(/^(\d+(?:[.,]\d{1,3})?)\*(.*)$/);
-  return prefix ? { qty: prefix[1].replace(".", ","), term: prefix[2].trim() } : { qty: "1", term: query };
-}
 
 /** Põe o cursor no campo com o conteúdo selecionado: digitar já substitui. */
 function focusField(el: HTMLInputElement | null | undefined) {
@@ -239,14 +232,11 @@ export function Pos({
       errorBeep();
       return;
     }
-    // "3*" digitado logo antes da leitura pode chegar grudado no código.
-    const read = splitQuantity(code);
-    const prefix = field === searchRef.current ? splitQuantity(before) : null;
-    const qty = prefix && !prefix.term ? prefix.qty : read.qty;
+    const read = readScan(field === searchRef.current ? before : "", code);
     const known = findByCode(catalog, read.term, (c) => c.codes);
     if (done && (known || loadingProducts)) reset();
-    if (known || !loadingProducts) return void addScanned(read.term, qty);
-    queuedScans.current.push({ code: read.term, qty });
+    if (known || !loadingProducts) return void addScanned(read.term, read.qty);
+    queuedScans.current.push({ code: read.term, qty: read.qty });
     setQueuedCount(queuedScans.current.length);
   });
 

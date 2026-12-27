@@ -80,3 +80,21 @@ export function findByCode<T>(items: readonly T[], code: string, codesOf: (item:
     items.find((i) => codesOf(i).some((c) => c && normalizeCode(c) === loose))
   );
 }
+
+/** Quantidade antes do código ou do nome: "3*7891234567890", "0,5*pão". */
+export function splitQuantity(text: string) {
+  const query = text.trim().toLowerCase();
+  const prefix = query.match(/^(\d+(?:[.,]\d{1,3})?)\*(.*)$/);
+  return prefix ? { qty: prefix[1].replace(".", ","), term: prefix[2].trim() } : { qty: "1", term: query };
+}
+
+/**
+ * Quantidade e código de uma leitura no PDV. O "3*" digitado antes pode já estar no campo (`before`), vir
+ * grudado no código quando a leitura começa logo em seguida, ou ficar dividido entre os dois. Outro texto que
+ * estivesse no campo não faz parte da leitura.
+ */
+export function readScan(before: string, code: string): { qty: string; term: string } {
+  const read = splitQuantity(code.trim().replace(/^\*/, ""));
+  const joined = splitQuantity(before.trim() + code.trim());
+  return joined.term === read.term ? joined : read;
+}

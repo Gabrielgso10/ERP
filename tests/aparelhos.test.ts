@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_DEVICE_SETTINGS, parseDeviceSettings } from "@/lib/device-settings";
 import { DRAWER_KICK, encodeReceipt, encodeText, pair, toBitmap, wrap } from "@/lib/escpos";
 import { sampleReceipt } from "@/lib/receipt-data";
-import { findByCode, isGtin, ScanBuffer } from "@/lib/scanner";
+import { findByCode, isGtin, readScan, ScanBuffer } from "@/lib/scanner";
 
 function type(buffer: ScanBuffer, text: string, gap: number, start = 1000) {
   let time = start;
@@ -122,4 +122,22 @@ describe("cupom em ESC/POS", () => {
 it("preferências estragadas ou antigas não travam a tela", () => {
   expect(parseDeviceSettings("{oops")).toEqual(DEFAULT_DEVICE_SETTINGS);
   expect(parseDeviceSettings('{"paper":58,"mode":"x","link":{"via":"usb"}}')).toEqual({ ...DEFAULT_DEVICE_SETTINGS, paper: 58 });
+});
+
+describe("quantidade digitada antes da leitura", () => {
+  const ean = "7891234567895";
+  it.each([
+    ["", ean, "1"],
+    ["", `3*${ean}`, "3"],
+    ["3*", ean, "3"],
+    ["3", `*${ean}`, "3"],
+    ["1", `2*${ean}`, "12"],
+    ["0,", `5*${ean}`, "0,5"],
+    ["0.5*", ean, "0,5"],
+    ["pão", ean, "1"],
+    ["3*pão", ean, "1"],
+    ["3", ean, "1"],
+  ])("campo com %j e leitura %j: quantidade %s", (before, code, qty) => {
+    expect(readScan(before, code)).toEqual({ qty, term: ean });
+  });
 });

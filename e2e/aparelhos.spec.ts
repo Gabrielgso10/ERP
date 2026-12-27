@@ -80,6 +80,18 @@ test("leitor e teclado: vende sem tocar no mouse", async ({ page }) => {
   await page.locator("[name=search]").fill("3*");
   await scan(page, "7891234567895");
   await expect(juice).toHaveValue("4");
+  // Quantidade digitada na hora, com a leitura logo em seguida: a pausa não pode mudar o resultado.
+  let total = 4;
+  for (const pause of [0, 120, 600]) {
+    await page.waitForTimeout(300);
+    await page.locator("[name=search]").focus();
+    await page.keyboard.type("3*", { delay: pause && 100 });
+    await page.waitForTimeout(pause);
+    await scan(page, "7891234567895");
+    total += 3;
+    await expect(juice, `pausa de ${pause} ms`).toHaveValue(String(total));
+  }
+  await juice.fill("4");
 
   // Foco no campo de quantidade, num botão de pagamento e numa lista: nada é digitado nem apertado.
   await page.waitForTimeout(300);
