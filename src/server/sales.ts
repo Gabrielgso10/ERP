@@ -215,6 +215,20 @@ async function moveStock(
 export async function cancelSale(session: SessionPayload, saleId: string, reason: string) {
   const companyId = session.companyId;
   await db.transaction(async (tx) => {
+    const [found] = await tx
+      .select({ cashRegisterId: s.cashRegisterId })
+      .from(s)
+      .where(and(eq(s.companyId, companyId), eq(s.id, saleId)));
+    if (!found) throw new SaleError("Venda não encontrada.");
+    // Mesma ordem de travas da venda e do fechamento: primeiro o caixa, depois a venda. Assim o
+    // fechamento não calcula o esperado com uma venda que está sendo cancelada (e vice-versa).
+    const [register] = await tx
+      .select({ status: schema.cashRegisters.status })
+      .from(schema.cashRegisters)
+      .where(and(eq(schema.cashRegisters.companyId, companyId), eq(schema.cashRegisters.id, found.cashRegisterId)))
+      .for("update");
+    if (register?.status !== "open") throw new SaleError("O caixa desta venda já foi fechado; não é possível cancelar.");
+
     const [sale] = await tx
       .select({ id: s.id, status: s.status, cashRegisterId: s.cashRegisterId })
       .from(s)
@@ -222,12 +236,6 @@ export async function cancelSale(session: SessionPayload, saleId: string, reason
       .for("update");
     if (!sale) throw new SaleError("Venda não encontrada.");
     if (sale.status === "canceled") throw new SaleError("Esta venda já foi cancelada.");
-
-    const [register] = await tx
-      .select({ status: schema.cashRegisters.status })
-      .from(schema.cashRegisters)
-      .where(eq(schema.cashRegisters.id, sale.cashRegisterId));
-    if (register?.status !== "open") throw new SaleError("O caixa desta venda já foi fechado; não é possível cancelar.");
 
     await tx
       .update(s)

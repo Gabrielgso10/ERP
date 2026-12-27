@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
-import { getCashSummary, getOpenCashRegister } from "@/server/cash";
+import { getCashSummary } from "@/server/cash";
 import { parseMoneyToCents } from "@/lib/format";
 import { formToObject, type FormState } from "@/lib/validators";
 
@@ -56,16 +56,25 @@ export async function addCashMovement(_prev: FormState, form: FormData): Promise
   if (!type.success) return { message: "Tipo inválido", values };
   const amount = moneyField(values.amount, "o valor", { required: true });
   if ("error" in amount || !amount.cents) return { errors: { amount: amount.error ?? "Informe o valor" }, values };
-  const register = await getOpenCashRegister(session.companyId);
-  if (!register) return { message: "Nenhum caixa aberto." };
-  await db.insert(schema.cashMovements).values({
-    companyId: session.companyId,
-    cashRegisterId: register.id,
-    type: type.data.type,
-    amountCents: amount.cents,
-    notes: values.notes?.trim() || null,
-    userId: session.userId,
+  // Trava o caixa aberto, como venda e fechamento: o movimento não entra num caixa que está fechando.
+  const saved = await db.transaction(async (tx) => {
+    const [register] = await tx
+      .select({ id: schema.cashRegisters.id })
+      .from(schema.cashRegisters)
+      .where(and(eq(schema.cashRegisters.companyId, session.companyId), eq(schema.cashRegisters.status, "open")))
+      .for("update");
+    if (!register) return false;
+    await tx.insert(schema.cashMovements).values({
+      companyId: session.companyId,
+      cashRegisterId: register.id,
+      type: type.data.type,
+      amountCents: amount.cents,
+      notes: values.notes?.trim() || null,
+      userId: session.userId,
+    });
+    return true;
   });
+  if (!saved) return { message: "Nenhum caixa aberto." };
   refresh();
   return { ok: true, message: type.data.type === "sangria" ? "Sangria registrada." : "Suprimento registrado." };
 }
