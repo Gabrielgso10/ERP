@@ -318,7 +318,21 @@
   }
 }
 
+/* Cupom impresso a partir de outra tela: só ele vai para o papel. */
+.print-sheet {
+  display: none;
+}
+
 @media print {
+  .print-sheet {
+    display: block;
+  }
+  body:has(> .print-sheet) {
+    background: white;
+  }
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none !important;
+  }
   *,
   *::before,
   *::after {

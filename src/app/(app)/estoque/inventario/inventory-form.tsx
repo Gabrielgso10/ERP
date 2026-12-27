@@ -1,27 +1,61 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { confirmSubmit } from "@/components/confirm";
 import { Button, FormMessage, Input } from "@/components/ui";
 import { Qty, QtyInput } from "@/components/quantity";
-import { parseQuantity } from "@/lib/format";
-import { unitName } from "@/lib/units";
+import { errorBeep, useScanner } from "@/components/use-scanner";
+import { formatQuantity, parseQuantity } from "@/lib/format";
+import { findByCode } from "@/lib/scanner";
+import { isMeasured, unitName } from "@/lib/units";
 import { inventoryAction } from "../actions";
 import { SignedQty } from "../tabs";
 
-type Row = { id: string; name: string; unit: string; category: string | null; stockQty: string };
+type Row = { id: string; name: string; unit: string; category: string | null; sku: string | null; barcode: string | null; stockQty: string };
 
 export function InventoryForm({ rows }: { rows: Row[] }) {
   const [state, action, pending] = useActionState(inventoryAction, {});
   const [counts, setCounts] = useState<Record<string, string>>({});
   const filled = Object.values(counts).filter((v) => v.trim() !== "").length;
+  const [scanned, setScanned] = useState<{ ok: boolean; message: string } | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // Cada leitura soma 1 na contagem. O que é pesado (KG, L...) só recebe o cursor para digitar.
+  useScanner((code) => {
+    if (pending) return;
+    const row = findByCode(rows, code, (r) => [r.barcode, r.sku]);
+    if (!row) {
+      errorBeep();
+      setScanned({ ok: false, message: `Código ${code} não está nesta lista.` });
+      return;
+    }
+    const input = formRef.current?.elements.namedItem(`count_${row.id}`);
+    if (input instanceof HTMLInputElement) {
+      input.focus({ preventScroll: true });
+      input.scrollIntoView({ block: "center" });
+    }
+    if (isMeasured(row.unit)) {
+      setScanned({ ok: true, message: `${row.name}: digite a quantidade em ${row.unit}.` });
+      return;
+    }
+    const total = Number(parseQuantity(counts[row.id]) ?? 0) + 1;
+    setCounts((c) => ({ ...c, [row.id]: String(Number(parseQuantity(c[row.id]) ?? 0) + 1).replace(".", ",") }));
+    setScanned({ ok: true, message: `${row.name}: ${formatQuantity(total)} contado(s).` });
+  });
+
   return (
     <form
+      ref={formRef}
       action={action}
       onSubmit={confirmSubmit({ message: `Ajustar o estoque de ${filled} produto(s) para a quantidade contada?`, confirmLabel: "Ajustar estoque" })}
       className="space-y-4"
     >
       <FormMessage message={state.message} ok={state.ok} />
+      {scanned && (
+        <div className="sticky top-16 z-10 md:top-4">
+          <FormMessage message={scanned.message} ok={scanned.ok} />
+        </div>
+      )}
       <div className="table-card">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-600">

@@ -11,7 +11,7 @@ export async function purchaseFormData(companyId: string) {
   const [suppliers, products, costs] = await Promise.all([
     db.select({ id: s.id, name: s.name }).from(s).where(and(eq(s.companyId, companyId), eq(s.active, true))).orderBy(asc(s.name)),
     db
-      .select({ id: p.id, name: p.name, unit: p.unit, costCents: p.costCents, stockQty: p.stockQty, sellable: p.sellable })
+      .select({ id: p.id, name: p.name, unit: p.unit, costCents: p.costCents, stockQty: p.stockQty, sellable: p.sellable, sku: p.sku, barcode: p.barcode })
       .from(p)
       .where(and(eq(p.companyId, companyId), eq(p.active, true)))
       .orderBy(asc(p.name))

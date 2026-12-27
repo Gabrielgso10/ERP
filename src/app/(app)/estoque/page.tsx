@@ -4,6 +4,7 @@ import { stockPosition, type StockFilter } from "@/server/stock";
 import { categorySuggestions } from "@/server/setup";
 import { ButtonLink, Card, EmptyState, Input, PageHeader, Select, cx } from "@/components/ui";
 import { Qty } from "@/components/quantity";
+import { ScanToSearch } from "@/components/scan-to-search";
 import { formatMoney } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { hasModule } from "@/lib/segments";
@@ -42,6 +43,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
         }
       />
       <StockTabs active="posicao" />
+      <ScanToSearch />
       <div className="mb-4 grid gap-4 sm:grid-cols-3">
         <Card>
           <p className="text-sm text-slate-500">{costs ? "Valor em estoque (pelo custo)" : "Produtos no filtro"}</p>
@@ -64,7 +66,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       <form className="mb-4 flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-slate-600">Buscar</span>
-          <Input name="q" defaultValue={sp.q ?? ""} placeholder="Nome ou código" />
+          <Input key={sp.q} name="q" defaultValue={sp.q ?? ""} placeholder="Nome ou código" />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-slate-600">Categoria</span>

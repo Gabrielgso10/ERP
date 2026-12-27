@@ -115,6 +115,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 Sobe Postgres, aplica as migrações, o app e o Caddy (HTTPS). Detalhes em `docs/hospedagem-gratuita.md`;
 atualização, backup, restauração e monitoramento em `docs/operacao.md`.
+Impressora térmica, leitor de código de barras, gaveta e teclas do PDV em `docs/aparelhos.md`.
 
 O GitHub Actions (`.github/workflows/ci.yml`) roda lint, testes, build, testes de ponta a ponta e a imagem Docker em
 cada pull request.

@@ -20,7 +20,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       <StockTabs active="inventario" />
       <p className="mb-4 max-w-3xl text-sm text-slate-600">
         Conte o que tem na prateleira e digite a quantidade. Só os produtos preenchidos mudam: o estoque passa a ser o contado e a diferença
-        fica registrada nas movimentações como &quot;Inventário&quot;. Dá para contar por categoria, um pedaço de cada vez.
+        fica registrada nas movimentações como &quot;Inventário&quot;. Com o leitor, cada código lido soma 1. Dá para contar por categoria, um pedaço de cada vez.
       </p>
       <form className="mb-4 flex items-end gap-2">
         <label className="flex flex-col gap-1 text-sm">
@@ -34,7 +34,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         </label>
         <button className="btn-secondary">Mostrar</button>
       </form>
-      <InventoryForm key={sp.categoria ?? ""} rows={rows.map((r) => ({ id: r.id, name: r.name, unit: r.unit, category: r.category, stockQty: r.stockQty }))} />
+      <InventoryForm key={sp.categoria ?? ""} rows={rows.map((r) => ({ id: r.id, name: r.name, unit: r.unit, category: r.category, sku: r.sku, barcode: r.barcode, stockQty: r.stockQty }))} />
     </>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import type { Product } from "@/db/schema";
 import { Button, ButtonLink, Field, FormMessage, Input } from "@/components/ui";
 import { Qty, QtyInput } from "@/components/quantity";
+import { setFieldValue, useScanner } from "@/components/use-scanner";
 import { centsToInput, formatQuantity } from "@/lib/format";
 import { UNIT_CODES, UNITS, unitName } from "@/lib/units";
 import { saveProduct } from "./actions";
@@ -16,13 +17,21 @@ export function ProductForm({ product, categories = [], showCost, canSetStock = 
   const [state, action, pending] = useActionState(saveProduct.bind(null, product?.id ?? null), {});
   const v = (k: string, d?: string | number | null) => state.values?.[k] ?? (d == null ? "" : String(d));
   const e = state.errors ?? {};
+  // O código lido entra no campo certo, esteja o cursor onde estiver, e o Enter do leitor não salva o cadastro pela metade.
+  const formRef = useRef<HTMLFormElement>(null);
+  useScanner((code) => {
+    const input = formRef.current?.elements.namedItem(/^\d+$/.test(code) ? "barcode" : "sku");
+    if (!(input instanceof HTMLInputElement)) return;
+    setFieldValue(input, code);
+    input.focus();
+  });
   const savedUnit = v("unit", product?.unit ?? "UN");
   const [unit, setUnit] = useState(savedUnit);
   // Unidade fora da lista (veio do XML de um fornecedor) continua disponível, para salvar não trocar sozinho.
   const units = product && !UNIT_CODES.includes(product.unit) ? [...UNITS, { code: product.unit, name: "Atual" }] : UNITS;
   const unitChanged = product != null && unit !== product.unit;
   return (
-    <form action={action} className="grid max-w-3xl content-start gap-4 md:grid-cols-6">
+    <form ref={formRef} action={action} className="grid max-w-3xl content-start gap-4 md:grid-cols-6">
       <div className="md:col-span-6">
         <FormMessage message={state.message} ok={state.ok} />
       </div>
