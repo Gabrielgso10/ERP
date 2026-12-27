@@ -4,6 +4,7 @@ import { countProducts, listProducts } from "@/server/products";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { RowLink } from "@/components/row-link";
 import { Pagination } from "@/components/pagination";
+import { ScanToSearch } from "@/components/scan-to-search";
 import { SearchBox } from "@/components/search-box";
 import { pageNumber, pageWindow } from "@/lib/pagination";
 import { formatMoney, formatQuantity } from "@/lib/format";
@@ -27,6 +28,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader title={t.produtos} actions={can(session, "produtos") ? <ButtonLink href="/produtos/novo">Novo produto</ButtonLink> : undefined} />
+      <ScanToSearch />
       <SearchBox q={q} placeholder="Buscar por nome, categoria, código ou código de barras" />
       {rows.length === 0 ? (
         <EmptyState>{q ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}</EmptyState>

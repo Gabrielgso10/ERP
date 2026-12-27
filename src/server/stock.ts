@@ -169,6 +169,8 @@ export async function stockPosition(companyId: string, f: StockFilter = {}, page
     .select({
       id: p.id,
       name: p.name,
+      sku: p.sku,
+      barcode: p.barcode,
       unit: p.unit,
       category: p.category,
       sellable: p.sellable,

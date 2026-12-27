@@ -1,14 +1,17 @@
 "use client";
 
-import { memo, useActionState, useCallback, useMemo, useState } from "react";
+import { memo, useActionState, useCallback, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { confirmSubmit } from "@/components/confirm";
 import { Button, FormMessage, Input } from "@/components/ui";
+import { errorBeep, useScanner } from "@/components/use-scanner";
+import { findByCode } from "@/lib/scanner";
 import { formatQuantity, parseQuantity } from "@/lib/format";
 import { normalizeText } from "@/lib/search";
 import { inventoryAction } from "../actions";
 import { SignedQty } from "../tabs";
 
-type Row = { id: string; name: string; unit: string; category: string | null; stockQty: string };
+type Row = { id: string; name: string; unit: string; category: string | null; sku: string | null; barcode: string | null; stockQty: string };
 
 /** Linhas montadas de cada vez: com milhares de produtos, a tela inteira travaria celulares simples. */
 const STEP = 100;
@@ -18,16 +21,47 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(STEP);
+  /** Produto lido fora da parte montada da lista: passa a aparecer também. */
+  const [scannedId, setScannedId] = useState<string | null>(null);
   const setCount = useCallback((id: string, value: string) => setCounts((c) => ({ ...c, [id]: value })), []);
   const names = useMemo(() => new Map(rows.map((r) => [r.id, normalizeText(r.name)])), [rows]);
   const term = normalizeText(filter);
   const matching = term ? rows.filter((r) => names.get(r.id)!.includes(term)) : rows;
   const shown = new Set(matching.slice(0, limit).map((r) => r.id));
+  if (scannedId) shown.add(scannedId);
   // Produto já contado continua no formulário (escondido, se for o caso): é assim que ele é enviado.
   const mounted = rows.filter((r) => shown.has(r.id) || counts[r.id]?.trim());
   const filled = Object.values(counts).filter((v) => v.trim() !== "").length;
+  const [scanned, setScanned] = useState<{ ok: boolean; message: string } | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // Cada leitura soma 1 na contagem. O que é pesado (KG, L...) só recebe o cursor para digitar.
+  useScanner((code) => {
+    if (pending) return;
+    const row = findByCode(rows, code, (r) => [r.barcode, r.sku]);
+    if (!row) {
+      errorBeep();
+      setScanned({ ok: false, message: `Código ${code} não está nesta lista.` });
+      return;
+    }
+    flushSync(() => setScannedId(row.id));
+    const input = formRef.current?.elements.namedItem(`count_${row.id}`);
+    if (input instanceof HTMLInputElement) {
+      input.focus({ preventScroll: true });
+      input.scrollIntoView({ block: "center" });
+    }
+    if (["KG", "G", "L", "ML"].includes(row.unit)) {
+      setScanned({ ok: true, message: `${row.name}: digite a quantidade em ${row.unit}.` });
+      return;
+    }
+    const total = Number(parseQuantity(counts[row.id]) ?? 0) + 1;
+    setCounts((c) => ({ ...c, [row.id]: String(Number(parseQuantity(c[row.id]) ?? 0) + 1).replace(".", ",") }));
+    setScanned({ ok: true, message: `${row.name}: ${formatQuantity(total)} contado(s).` });
+  });
+
   return (
     <form
+      ref={formRef}
       action={action}
       onSubmit={confirmSubmit({ message: `Ajustar o estoque de ${filled} produto(s) para a quantidade contada?`, confirmLabel: "Ajustar estoque" })}
       className="space-y-4"
@@ -47,6 +81,11 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
           }}
           onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
         />
+      )}
+      {scanned && (
+        <div className="sticky top-16 z-10 lg:top-4">
+          <FormMessage message={scanned.message} ok={scanned.ok} />
+        </div>
       )}
       <div className="table-card">
         <table className="w-full text-left text-sm">
