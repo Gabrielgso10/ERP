@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { BEYOND_OWN_ACCESS, canManageFunction, covers, normalizePermissions, samePermissions, type JobFunction, type Permission } from "@/lib/permissions";
+import { BEYOND_OWN_ACCESS, canManageFunction, canManageMember, covers, effectivePermissions, normalizePermissions, samePermissions, type JobFunction, type Permission } from "@/lib/permissions";
 import { recordAccessEvent } from "@/server/access-events";
 import { lockTeam, NO_TEAM_ACCESS, provisionalPasswordProblem } from "@/server/team";
 
@@ -38,12 +38,12 @@ export async function insertFunction(tx: Tx, companyId: string, name: string, pe
 
 /**
  * Muda a função. Com `applyToMembers`, leva os novos acessos a quem está com os acessos iguais aos da
- * função; quem foi ajustado individualmente fica como está.
+ * função. Quem tem acessos diferentes só muda se estiver em `align`.
  */
 export async function changeFunction(
   session: Session,
   id: string,
-  next: { name: string; permissions: Permission[]; applyToMembers: boolean },
+  next: { name: string; permissions: Permission[]; applyToMembers: boolean; align: string[] },
 ): Promise<{ ok: true; updated: number } | { ok: false; field?: "name"; message: string }> {
   return db.transaction(async (tx) => {
     const { team, actor } = await lockTeam(tx, session);
@@ -57,13 +57,14 @@ export async function changeFunction(
       .from(f)
       .where(and(eq(f.companyId, session.companyId), sql`lower(${f.name}) = lower(${next.name})`, sql`${f.id} <> ${id}`));
     if (same) return { ok: false, field: "name", message: FUNCTION_EXISTS };
-    const propagate = next.applyToMembers && !samePermissions(next.permissions, current.permissions);
-    const members = propagate
-      ? team.filter((m) => m.functionId === id && m.role === "staff" && m.permissions && samePermissions(m.permissions, current.permissions))
-      : [];
+    const members = team.filter((m) => {
+      if (m.functionId !== id || m.role !== "staff" || samePermissions(effectivePermissions(m), next.permissions)) return false;
+      const follows = samePermissions(effectivePermissions(m), current.permissions);
+      return follows ? next.applyToMembers : next.align.includes(m.id);
+    });
     for (const m of members) {
-      const risk = await provisionalPasswordProblem(tx, team, m, { role: "staff", permissions: next.permissions });
-      if (risk) return { ok: false, message: risk };
+      const risk = canManageMember(actor, m) ?? (await provisionalPasswordProblem(tx, team, m, { role: "staff", permissions: next.permissions }));
+      if (risk) return { ok: false, message: `${m.name}: ${risk}` };
     }
     await tx.update(f).set({ name: next.name, permissions: next.permissions, updatedAt: new Date() }).where(eq(f.id, id));
     const following = members.map((m) => m.id);

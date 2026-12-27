@@ -3,7 +3,7 @@ import { listFunctions } from "@/server/functions";
 import { listTeam } from "@/server/team";
 import { RowLink } from "@/components/row-link";
 import { ButtonLink, EmptyState, PageHeader } from "@/components/ui";
-import { isAdjusted, PERMISSIONS } from "@/lib/permissions";
+import { differsFromFunction, PERMISSIONS } from "@/lib/permissions";
 
 export const metadata = { title: "Funções" };
 
@@ -42,7 +42,7 @@ export default async function FunctionsPage() {
             <tbody className="divide-y divide-slate-100">
               {functions.map((fn) => {
                 const members = team.filter((m) => m.functionId === fn.id);
-                const adjusted = members.filter(isAdjusted).length;
+                const different = members.filter(differsFromFunction).length;
                 return (
                   <tr key={fn.id} className="hover:bg-slate-50">
                     <td data-main className="px-4 py-2">
@@ -57,7 +57,7 @@ export default async function FunctionsPage() {
                     </td>
                     <td data-label="Pessoas" className="px-4 py-2 whitespace-nowrap">
                       {members.length}
-                      {adjusted > 0 && <span className="text-slate-500"> ({adjusted} com ajuste)</span>}
+                      {different > 0 && <span className="text-slate-500"> ({different} com acessos diferentes)</span>}
                     </td>
                   </tr>
                 );

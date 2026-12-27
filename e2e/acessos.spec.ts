@@ -178,8 +178,15 @@ test("editar e excluir a função avisa o que acontece com as pessoas", async ({
   await login(page, owner);
   await page.waitForURL("**/painel");
   await page.goto("/equipe");
-  // Edu foi ajustado no teste anterior; Carla segue a função.
-  await expect(page.getByRole("row", { name: /Edu Estoque/ })).toContainText("Estoquista (ajustado)");
+  // Edu ficou diferente da função no teste anterior; Carla segue a função.
+  await expect(page.getByRole("row", { name: /Edu Estoque/ })).toContainText("Estoquista (acessos diferentes)");
+  await page.goto("/equipe/funcoes");
+  await page.getByRole("link", { name: "Estoquista", exact: true }).click();
+  await expect(page.getByText(/Passaria a ter: Cadastrar e alterar produtos/)).toBeVisible();
+  await page.getByLabel(/Deixar Edu Estoque igual à função/).check();
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Função salva. 1 pessoa atualizada.")).toBeVisible();
+  await expect(page.getByText("Pessoas com acessos diferentes desta função")).toHaveCount(0);
   await page.goto("/equipe/funcoes");
   await page.getByRole("link", { name: "Caixa", exact: true }).click();
   await expect(page.getByLabel(/a pessoa que já está nesta função/)).toBeChecked();

@@ -283,7 +283,11 @@ export async function updateFunction(id: string, _prev: FormState, form: FormDat
   if (!isUuid(id)) return { message: "Função não encontrada" };
   const data = readFunction(form);
   if ("errors" in data) return { errors: data.errors, values };
-  const result = await changeFunction(session, id, { ...data, applyToMembers: form.get("applyToMembers") === "on" });
+  const result = await changeFunction(session, id, {
+    ...data,
+    applyToMembers: form.get("applyToMembers") === "on",
+    align: form.getAll("align").map(String),
+  });
   if (!result.ok) return result.field ? { errors: { [result.field]: result.message }, values } : { message: result.message, values };
   revalidatePath("/equipe", "layout");
   const people = result.updated === 1 ? " 1 pessoa atualizada." : result.updated ? ` ${result.updated} pessoas atualizadas.` : "";

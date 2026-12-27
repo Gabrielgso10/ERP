@@ -7,7 +7,7 @@ import {
   canManageMember,
   covers,
   effectivePermissions,
-  isAdjusted,
+  differsFromFunction,
   LEGACY_STAFF_PERMISSIONS,
   normalizePermissions,
   passwordProblem,
@@ -131,9 +131,9 @@ describe("acessos por pessoa", () => {
     expect(accessLabel({ role: "staff", functionName: "Balconista" })).toBe("Balconista");
     expect(accessLabel({ role: "staff" })).toBe("Sem função");
     expect(accessLabel({ role: "admin" })).toBe("Todos os acessos");
-    expect(isAdjusted({ ...staff("vender"), functionPermissions: ["vender"] })).toBe(false);
-    expect(isAdjusted({ ...staff("vender", "caixa"), functionPermissions: ["vender"] })).toBe(true);
-    expect(isAdjusted({ ...staff("vender"), functionPermissions: null })).toBe(false);
+    expect(differsFromFunction({ ...staff("vender"), functionPermissions: ["vender"] })).toBe(false);
+    expect(differsFromFunction({ ...staff("vender", "caixa"), functionPermissions: ["vender"] })).toBe(true);
+    expect(differsFromFunction({ ...staff("vender"), functionPermissions: null })).toBe(false);
   });
 });
 

@@ -4,7 +4,7 @@ import { lockedPeople } from "@/server/rate-limit";
 import { listTeam } from "@/server/team";
 import { ButtonLink, FormMessage, PageHeader, cx } from "@/components/ui";
 import { RowLink } from "@/components/row-link";
-import { accessLabel, isAdjusted } from "@/lib/permissions";
+import { accessLabel, differsFromFunction } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/format";
 
 export const metadata = { title: "Equipe" };
@@ -61,7 +61,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                   {m.id === session.userId && <span className="ml-2 text-xs text-slate-500">(você)</span>}
                 </td>
                 <td data-label="E-mail" className="px-4 py-2">{m.email}</td>
-                <td data-label="Função" className="px-4 py-2">{accessLabel(m)}{isAdjusted(m) && <span className="text-slate-500"> (ajustado)</span>}</td>
+                <td data-label="Função" className="px-4 py-2">{accessLabel(m)}{differsFromFunction(m) && <span className="text-slate-500"> (acessos diferentes)</span>}</td>
                 <td data-label="Situação" className="px-4 py-2">
                   <span
                     className={cx(

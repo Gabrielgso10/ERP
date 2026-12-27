@@ -5,7 +5,7 @@ import { listFunctions } from "@/server/functions";
 import { lockedPeople } from "@/server/rate-limit";
 import { listTeam } from "@/server/team";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
-import { accessLabel, canManageMember, covers, effectivePermissions, isAdjusted } from "@/lib/permissions";
+import { accessLabel, canManageMember, covers, effectivePermissions, differsFromFunction } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/format";
 import { EditMemberForm, ResetPasswordForm, UnlockForm } from "../member-form";
 
@@ -25,7 +25,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
       <PageHeader title={member.name} actions={<ButtonLink href="/equipe" variant="secondary">Voltar</ButtonLink>} />
       <p className="mb-6 text-sm text-slate-500">
         {member.email} · {accessLabel(member)}
-        {isAdjusted(member) && " (ajustado)"} · último acesso{" "}
+        {differsFromFunction(member) && " (acessos diferentes da função)"} · último acesso{" "}
         {member.lastLoginAt ? formatDateTime(member.lastLoginAt) : "nunca"}
       </p>
       {blocked ? (

@@ -110,6 +110,25 @@ describe.skipIf(!hasDb)("funções da empresa", async () => {
     expect((await read(adjusted.id)).permissions).toEqual(["vender", "clientes"]);
     expect((await save(["vender"], false)).message).toBe("Função salva.");
     expect((await read(follower.id)).permissions).toEqual(["vender", "caixa"]);
+
+    // Quem ficou diferente, por ajuste ou pela função ter mudado, só iguala se for marcado pelo nome.
+    expect((await save(["vender", "produtos"], true)).message).toBe("Função salva.");
+    const align = await updateFunction(fn.id, {}, form({ name: fn.name, permissions: ["vender", "produtos"], align: follower.id }));
+    expect(align.message).toBe("Função salva. 1 pessoa atualizada.");
+    expect((await read(follower.id)).permissions).toEqual((await db.select().from(f).where(eq(f.id, fn.id)))[0].permissions);
+    expect((await read(adjusted.id)).permissions).toEqual(["vender", "clientes"]);
+  });
+
+  it("igualar à função não alcança quem é de outra função nem quem tem mais acesso do que quem edita", async () => {
+    const fn = await addFunction("Balcão", ["vender"]);
+    const other = await addPerson({ permissions: ["clientes"] });
+    const senior = await addPerson({ functionId: fn.id, permissions: ["vender", "financeiro"] });
+    const align = (id: string) => updateFunction(fn.id, {}, form({ name: fn.name, permissions: "vender", align: id }));
+    expect((await align(other.id)).message).toBe("Função salva.");
+    actAs(await addPerson({ permissions: ["vender", "equipe"] }));
+    expect((await align(senior.id)).message).toMatch(/que você não tem/);
+    expect((await read(other.id)).permissions).toEqual(["clientes"]);
+    expect((await read(senior.id)).permissions).toEqual(["vender", "financeiro"]);
   });
 
   it("excluir a função não muda o acesso de ninguém", async () => {

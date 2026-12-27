@@ -182,7 +182,8 @@ cada pull request.
   desbloqueia quem tem mais acesso do que ele.
 - Enquanto a pessoa usa uma senha provisória, ela não ganha acesso que quem definiu essa senha não tem.
 - Ninguém desativa nem muda o próprio acesso, nem altera a própria função (só o administrador).
-- Editar uma função pode levar a mudança a quem está nela; quem teve os acessos ajustados individualmente não muda.
+- Editar uma função pode levar a mudança a quem está nela; quem está com acessos diferentes dos dela
+  (ajustados um a um, ou de antes de uma mudança) aparece pelo nome na tela da função e só muda se for marcado.
   Excluir uma função não muda o acesso de ninguém: as pessoas ficam sem função.
 - Quem era "Gerente" continua com todos os acessos, menos mexer em administradores, até alguém salvar outra escolha.
 - Sem a permissão **Ver o faturamento**, a pessoa só abre as próprias vendas das últimas 24 horas e fecha o caixa "às cegas"

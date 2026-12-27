@@ -133,7 +133,7 @@ export function accessLabel(who: { role: Role; functionName?: string | null }): 
 }
 
 /** A pessoa está em uma função, mas com acessos diferentes dos dela? */
-export function isAdjusted(who: Access & { functionPermissions?: string[] | null }): boolean {
+export function differsFromFunction(who: Access & { functionPermissions?: string[] | null }): boolean {
   return Boolean(who.functionPermissions) && !samePermissions(effectivePermissions(who), who.functionPermissions!);
 }
 
