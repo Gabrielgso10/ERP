@@ -138,7 +138,9 @@ export async function cashFlow(companyId: string, from: string, to: string) {
   const start = dayRange(from)!.from;
   const end = dayRange(to)!.to;
   const s = schema.sales;
-  const localDay = sql<string>`to_char((${s.createdAt} at time zone ${sql.raw(`'${TIME_ZONE}'`)})::date, 'YYYY-MM-DD')`;
+  // Agrupa pela data, não pelo texto dela: com muitas vendas, montar o texto linha a linha dobra o tempo.
+  const localDate = sql`(${s.createdAt} at time zone ${sql.raw(`'${TIME_ZONE}'`)})::date`;
+  const localDay = sql<string>`to_char(${localDate}, 'YYYY-MM-DD')`;
   const paidDay = sql<string>`to_char(${f.paidDate}, 'YYYY-MM-DD')`;
   // Atrasadas aparecem em "hoje" na previsão.
   const dueDay = sql<string>`to_char(greatest(${f.dueDate}, ${today}::date), 'YYYY-MM-DD')`;
@@ -148,7 +150,7 @@ export async function cashFlow(companyId: string, from: string, to: string) {
       .select({ date: localDay, cents: sql<number>`sum(${s.totalCents})::bigint` })
       .from(s)
       .where(and(eq(s.companyId, companyId), eq(s.status, "completed"), gte(s.createdAt, start), lt(s.createdAt, end)))
-      .groupBy(localDay),
+      .groupBy(localDate),
     db
       .select({ date: paidDay, type: f.type, cents: sql<number>`sum(${f.paidAmountCents})::bigint` })
       .from(f)

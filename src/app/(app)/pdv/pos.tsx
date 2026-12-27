@@ -272,7 +272,8 @@ export function Pos({
     setError(null);
     setDone(null);
     printer.reset();
-    setTimeout(() => searchRef.current?.focus(), 0);
+    // Depois de uma venda o campo de busca é montado de novo e já nasce com o cursor (autoFocus).
+    searchRef.current?.focus();
   }
 
   function finish() {

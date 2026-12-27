@@ -22,7 +22,8 @@ function salesWhere(companyId: string, from: string, to: string) {
   return and(eq(s.companyId, companyId), eq(s.status, "completed"), gte(s.createdAt, start), lt(s.createdAt, end));
 }
 
-const localDay = sql<string>`to_char((${s.createdAt} at time zone ${sql.raw(`'${TIME_ZONE}'`)})::date, 'YYYY-MM-DD')`;
+// Agrupa pela data, não pelo texto dela: com muitas vendas, montar o texto linha a linha dobra o tempo.
+const localDate = sql`(${s.createdAt} at time zone ${sql.raw(`'${TIME_ZONE}'`)})::date`;
 /** Valor líquido do item: total do item x (total da venda / subtotal). */
 const netItem = sql<number>`coalesce(sum(round(${it.totalCents}::numeric * ${s.totalCents} / nullif(${s.subtotalCents}, 0))), 0)::bigint`;
 
@@ -50,14 +51,14 @@ export async function revenueSummary(companyId: string, from: string, to: string
 export async function revenueByDay(companyId: string, from: string, to: string) {
   const rows = await db
     .select({
-      date: localDay,
+      date: sql<string>`to_char(${localDate}, 'YYYY-MM-DD')`,
       count: sql<number>`count(*)::int`,
       total: sql<number>`coalesce(sum(${s.totalCents}), 0)::bigint`,
     })
     .from(s)
     .where(salesWhere(companyId, from, to))
-    .groupBy(localDay)
-    .orderBy(localDay);
+    .groupBy(localDate)
+    .orderBy(localDate);
   return rows.map((r) => ({ date: r.date, count: r.count, totalCents: Number(r.total) }));
 }
 

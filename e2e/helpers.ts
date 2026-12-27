@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import forge from "node-forge";
 
 export const PASSWORD = "senha12345";
@@ -57,4 +57,11 @@ export function selfSignedPfx(cnpj: string, password: string): Buffer {
 /** Responde "sim" na janela de confirmação do sistema. */
 export async function acceptConfirm(page: Page) {
   await page.getByRole("alertdialog").locator("[data-confirm]").click();
+}
+
+/** Escolhe em um campo de busca (combobox): digita e toca na opção. */
+export async function choose(field: Locator, text: string, option: string | RegExp = new RegExp(text, "i")) {
+  await field.click();
+  await field.fill(text);
+  await field.page().getByRole("option", { name: option }).first().click();
 }

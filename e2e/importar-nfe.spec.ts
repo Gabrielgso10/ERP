@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { acceptConfirm, signup, uniqueEmail } from "./helpers";
+import { acceptConfirm, choose, signup, uniqueEmail } from "./helpers";
 
 const XML = path.join(__dirname, "..", "tests", "fixtures", "nfe-fornecedor.xml");
 
@@ -16,14 +16,12 @@ test("compras: importa o XML da NF-e do fornecedor, converte saco em kg e dá en
   await expect(page.getByText("R$ 400,50")).toBeVisible();
 
   // Item 1: farinha (insumo da padaria de exemplo). 2 sacos de 25 kg = 50 kg no estoque.
-  const farinha = page.getByLabel("Produto do item 1");
-  const farinhaOption = await farinha.locator("option", { hasText: /Farinha/i }).first().getAttribute("value");
-  await farinha.selectOption(farinhaOption!);
+  await choose(page.getByLabel("Produto do item 1"), "farinha");
   await page.getByLabel("Quantidade que entra no estoque do item 1").fill("50");
   await expect(page.getByText("Nota em SC: confira a conversão")).toBeVisible();
 
   // Item 2: produto novo para vender.
-  await expect(page.getByLabel("Produto do item 2")).toHaveValue("novo");
+  await expect(page.getByLabel("Produto do item 2")).toHaveValue("+ Cadastrar como produto novo");
   await page.getByLabel("Preço de venda do item 2").fill("29,90");
   await page.getByRole("button", { name: "Criar a compra" }).click();
 

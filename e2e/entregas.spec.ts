@@ -1,11 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { acceptConfirm, signup, uniqueEmail } from "./helpers";
+import { acceptConfirm, choose, signup, uniqueEmail } from "./helpers";
 
 async function order(page: Page) {
   await signup(page, { company: "Padaria Entregas", name: "Dono Teste", email: uniqueEmail("entrega"), segment: "padaria" });
   await page.goto("/compras/nova");
-  await page.getByLabel("Produto", { exact: true }).selectOption({ label: "Coxinha (UN)" });
+  await choose(page.getByLabel("Produto", { exact: true }), "Coxinha");
   await page.getByLabel("Quantidade", { exact: true }).fill("3");
   await page.getByLabel("Custo unitário").fill("3,33");
   await page.fill('[name="freight"]', "0,01");

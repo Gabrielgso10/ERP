@@ -65,6 +65,7 @@ test("estoquista cadastra produto e ajusta estoque, sem vendas, custos nem fatur
   await expect(menu(page).getByRole("link")).toHaveText(["Painel", "Produtos e estoque", "Estoque"]);
   await expect(page.getByText(/Faturamento/)).toHaveCount(0);
   await blocked(page, ["/pdv", "/vendas", "/caixa", "/clientes", "/financeiro", "/relatorios", "/notas", "/compras", "/equipe", "/configuracoes"]);
+  expect((await page.request.get("/busca/clientes?q=a")).status()).toBe(403);
 
   await page.goto("/produtos/novo");
   await expect(page.locator("[name=cost]")).toHaveCount(0);
@@ -95,6 +96,9 @@ test("caixa bipa, vende e fecha sem ver o faturamento", async ({ page }) => {
   await expect(menu(page).getByRole("link")).toHaveText(["Painel", "Vender (balcão)", "Minhas vendas", "Abrir/fechar caixa", "Produtos e estoque"]);
   await expect(page.getByText(/Faturamento/)).toHaveCount(0);
   await blocked(page, ["/estoque", "/produtos/novo", "/clientes", "/financeiro", "/relatorios", "/notas", "/compras", "/equipe", "/configuracoes"]);
+  // Nos campos de busca, o caixa vê só produtos à venda e nunca o telefone dos clientes.
+  expect(await (await page.request.get("/busca/produtos?q=farinha")).json()).toEqual([]);
+  for (const c of await (await page.request.get("/busca/clientes?q=")).json()) expect(Object.keys(c)).toEqual(["id", "name"]);
   expect((await page.request.get("/relatorios/exportar")).status()).toBe(403);
 
   // Consulta de preços: só o que está à venda, nem pelo endereço direto do insumo.
