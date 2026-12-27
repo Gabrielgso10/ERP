@@ -42,6 +42,7 @@ type CatalogItem = {
   unit: string;
   priceCents: number;
   stockQty: number | null;
+  searchName: string;
   codes: string[];
 };
 
@@ -49,6 +50,10 @@ type CartLine = { key: string; kind: "product" | "service"; id: string; name: st
 type PaymentLine = { method: PaymentMethodValue; amount: string };
 
 const qtyToNumber = (q: string) => Number(parseQuantity(q) ?? 0);
+
+function normalizeName(name: string) {
+  return name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
 
 export function Pos({
   products,
@@ -73,6 +78,7 @@ export function Pos({
       kind: "product",
       id: p.id,
       name: p.name,
+      searchName: normalizeName(p.name),
       unit: p.unit,
       priceCents: p.priceCents,
       stockQty: p.stockQty,
@@ -83,6 +89,7 @@ export function Pos({
       kind: "service",
       id: s.id,
       name: s.name,
+      searchName: normalizeName(s.name),
       unit: "UN",
       priceCents: s.priceCents,
       stockQty: null,
@@ -112,8 +119,9 @@ export function Pos({
   const term = search.trim().toLowerCase();
   const results = useMemo(() => {
     if (!term) return catalog.slice(0, 24);
+    const nameTerm = normalizeName(term);
     return catalog
-      .filter((c) => c.name.toLowerCase().includes(term) || c.codes.some((code) => code.includes(term)))
+      .filter((c) => (nameTerm && c.searchName.includes(nameTerm)) || c.codes.some((code) => code.includes(term)))
       .slice(0, 24);
   }, [catalog, term]);
 
