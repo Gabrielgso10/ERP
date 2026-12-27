@@ -103,7 +103,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         </EmptyState>
       ) : (
         <Card className="overflow-x-auto p-0">
-          <div className="flex min-w-max">
+          <div className="flex">
             {/* Coluna das horas */}
             <div className="sticky left-0 z-20 w-14 shrink-0 border-r border-slate-200 bg-white">
               <div className="h-10 border-b border-slate-200" />
@@ -126,7 +126,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
               const slots: number[] = [];
               for (const h of ph) for (let m = h.startMin; m + SLOT_MIN <= h.endMin; m += SLOT_MIN) slots.push(m);
               return (
-                <div key={p.id} className="w-48 shrink-0 border-r border-slate-200 last:border-r-0 sm:w-56">
+                <div key={p.id} className="min-w-48 flex-1 border-r border-slate-200 last:border-r-0 sm:min-w-40">
                   <div className="sticky top-0 flex h-10 items-center gap-2 border-b border-slate-200 bg-white px-3 text-sm font-medium">
                     <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
                     <Link href={q(date, p.id)} className="truncate hover:underline">

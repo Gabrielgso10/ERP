@@ -15,6 +15,14 @@ import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "PDV" };
 
+/** Produtos que vêm junto com a tela: o que a grade mostra antes de qualquer busca. */
+const FIRST = 24;
+
+/** Entrega depois do conteúdo da tela: sem essa espera, a lista grande iria na frente e seguraria o PDV. */
+function later<T>(value: T): Promise<T> {
+  return new Promise((resolve) => setTimeout(() => resolve(value), 20));
+}
+
 export default async function PosPage({ searchParams }: { searchParams: Promise<{ agendamento?: string }> }) {
   const session = await requirePermission("vender");
   const company = await getCurrentCompany();
@@ -88,6 +96,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
     }
   }
 
+  const packed = packProducts(products);
+
   return (
     <>
       <PageHeader title="Ponto de venda" />
@@ -97,7 +107,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
         key={agendamento ?? "avulsa"}
         appointment={appointment}
         notice={appointmentError}
-        products={packProducts(products)}
+        first={packed.slice(0, FIRST)}
+        rest={packed.length > FIRST ? later(packed.slice(FIRST)) : null}
         services={services}
         professionals={professionals}
         servicesFirst={hasModule(company, "agenda")}

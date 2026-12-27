@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
 import { ScanBarcode, ShoppingBasket, X } from "lucide-react";
 import { Button, Card, FormMessage, Input, Select, cx } from "@/components/ui";
 import { Lookup, type LookupOption } from "@/components/combobox";
@@ -56,6 +56,7 @@ const qtyToNumber = (q: string) => Number(parseQuantity(q) ?? 0);
 
 export function Pos({
   products,
+  loadingProducts = false,
   services,
   professionals = [],
   servicesFirst,
@@ -63,6 +64,8 @@ export function Pos({
   notice = null,
 }: {
   products: PosProduct[];
+  /** Só os primeiros produtos chegaram: o restante ainda está a caminho. */
+  loadingProducts?: boolean;
   services: PosService[];
   professionals?: PosProfessional[];
   servicesFirst: boolean;
@@ -108,6 +111,7 @@ export function Pos({
   const [discount, setDiscount] = useState("");
   const [payments, setPayments] = useState<PaymentLine[]>([]);
   const [notes, setNotes] = useState("");
+  const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Extract<FinalizeResult, { ok: true }> | null>(null);
   const [pending, start] = useTransition();
@@ -146,9 +150,21 @@ export function Pos({
     if (!term) return;
     const exact = catalog.find((c) => c.codes.includes(term));
     if (exact) return add(exact, searchQty);
-    if (results.length === 1) return add(results[0], searchQty);
+    if (results.length === 1 && !loadingProducts) return add(results[0], searchQty);
+    // Leu o código antes de a lista terminar de chegar: procura de novo assim que ela chegar.
+    if (loadingProducts) {
+      setWaiting(true);
+      return;
+    }
     setError(results.length === 0 ? "Nenhum item encontrado." : "Mais de um item encontrado: clique no item desejado.");
   }
+
+  const retrySearch = useEffectEvent(onSearchEnter);
+  useEffect(() => {
+    if (!waiting || loadingProducts) return;
+    setWaiting(false);
+    retrySearch();
+  }, [waiting, loadingProducts]);
 
   const lines = cart.map((l) => ({ quantity: parseQuantity(l.qty) ?? "0", unitPriceCents: l.priceCents }));
   const discountCents = parseMoneyToCents(discount) ?? 0;
@@ -304,9 +320,9 @@ export function Pos({
           />
         </div>
         {results.length === 0 ? (
-          <p className="text-sm text-slate-500">Nenhum item encontrado.</p>
+          <p className="text-sm text-slate-500">{loadingProducts ? "Carregando os produtos..." : "Nenhum item encontrado."}</p>
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-2">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,47%),1fr))] gap-2">
             {results.map((item) => {
               const inCart = cart.find((l) => l.key === item.key);
               return (

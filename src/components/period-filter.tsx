@@ -68,7 +68,7 @@ export function Tabs({ items, active }: { items: { href: string; label: string; 
           key={t.key}
           href={t.href}
           className={cx(
-            "tap -mb-px border-b-2 px-4 py-2 text-sm whitespace-nowrap",
+            "tap -mb-px border-b-2 px-2 py-2 sm:px-4 text-sm whitespace-nowrap",
             active === t.key ? "border-emerald-600 font-semibold text-emerald-800" : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900",
           )}
         >
