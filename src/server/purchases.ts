@@ -57,8 +57,17 @@ function parseInput(raw: PurchaseInput) {
 /** Cria o pedido de compra (status aberto). */
 export async function createPurchase(session: SessionPayload, raw: PurchaseInput) {
   const input = parseInput(raw);
+  return db.transaction((tx) => insertPurchase(tx, session, input));
+}
+
+async function insertPurchase(
+  tx: Tx,
+  session: SessionPayload,
+  input: ReturnType<typeof parseInput>,
+  extra: { invoiceNumber?: string | null; nfeKey?: string | null } = {},
+) {
   const companyId = session.companyId;
-  return db.transaction(async (tx) => {
+  {
     // Serializa a numeração das compras da empresa.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"purchases:" + companyId}))`);
     const supplierId = await validSupplier(tx, companyId, input.supplierId);
@@ -80,11 +89,118 @@ export async function createPurchase(session: SessionPayload, raw: PurchaseInput
         subtotalCents: totals.subtotalCents,
         totalCents: totals.totalCents,
         notes: input.notes,
+        invoiceNumber: extra.invoiceNumber ?? null,
+        nfeKey: extra.nfeKey ?? null,
         createdBy: session.userId,
       })
       .returning({ id: pu.id, number: pu.number });
     await tx.insert(pi).values(lines.map((l) => ({ ...l, companyId, purchaseId: row.id })));
     return row;
+  }
+}
+
+/* ------------------------- importação do XML da NF-e ------------------------ */
+
+export type NfeImportLine = {
+  /** Produto já cadastrado, ou "novo" para cadastrar a partir da nota. */
+  productId: string | "novo";
+  quantity: string;
+  unitCostCents: number;
+  newProduct?: { name: string; unit: string; ncm: string | null; barcode: string | null; sellable: boolean; priceCents: number };
+};
+
+export type NfeImportInput = {
+  key: string;
+  number: string;
+  series: string;
+  issueDate: string;
+  supplier: { document: string; name: string; tradeName: string | null; phone: string | null; email: string | null };
+  freightCents: number;
+  discountCents: number;
+  lines: NfeImportLine[];
+};
+
+/** Compra já importada com esta chave, se houver. */
+export async function purchaseByNfeKey(companyId: string, key: string) {
+  const [row] = await db
+    .select({ id: pu.id, number: pu.number })
+    .from(pu)
+    .where(and(eq(pu.companyId, companyId), eq(pu.nfeKey, key)));
+  return row ?? null;
+}
+
+/**
+ * Cria a compra (aberta) a partir da nota do fornecedor: acha ou cadastra o fornecedor pelo CNPJ,
+ * cadastra os produtos novos e lança os itens. A entrada no estoque continua no botão "Receber".
+ */
+export async function importNfePurchase(session: SessionPayload, input: NfeImportInput) {
+  const companyId = session.companyId;
+  if (!/^\d{44}$/.test(input.key)) throw new StockError("Chave da nota inválida.");
+  if (!input.lines.length) throw new StockError("A nota não tem itens.");
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"nfe:" + companyId + ":" + input.key}))`);
+    const [dup] = await tx
+      .select({ number: pu.number })
+      .from(pu)
+      .where(and(eq(pu.companyId, companyId), eq(pu.nfeKey, input.key)));
+    if (dup) throw new StockError(`Esta nota já foi importada na compra nº ${dup.number}.`);
+
+    const s = schema.suppliers;
+    const [found] = await tx
+      .select({ id: s.id })
+      .from(s)
+      .where(and(eq(s.companyId, companyId), eq(s.document, input.supplier.document)));
+    let supplierId = found?.id;
+    if (!supplierId) {
+      const [created] = await tx
+        .insert(s)
+        .values({
+          companyId,
+          name: input.supplier.tradeName || input.supplier.name,
+          document: input.supplier.document,
+          phone: input.supplier.phone,
+          email: input.supplier.email,
+          notes: input.supplier.tradeName ? `Razão social: ${input.supplier.name}` : null,
+        })
+        .returning({ id: s.id });
+      supplierId = created.id;
+    }
+
+    const items: { productId: string; quantity: string; unitCost: number }[] = [];
+    for (const line of input.lines) {
+      let productId = line.productId;
+      if (productId === "novo") {
+        const np = line.newProduct;
+        if (!np || np.name.trim().length < 2) throw new StockError("Informe o nome do produto novo.");
+        if (np.sellable && np.priceCents <= 0) throw new StockError(`Informe o preço de venda de "${np.name}".`);
+        const [created] = await tx
+          .insert(schema.products)
+          .values({
+            companyId,
+            name: np.name.trim().slice(0, 120),
+            unit: np.unit,
+            ncm: np.ncm && /^\d{8}$/.test(np.ncm) ? np.ncm : null,
+            barcode: np.barcode,
+            sellable: np.sellable,
+            priceCents: np.sellable ? np.priceCents : 0,
+            costCents: line.unitCostCents,
+          })
+          .returning({ id: schema.products.id });
+        productId = created.id;
+      }
+      items.push({ productId, quantity: line.quantity, unitCost: line.unitCostCents });
+    }
+
+    const parsed = parseInput({
+      supplierId,
+      orderDate: input.issueDate,
+      expectedDate: null,
+      freight: input.freightCents,
+      discount: input.discountCents,
+      notes: `Importada do XML da NF-e ${input.number}${input.series ? ` série ${input.series}` : ""}. Chave ${input.key}.`,
+      items,
+    });
+    return insertPurchase(tx, session, parsed, { invoiceNumber: input.number || null, nfeKey: input.key });
   });
 }
 

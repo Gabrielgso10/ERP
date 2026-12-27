@@ -593,6 +593,8 @@ export const purchases = pgTable(
     expectedDate: date("expected_date"),
     /** Número da nota fiscal do fornecedor (informado na entrada). */
     invoiceNumber: text("invoice_number"),
+    /** Chave da NF-e do fornecedor quando a compra veio do XML (evita importar a mesma nota duas vezes). */
+    nfeKey: text("nfe_key"),
     subtotalCents: integer("subtotal_cents").notNull().default(0),
     freightCents: integer("freight_cents").notNull().default(0),
     discountCents: integer("discount_cents").notNull().default(0),
@@ -609,6 +611,7 @@ export const purchases = pgTable(
     uniqueIndex("purchases_company_number_uq").on(t.companyId, t.number),
     index("purchases_company_status_idx").on(t.companyId, t.status, t.orderDate),
     index("purchases_supplier_idx").on(t.supplierId),
+    uniqueIndex("purchases_company_nfe_key_uq").on(t.companyId, t.nfeKey).where(sql`nfe_key is not null`),
   ],
 );
 

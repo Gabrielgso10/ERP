@@ -38,6 +38,9 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                 Comprar o que está acabando ({low})
               </ButtonLink>
             )}
+            <ButtonLink href="/compras/importar" variant="secondary">
+              Importar XML da nota
+            </ButtonLink>
             <ButtonLink href="/compras/nova">Novo pedido</ButtonLink>
           </>
         }

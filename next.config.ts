@@ -36,7 +36,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@nfewizard/nfce", "@nfewizard/nfse", "@nfewizard/shared", "libxmljs2", "node-forge"],
   experimental: {
     // Upload do certificado A1 (.pfx) por server action.
-    serverActions: { bodySizeLimit: "1mb" },
+    serverActions: { bodySizeLimit: "3mb" },
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

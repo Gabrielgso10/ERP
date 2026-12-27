@@ -57,6 +57,13 @@
       "when": 1797856050016,
       "tag": "0007_comissao",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798344836744,
+      "tag": "0008_importar_nfe",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,19 @@ import { buildPayables } from "@/lib/stock";
 import { PAYMENT_METHODS } from "@/lib/sales";
 import { receivePurchaseAction } from "../actions";
 
-export function ReceiveForm({ id, totalCents, today, finance }: { id: string; totalCents: number; today: string; finance: boolean }) {
+export function ReceiveForm({
+  id,
+  totalCents,
+  today,
+  finance,
+  invoiceNumber,
+}: {
+  id: string;
+  totalCents: number;
+  today: string;
+  finance: boolean;
+  invoiceNumber?: string | null;
+}) {
   const [state, action, pending] = useActionState(receivePurchaseAction.bind(null, id), {});
   const v = state.values ?? {};
   const [payment, setPayment] = useState(v.payment ?? "prazo");
@@ -35,7 +47,7 @@ export function ReceiveForm({ id, totalCents, today, finance }: { id: string; to
         <Input type="date" name="receivedDate" defaultValue={v.receivedDate ?? today} required />
       </Field>
       <Field label="Nº da nota do fornecedor" name="invoiceNumber" className="md:col-span-2">
-        <Input name="invoiceNumber" defaultValue={v.invoiceNumber ?? ""} />
+        <Input name="invoiceNumber" defaultValue={v.invoiceNumber ?? invoiceNumber ?? ""} />
       </Field>
       {finance ? (
         <>

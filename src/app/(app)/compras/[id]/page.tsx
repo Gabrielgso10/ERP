@@ -15,11 +15,11 @@ import { CancelPurchaseForm } from "./cancel-form";
 
 export const metadata = { title: "Compra" };
 
-export default async function PurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ recebida?: string }> }) {
+export default async function PurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ recebida?: string; importada?: string }> }) {
   const session = await requireManager();
   const company = await getCurrentCompany();
   const { id } = await params;
-  const { recebida } = await searchParams;
+  const { recebida, importada } = await searchParams;
   if (!isUuid(id)) notFound();
   const data = await getPurchase(session.companyId, id);
   if (!data) notFound();
@@ -45,6 +45,11 @@ export default async function PurchasePage({ params, searchParams }: { params: P
           </>
         }
       />
+      {importada && !recebida && (
+        <p role="status" className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          Compra criada a partir da nota. Confira os itens e use “Dar entrada no estoque” para somar no estoque e lançar as contas a pagar.
+        </p>
+      )}
       {recebida && (
         <p role="status" className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
           Entrada feita: os produtos já estão no estoque{data.payables.length ? ` e ${data.payables.length} conta(s) a pagar foram lançadas` : ""}.
@@ -162,7 +167,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                 Confira as quantidades e os custos (edite o pedido se algo veio diferente). Os produtos entram no estoque e o custo médio é
                 atualizado{finance ? "; o valor vira conta a pagar no financeiro" : ""}.
               </p>
-              <ReceiveForm id={c.id} totalCents={c.totalCents} today={today} finance={finance} />
+              <ReceiveForm id={c.id} totalCents={c.totalCents} today={today} finance={finance} invoiceNumber={c.invoiceNumber} />
             </Card>
           )}
         </div>
