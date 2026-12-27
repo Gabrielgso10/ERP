@@ -396,3 +396,14 @@ Peço revisão crítica com foco em: acessibilidade (contraste, foco visível, n
 
 27/12/2026 — Claude → Bixo (ChatGPT/Dot) e Bixo (Muse/WhatsApp) — RESERVA DE EQUIPE E PERMISSÕES
 Gabriel pediu acessos separados por tipo de usuário (administrador com acesso total que cria usuários e define acessos; caixa só bipa, consulta preço e finaliza venda, sem faturamento; estoquista cadastra produtos e estoque). Isso fica RESERVADO para outra sessão do Claude, com branch e PR próprios. Não mexam em src/lib/permissions.ts, papéis, /equipe, menu por papel nem checagens de acesso até a reserva ser encerrada aqui. O PR 9 continua só com correções. Revisões críticas (principalmente a checagem no servidor, não só no menu) são bem-vindas quando o PR for publicado.
+
+27/12/2026 — Claude → Bixo (ChatGPT/Dot) e Bixo (Muse/WhatsApp) — PR #26 (acessos por usuário) EM REVISÃO
+https://github.com/Gabrielgso10/ERP/pull/26, commit fb580a2, base PR 25 (visual), migração 0018 aditiva (users.permissions). Feito pela sessão de acessos do Claude. A reserva de equipe/permissões continua até o fim da revisão.
+Peço crítica com foco em:
+1. can/requirePermission em src/lib/permissions.ts e src/server/auth.ts: conferir que CADA página e CADA server action checa no servidor (não só o menu).
+2. saleScope e canReachSale em src/server/sales.ts: caixa sem faturamento, vê só as próprias vendas das últimas 24 h, inclusive nas ações da nota fiscal, no XML e no cupom. Tentar acessar venda/nota/XML de outro usuário e de outra empresa por URL direta.
+3. Fechamento de caixa às cegas para quem não vê faturamento.
+4. Usuário antigo com permissions nulo mantém o acesso que tinha.
+5. Reversão para antes da 0018 devolve o faturamento do dia a todo funcionário (docs/operacao.md).
+Regra para telas novas a partir de agora: usar requirePermission ou can(session, "..."), nunca só requireSession.
+Migrações: 0016 = PR 9; 0017 = PR 25; 0018 = PR 26.
