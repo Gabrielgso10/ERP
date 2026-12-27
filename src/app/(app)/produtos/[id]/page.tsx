@@ -6,7 +6,7 @@ import { categorySuggestions } from "@/server/setup";
 import { listMovements } from "@/server/stock";
 import { Card, PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
-import { can, isManager } from "@/lib/permissions";
+import { can, canSeeAllProducts, isManager } from "@/lib/permissions";
 import { hasModule } from "@/lib/segments";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { formatPct, margin, STOCK_REASON_LABEL } from "@/lib/stock";
@@ -20,7 +20,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const session = await requirePermission("consulta");
   const company = await getCurrentCompany();
-  const product = isUuid(id) ? await getProduct(session.companyId, id) : null;
+  const product = isUuid(id) ? await getProduct(session.companyId, id, !canSeeAllProducts(session)) : null;
   if (!product) notFound();
   const manager = isManager(session.role);
   const edit = can(session, "produtos");

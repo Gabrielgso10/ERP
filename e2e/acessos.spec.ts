@@ -4,6 +4,7 @@ import { acceptConfirm, login, logout, openCashRegister, PASSWORD, signup, uniqu
 const owner = uniqueEmail("adm");
 const cashier = uniqueEmail("caixa");
 const stocker = uniqueEmail("estoque");
+let ingredientUrl = "";
 const menu = (page: Page) => page.getByRole("navigation", { name: "Menu principal" }).first();
 
 test.describe.configure({ mode: "serial" });
@@ -80,6 +81,10 @@ test("estoquista cadastra produto e ajusta estoque, sem vendas, custos nem fatur
   await page.locator("[name=notes]").fill("Garrafa quebrada");
   await page.getByRole("button", { name: "Ajustar estoque" }).click();
   await expect(page.getByText("Estoque ajustado.")).toBeVisible();
+  await page.goto("/produtos");
+  await page.getByRole("link", { name: "Farinha de trigo" }).click();
+  await expect(page.getByRole("heading", { name: "Farinha de trigo" })).toBeVisible();
+  ingredientUrl = new URL(page.url()).pathname;
   await page.goto("/estoque");
   await expect(page.getByRole("row", { name: /Suco de uva/ })).toContainText("8 UN");
   await expect(page.getByText(/custo/i)).toHaveCount(0);
@@ -91,6 +96,13 @@ test("caixa bipa, vende e fecha sem ver o faturamento", async ({ page }) => {
   await expect(page.getByText(/Faturamento/)).toHaveCount(0);
   await blocked(page, ["/estoque", "/produtos/novo", "/clientes", "/financeiro", "/relatorios", "/notas", "/compras", "/equipe", "/configuracoes"]);
   expect((await page.request.get("/relatorios/exportar")).status()).toBe(403);
+
+  // Consulta de preços: só o que está à venda, nem pelo endereço direto do insumo.
+  await page.goto("/produtos");
+  await expect(page.getByRole("row", { name: /Coxinha/ })).toBeVisible();
+  await expect(page.getByText(/Farinha de trigo|insumo/)).toHaveCount(0);
+  await page.goto(ingredientUrl);
+  await expect(page.getByRole("heading", { name: "Farinha de trigo" })).toHaveCount(0);
 
   await page.goto("/pdv");
   const search = page.locator("input[name=search]");

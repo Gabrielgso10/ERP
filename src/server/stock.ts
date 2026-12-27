@@ -109,7 +109,7 @@ export async function setStockTo(tx: Tx, companyId: string, productId: string, c
 const lowStockSql = sql`((${p.minStock} > 0 and ${p.stockQty} <= ${p.minStock}) or ${p.stockQty} < 0)`;
 
 /** Produtos ativos no ou abaixo do estoque mínimo (ou negativos), do mais crítico para o menos. */
-export async function lowStockProducts(companyId: string, limit = 200) {
+export async function lowStockProducts(companyId: string, limit = 200, onlyForSale = false) {
   return db
     .select({
       id: p.id,
@@ -121,7 +121,7 @@ export async function lowStockProducts(companyId: string, limit = 200) {
       sellable: p.sellable,
     })
     .from(p)
-    .where(and(eq(p.companyId, companyId), eq(p.active, true), lowStockSql))
+    .where(and(eq(p.companyId, companyId), eq(p.active, true), lowStockSql, onlyForSale ? eq(p.sellable, true) : undefined))
     .orderBy(sql`${p.stockQty} >= 0`, sql`${p.stockQty} / nullif(${p.minStock}, 0)`, asc(p.name))
     .limit(limit);
 }

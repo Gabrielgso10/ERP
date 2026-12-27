@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   accessLabel,
   can,
+  canSeeAllProducts,
   canManageMember,
   isManager,
   LEGACY_STAFF_PERMISSIONS,
@@ -74,6 +75,12 @@ describe("acessos por pessoa", () => {
     expect(PERMISSIONS.map((p) => p.key).filter((k) => can(old, k))).toEqual(normalizePermissions(LEGACY_STAFF_PERMISSIONS));
     expect(accessLabel(old)).toBe("Atendente");
     expect(PERMISSIONS.some((p) => can({ role: "staff", permissions: [] }, p.key))).toBe(false);
+  });
+  it("só quem consulta preços fica sem os insumos; o acesso antigo não muda", () => {
+    expect(canSeeAllProducts(preset("caixa"))).toBe(false);
+    expect(canSeeAllProducts(preset("estoquista"))).toBe(true);
+    expect(canSeeAllProducts({ role: "staff", permissions: null })).toBe(true);
+    expect(canSeeAllProducts({ role: "admin" })).toBe(true);
   });
   it("descarta permissão inventada e completa dependências", () => {
     expect(normalizePermissions(["compras", "equipe", "owner"])).toEqual(["consulta", "custos", "compras"]);

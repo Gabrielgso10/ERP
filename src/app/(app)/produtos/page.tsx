@@ -5,7 +5,7 @@ import { listProducts } from "@/server/products";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { SearchBox } from "@/components/search-box";
 import { formatMoney, formatQuantity } from "@/lib/format";
-import { can } from "@/lib/permissions";
+import { can, canSeeAllProducts } from "@/lib/permissions";
 import { formatPct, isLowStock, margin } from "@/lib/stock";
 
 export const metadata = { title: "Produtos" };
@@ -14,7 +14,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const session = await requirePermission("consulta");
   const t = companyTerms(await getCurrentCompany());
   const { q } = await searchParams;
-  const rows = await listProducts(session.companyId, q);
+  const rows = await listProducts(session.companyId, q, !canSeeAllProducts(session));
   const costs = can(session, "custos");
 
   return (

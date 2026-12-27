@@ -110,6 +110,14 @@ export function can(who: Access, permission: Permission): boolean {
   return who.role === "staff" && staffPermissions(who.permissions).includes(permission);
 }
 
+/**
+ * Vê também insumos e produtos inativos? Quem só consulta preços (caixa) recebe apenas o que está à venda;
+ * insumo interessa a quem cadastra, conta, compra ou produz.
+ */
+export function canSeeAllProducts(who: Access): boolean {
+  return (["produtos", "estoque", "producao", "compras", "custos"] as const).some((p) => can(who, p));
+}
+
 /** Abre a tela de vendas (todas com `faturamento`; só as próprias sem ele). */
 export function canOpenSales(who: Access): boolean {
   return can(who, "vender") || can(who, "faturamento");

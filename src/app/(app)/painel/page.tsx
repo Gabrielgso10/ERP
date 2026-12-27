@@ -21,7 +21,7 @@ import { ButtonLink, Card, PageHeader, cx } from "@/components/ui";
 import { BarList } from "@/components/period-filter";
 import { RevenueChart } from "@/components/revenue-chart";
 import { groupNav, navFor, segmentTip } from "@/lib/config";
-import { can, isManager } from "@/lib/permissions";
+import { can, canSeeAllProducts, isManager } from "@/lib/permissions";
 import { companyTerms, hasModule } from "@/lib/segments";
 import { birthdayLabel, birthdayMessage, upcomingBirthdays, whatsappLink } from "@/lib/customers";
 import { customersWithBirthday } from "@/server/customer-history";
@@ -113,7 +113,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         db.select({ n: count() }).from(t).where(eq(t.companyId, company.id)).then((r) => r[0].n),
       ),
     ),
-    products ? lowStockProducts(company.id, 50) : [],
+    products ? lowStockProducts(company.id, 50, !canSeeAllProducts(session)) : [],
     revenue ? revenueSummary(company.id, today, today) : null,
     reports ? revenueSummary(company.id, mFrom, today) : null,
     reports ? revenueSummary(company.id, prevFrom, prevTo) : null,
