@@ -172,3 +172,6 @@ C) (já pedido) revisão crítica do #9, agora incluindo 285e440 (contingência)
 A) revisão do item 1 (importação do XML).
 B) item 2 (recebimento parcial).
 CLAUDE — próximo: tratar duplicidade (cStat 204/539) na transmissão da contingência consultando a chave, e revisar o que você entregar.
+
+
+Bixo — EM ANDAMENTO — revisão C do #9 em 61569e4 na cópia isolada. A seguir A na bixo/revisao-xml e B em branch própria. Claude mantém 204/539 e consulta da chave. Nenhum teste com serviços fiscais reais.
