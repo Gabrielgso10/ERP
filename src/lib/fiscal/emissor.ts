@@ -307,22 +307,77 @@ export function paraContingenciaOffline(payload: Json, quando: Date, justificati
   return copia;
 }
 
-/** Erro de comunicação: sem resposta, conexão recusada, tempo esgotado, HTTP 5xx, 403 (proxy/firewall), 408 ou 429. */
+/**
+ * Como uma exceção no envio deve ser tratada:
+ * - "sem_envio": a conexão nem abriu (DNS, rota, conexão recusada). A SEFAZ não recebeu nada, então o
+ *   mesmo número pode sair em contingência.
+ * - "incerta": a conexão caiu ou estourou o tempo depois de aberta, ou a SEFAZ respondeu 5xx. A nota pode
+ *   ter sido autorizada: o número não pode ser reaproveitado em contingência (Ajuste SINIEF 19/16,
+ *   cláusula 11, §2º, I) e a situação precisa ser conferida antes de qualquer nova emissão.
+ * - "erro": recusa HTTP (403 de certificado/acesso, 4xx), certificado ou validação local. Não é queda da
+ *   SEFAZ nem rejeição fiscal: nada foi processado.
+ */
+export type FalhaEnvio = "sem_envio" | "incerta" | "erro";
+
+export function classificarFalhaEnvio(mensagem: string): FalhaEnvio {
+  if (/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH/i.test(mensagem)) return "sem_envio";
+  if (/ETIMEDOUT|ECONNRESET|ECONNABORTED|EPIPE|socket hang up|timeout|Network Error|status code 5\d\d\b/i.test(mensagem)) {
+    return "incerta";
+  }
+  return "erro";
+}
+
+/** Sem comunicação com a SEFAZ (antes ou durante o envio). HTTP 4xx não conta: houve resposta. */
 export function erroDeComunicacao(mensagem: string): boolean {
-  return /ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ECONNRESET|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|socket hang up|timeout|Network Error|status code (5\d\d|403|408|429)\b/i.test(mensagem);
+  return classificarFalhaEnvio(mensagem) !== "erro";
 }
 
 /**
- * Mensagem para recusa na transmissão da contingência. Duplicidade (204/539) quase sempre quer dizer que a
- * primeira tentativa, a que "falhou", chegou à SEFAZ: a nota certa é a que está lá.
+ * Resultado do reenvio, em emissão normal e com a mesma chave, de uma NFC-e cujo primeiro envio ficou sem
+ * resposta. 204 (duplicidade) diz que a nota com esta chave já existe na SEFAZ. 539 diz que o número foi
+ * usado com outra chave. Qualquer outra recusa mostra que a primeira tentativa não foi autorizada.
  */
-export function contingencyRejection(message: string): string {
-  const dup = /^(204|539)\b/.test(message.trim());
-  if (dup) {
-    const key = message.match(/\d{44}/)?.[0];
-    return `A SEFAZ já tem uma nota com este número (${message.trim()}). A primeira tentativa provavelmente chegou lá${
-      key ? `: consulte a chave ${key}` : ": consulte a nota pelo número"
-    } no portal da SEFAZ. Se estiver autorizada, ela é a nota válida desta venda; esta contingência fica sem efeito.`.slice(0, 1000);
+export function resultadoReenvio(cStat: string, motivo: string): { status: "autorizado" | "rejeitado"; protocolo: string | null; mensagem: string } {
+  const texto = `${cStat} - ${motivo}`.trim();
+  if (cStat === "100") return { status: "autorizado", protocolo: null, mensagem: texto };
+  if (cStat === "204") {
+    const protocolo = motivo.match(/nProt\s*[:=]?\s*(\d{15})/i)?.[1] ?? null;
+    return {
+      status: "autorizado",
+      protocolo,
+      mensagem: `A primeira tentativa chegou e a nota já está autorizada na SEFAZ (${texto}).${
+        protocolo ? "" : " Confira o protocolo na consulta pública pela chave."
+      }`,
+    };
   }
+  if (cStat === "539") {
+    return {
+      status: "rejeitado",
+      protocolo: null,
+      mensagem: `O número desta nota já foi usado na SEFAZ com outra chave (${texto}). Confira as notas deste número antes de emitir de novo.`,
+    };
+  }
+  return { status: "rejeitado", protocolo: null, mensagem: `Não foi autorizada: ${texto}. O número fica sem uso e deve ser inutilizado.` };
+}
+
+/** Chave de acesso (44 dígitos) da NFC-e montada, com o dígito verificador (módulo 11). */
+export function chaveDeAcesso(payload: Json): string | null {
+  const nota = Array.isArray(payload?.NFe) ? payload.NFe[0] : payload?.NFe;
+  const ide = nota?.infNFe?.ide;
+  const cnpj = String(nota?.infNFe?.emit?.CNPJCPF ?? nota?.infNFe?.emit?.CNPJ ?? "").replace(/\D/g, "");
+  const dh = /^\d{2}(\d{2})-(\d{2})/.exec(String(ide?.dhEmi ?? ""));
+  if (!ide || !dh || cnpj.length !== 14) return null;
+  const pad = (v: unknown, n: number) => String(v ?? "").replace(/\D/g, "").padStart(n, "0");
+  const base =
+    pad(ide.cUF, 2) + dh[1] + dh[2] + cnpj + pad(ide.mod, 2) + pad(ide.serie, 3) + pad(ide.nNF, 9) + pad(ide.tpEmis, 1) + pad(ide.cNF, 8);
+  if (base.length !== 43) return null;
+  let soma = 0;
+  for (let i = 0; i < 43; i++) soma += Number(base[42 - i]) * (2 + (i % 8));
+  const resto = soma % 11;
+  return base + (resto < 2 ? 0 : 11 - resto);
+}
+
+/** Mensagem para recusa da SEFAZ na transmissão da contingência (duplicidades são tratadas em resultadoReenvio). */
+export function contingencyRejection(message: string): string {
   return `Recusada na transmissão da contingência: ${message}. Corrija e emita de novo.`.slice(0, 1000);
 }

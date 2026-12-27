@@ -83,6 +83,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const steps = manager ? await loadOnboarding(company.id, { produtos: has("produtos"), servicos: has("servicos"), agenda: has("agenda") }, nProducts, nServices, t) : [];
   const showSteps = onboardingPending(steps);
   // NFC-e em contingência tem prazo para transmitir: avisa no painel de quem vende.
+  const [toCheck] = await db
+    .select({ n: count() })
+    .from(schema.fiscalDocuments)
+    .where(and(eq(schema.fiscalDocuments.companyId, company.id), eq(schema.fiscalDocuments.needsCheck, true)));
   const [contingency] = await db
     .select({ n: count(), oldest: min(schema.fiscalDocuments.createdAt) })
     .from(schema.fiscalDocuments)
@@ -118,6 +122,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </p>
       )}
 
+      {toCheck.n > 0 && (
+        <p role="alert" className="mb-6 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <strong>{toCheck.n} NFC-e a conferir na SEFAZ:</strong> o envio ficou sem resposta e a nota pode ter sido autorizada.{" "}
+          {manager ? (
+            <Link href="/notas" className="font-medium underline">
+              Ver em Notas fiscais
+            </Link>
+          ) : (
+            "Avise o dono ou o gerente."
+          )}
+        </p>
+      )}
       {contingency.n > 0 && contingency.oldest && (
         <p role="status" className="mb-6 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <strong>{contingency.n} NFC-e em contingência</strong> aguardando envio à SEFAZ. A mais antiga é de {formatDateTime(contingency.oldest)}. Transmita assim que a conexão voltar, até o fim do primeiro dia útil após a emissão.{" "}

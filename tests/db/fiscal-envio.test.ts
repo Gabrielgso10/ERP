@@ -1,0 +1,254 @@
+/**
+ * Envio da NFC-e com um emissor de mentira e o banco de verdade: falhas sem resposta, 403, reenvio,
+ * contingência com número novo e duas telas enviando ao mesmo tempo. Nada sai para a SEFAZ.
+ */
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { chaveDeAcesso, type Json } from "@/lib/fiscal/emissor";
+import type { FiscalConfig, FiscalSale } from "@/lib/fiscal/venda";
+
+vi.mock("server-only", () => ({}));
+
+const CONFIG: FiscalConfig = {
+  environment: "homologacao",
+  legalName: "PADARIA TESTE LTDA",
+  tradeName: "Pão Quente",
+  cnpj: "11222333000181",
+  stateRegistration: "123456789012",
+  municipalRegistration: null,
+  crt: 1,
+  simplesOption: 3,
+  cityIbge: "3550308",
+  street: "Rua A",
+  number: "10",
+  complement: null,
+  district: "Centro",
+  city: "São Paulo",
+  state: "SP",
+  zipCode: "01001000",
+  phone: null,
+  defaultCfop: "5102",
+  defaultCsosn: "102",
+  defaultNcm: "19052090",
+  defaultServiceCode: null,
+  cscId: 1,
+  hasCsc: true,
+  hasCertificate: true,
+  certValidTo: new Date("2030-01-01"),
+};
+
+const settings = { environment: "homologacao" as string, nfceEnabled: true, nfseEnabled: false, nfceSeries: "1", dpsSeries: "1", autoEmit: false };
+
+vi.mock("@/server/fiscal/settings", () => ({
+  getFiscalSettings: async () => settings,
+  toFiscalConfig: () => CONFIG,
+}));
+
+vi.mock("@/lib/fiscal/venda", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/fiscal/venda")>();
+  // A venda do banco é mínima; a nota é montada com itens fixos e o id real.
+  const fixed = (id: string): FiscalSale => ({
+    id,
+    number: 1,
+    createdAt: new Date(),
+    discountCents: 0,
+    totalCents: 1000,
+    changeCents: 0,
+    customer: null,
+    payments: [{ method: "pix", amountCents: 1000 }],
+    items: [{ kind: "product", code: "PAO", description: "Pão", unit: "UN", quantity: "1.000", unitPriceCents: 1000, totalCents: 1000, ncm: "19052090" }],
+  });
+  return {
+    ...actual,
+    saleToNfce: (sale: FiscalSale, config: FiscalConfig) => actual.saleToNfce(fixed(sale.id), config),
+    itemsMissingNcm: () => [],
+    fiscalProblems: () => [],
+  };
+});
+
+type Handler = (payload: Json) => Promise<Json[]>;
+const calls: Json[] = [];
+let autorizacao: Handler = async () => [];
+let transmissao: Handler = async () => [];
+
+vi.mock("@/server/fiscal/clients", () => ({
+  nfceClient: async () => ({
+    NFCE_Autorizacao: async (p: Json) => {
+      calls.push(p);
+      const ide = p.NFe[0].infNFe.ide;
+      if (ide.tpEmis === 9) return answer("000", "Emitida em contingência", p, { verAplic: "contingencia" });
+      return autorizacao(p);
+    },
+    NFCE_TransmitirContingencia: async (p: Json) => transmissao(p),
+    NFCE_Cancelamento: async () => ({}),
+  }),
+  contingencyPayloadFromXml: async (xml: string) => JSON.parse(xml),
+  nfseClient: async () => ({}),
+}));
+
+function answer(cStat: string, xMotivo: string, payload: Json, extra: Json = {}): Json[] {
+  return [{ protNFe: { infProt: { cStat, xMotivo, chNFe: chaveDeAcesso(payload), ...extra } }, xmlAssinado: JSON.stringify(payload) }];
+}
+const fail = (message: string): Handler => async () => {
+  throw new Error(message);
+};
+
+const hasDb = Boolean(process.env.DATABASE_URL);
+
+describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
+  const { db, schema } = await import("@/db");
+  const { eq } = await import("drizzle-orm");
+  const emit = await import("@/server/fiscal/emit");
+  const companies: string[] = [];
+
+  async function newSale() {
+    const companyId = randomUUID();
+    companies.push(companyId);
+    await db.insert(schema.companies).values({ id: companyId, name: "Teste envio fiscal" });
+    const [cash] = await db.insert(schema.cashRegisters).values({ companyId }).returning();
+    const [sale] = await db
+      .insert(schema.sales)
+      .values({ companyId, number: 1, cashRegisterId: cash.id, subtotalCents: 1000, totalCents: 1000 })
+      .returning();
+    return { session: { companyId, userId: null as unknown as string }, saleId: sale.id };
+  }
+  const docs = async (saleId: string) =>
+    db.select().from(schema.fiscalDocuments).where(eq(schema.fiscalDocuments.saleId, saleId)).orderBy(schema.fiscalDocuments.number);
+
+  beforeEach(() => {
+    calls.length = 0;
+    settings.environment = "homologacao";
+    autorizacao = async (p) => answer("100", "Autorizado o uso da NF-e", p, { nProt: "135260000000001" });
+    transmissao = async (p) => answer("100", "Autorizado o uso da NF-e", p, { nProt: "135260000000002" });
+  });
+
+  afterAll(async () => {
+    for (const id of companies) {
+      await db.delete(schema.fiscalDocuments).where(eq(schema.fiscalDocuments.companyId, id));
+      await db.delete(schema.sales).where(eq(schema.sales.companyId, id));
+      await db.delete(schema.companies).where(eq(schema.companies.id, id));
+    }
+  });
+
+  it("403 é erro de acesso: não vira contingência nem rejeição, e a venda pode emitir de novo", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("Request failed with status code 403");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    expect(doc.status).toBe("erro");
+    expect(doc.needsCheck).toBe(false);
+    expect(calls).toHaveLength(1);
+    autorizacao = async (p) => answer("100", "Autorizado", p, { nProt: "135260000000009" });
+    const again = await emit.emitForSale(session, saleId, "nfce");
+    expect(again.status).toBe("autorizado");
+    expect(again.number).toBe(doc.number + 1);
+  });
+
+  it("tempo esgotado depois do envio prende o número até conferir e não emite outra nota", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("timeout of 30000ms exceeded");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    expect(doc).toMatchObject({ status: "processando", needsCheck: true });
+    expect(doc.accessKey).toHaveLength(44);
+    expect(calls).toHaveLength(1);
+    // Nada de contingência com o mesmo número.
+    expect(calls[0].NFe[0].infNFe.ide.tpEmis).toBe(1);
+    const same = await emit.emitForSale(session, saleId, "nfce");
+    expect(same.id).toBe(doc.id);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("autorização tardia: o reenvio com a mesma chave recebe duplicidade e a nota fica autorizada", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("socket hang up");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    autorizacao = async (p) => answer("204", "Rejeição: Duplicidade de NF-e [nProt:135260000000777]", p);
+    const done = await emit.retryUncertain(session, doc.id);
+    expect(done).toMatchObject({ status: "autorizado", needsCheck: false, protocol: "135260000000777" });
+    expect(chaveDeAcesso(calls[1])).toBe(doc.accessKey);
+  });
+
+  it("resposta que não prova nada (704) mantém a nota a conferir", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("ETIMEDOUT");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    autorizacao = async (p) => answer("704", "Rejeição: NFC-e com Data-Hora de emissão atrasada", p);
+    const after = await emit.retryUncertain(session, doc.id);
+    expect(after).toMatchObject({ status: "processando", needsCheck: true });
+    expect(after.message).toMatch(/704/);
+  });
+
+  it("reenvio simultâneo: só uma tela envia", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("ECONNRESET");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    autorizacao = async (p) => {
+      await gate;
+      return answer("100", "Autorizado", p, { nProt: "135260000000123" });
+    };
+    const first = emit.retryUncertain(session, doc.id);
+    await new Promise((r) => setTimeout(r, 50));
+    await expect(emit.retryUncertain(session, doc.id)).rejects.toThrow(/já está sendo enviada/);
+    release();
+    expect((await first).status).toBe("autorizado");
+    expect(calls).toHaveLength(2);
+  });
+
+  it("cliente sem esperar: contingência com número novo e a nota incerta continua a conferir", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("timeout of 30000ms exceeded");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const cont = await emit.contingencyWithNewNumber(session, doc.id);
+    expect(cont.status).toBe("contingencia");
+    expect(cont.number).toBe(doc.number + 1);
+    expect(calls.at(-1)!.NFe[0].infNFe.ide.tpEmis).toBe(9);
+    const [old] = await docs(saleId);
+    expect(old).toMatchObject({ id: doc.id, status: "erro", needsCheck: true });
+    // Repetir o pedido não cria uma terceira nota.
+    await expect(emit.contingencyWithNewNumber(session, doc.id)).rejects.toThrow(/resolvida/);
+    const checked = await emit.markNotAuthorized(session, doc.id);
+    expect(checked.needsCheck).toBe(false);
+    expect(checked.message).toMatch(/inutilizado/);
+  });
+
+  it("conexão que nem abriu usa o mesmo número em contingência", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("getaddrinfo EAI_AGAIN nfce.fazenda.sp.gov.br");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    expect(doc.status).toBe("contingencia");
+    expect(calls.map((c) => c.NFe[0].infNFe.ide.nNF)).toEqual([doc.number, doc.number]);
+  });
+
+  it("transmissão da contingência: duas telas ao mesmo tempo enviam uma vez; 204 autoriza", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("connect ECONNREFUSED 1.2.3.4:443");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    let sent = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    transmissao = async (p) => {
+      sent++;
+      await gate;
+      return answer("204", "Rejeição: Duplicidade de NF-e [nProt:135260000000555]", p);
+    };
+    const a = emit.transmitContingency(session, doc.id);
+    await new Promise((r) => setTimeout(r, 50));
+    const b = await emit.transmitContingency(session, doc.id);
+    expect(b).toEqual({ authorized: 0, stillPending: 1, rejected: 0 });
+    release();
+    expect(await a).toEqual({ authorized: 1, stillPending: 0, rejected: 0 });
+    expect(sent).toBe(1);
+    const [final] = await docs(saleId);
+    expect(final).toMatchObject({ status: "autorizado", protocol: "135260000000555" });
+  });
+
+  it("não transmite nota de outro ambiente", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("ETIMEDOUT");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    settings.environment = "producao";
+    await expect(emit.retryUncertain(session, doc.id)).rejects.toThrow(/outro ambiente/);
+    expect(calls).toHaveLength(1);
+  });
+});

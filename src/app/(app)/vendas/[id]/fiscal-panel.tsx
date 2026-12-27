@@ -4,7 +4,14 @@ import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { Button, Card, Field, FormMessage, Input, cx } from "@/components/ui";
 import type { FormState } from "@/lib/validators";
-import { cancelDocumentAction, emitDocumentAction, transmitContingencyAction } from "./fiscal-actions";
+import {
+  cancelDocumentAction,
+  contingencyNewNumberAction,
+  emitDocumentAction,
+  markNotAuthorizedAction,
+  retryUncertainAction,
+  transmitContingencyAction,
+} from "./fiscal-actions";
 
 export type PanelDoc = {
   id: string;
@@ -19,7 +26,13 @@ export type PanelDoc = {
   message: string | null;
   createdAt: string;
   cancelReason: string | null;
+  needsCheck: boolean;
 };
+
+function label(doc: PanelDoc) {
+  if (!doc.needsCheck) return doc.statusLabel;
+  return doc.status === "processando" ? "Sem resposta: conferir" : "Substituída: conferir";
+}
 
 const KIND = { nfce: "NFC-e", nfse: "NFS-e" } as const;
 
@@ -31,18 +44,23 @@ function statusClass(s: string) {
   return "bg-red-100 text-red-700";
 }
 
-function CancelDoc({ doc, saleId }: { doc: PanelDoc; saleId: string }) {
+function CancelDoc({ doc, saleId, replaced = false }: { doc: PanelDoc; saleId: string; replaced?: boolean }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(cancelDocumentAction.bind(null, doc.id, saleId), {});
   if (!open) {
     return (
       <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => setOpen(true)}>
-        Cancelar nota
+        {replaced ? "Está autorizada: cancelar" : "Cancelar nota"}
       </button>
     );
   }
   return (
     <form action={action} className="mt-2 flex flex-wrap items-end gap-2">
+      {replaced && (
+        <Field label="Protocolo da consulta pública (15 dígitos)" name="protocol" className="min-w-48">
+          <Input name="protocol" inputMode="numeric" pattern="\d{15}" required />
+        </Field>
+      )}
       <Field label="Justificativa (mín. 15 caracteres)" name="reason" error={state.errors?.reason} className="min-w-64 flex-1">
         <Input name="reason" minLength={15} maxLength={255} required />
       </Field>
@@ -110,7 +128,7 @@ export function FiscalPanel({
                   {KIND[doc.kind]} nº {doc.number}
                 </strong>
                 <span className="text-slate-500">série {doc.series}</span>
-                <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", statusClass(doc.status))}>{doc.statusLabel}</span>
+                <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", statusClass(doc.needsCheck ? "processando" : doc.status))}>{label(doc)}</span>
                 {doc.environment !== "produção" && (
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{doc.environment}</span>
                 )}
@@ -125,6 +143,45 @@ export function FiscalPanel({
                   Baixar {["autorizado", "cancelado", "contingencia"].includes(doc.status) ? "XML" : "dados (JSON)"}
                 </Link>
                 {canCancel && (doc.status === "autorizado" || doc.status === "simulado") && <CancelDoc doc={doc} saleId={saleId} />}
+                {doc.needsCheck && doc.status === "processando" && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => start(async () => setResult(await retryUncertainAction(doc.id)))}
+                      className="text-xs font-medium text-amber-800 underline disabled:opacity-50"
+                    >
+                      Tentar de novo
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => {
+                        if (confirm("Emitir em contingência com outro número? Esta nota continua a conferir na SEFAZ.")) {
+                          start(async () => setResult(await contingencyNewNumberAction(doc.id)));
+                        }
+                      }}
+                      className="text-xs font-medium text-amber-800 underline disabled:opacity-50"
+                    >
+                      Emitir em contingência com outro número
+                    </button>
+                  </>
+                )}
+                {doc.needsCheck && canCancel && (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => {
+                      if (confirm("Confirma que a chave desta nota NÃO consta na consulta pública da SEFAZ?")) {
+                        start(async () => setResult(await markNotAuthorizedAction(doc.id)));
+                      }
+                    }}
+                    className="text-xs text-slate-700 underline disabled:opacity-50"
+                  >
+                    Não consta na SEFAZ
+                  </button>
+                )}
+                {doc.needsCheck && doc.status === "erro" && canCancel && <CancelDoc doc={doc} saleId={saleId} replaced />}
                 {doc.status === "contingencia" && (
                   <button
                     type="button"

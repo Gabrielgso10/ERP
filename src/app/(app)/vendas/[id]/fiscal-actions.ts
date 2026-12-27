@@ -2,7 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { requireManager, requireSession } from "@/server/auth";
-import { cancelDocument, emitForSale, FiscalError, transmitContingency } from "@/server/fiscal/emit";
+import {
+  cancelDocument,
+  contingencyWithNewNumber,
+  emitForSale,
+  FiscalError,
+  markNotAuthorized,
+  retryUncertain,
+  transmitContingency,
+} from "@/server/fiscal/emit";
 import { isUuid } from "@/lib/ids";
 import type { FormState } from "@/lib/validators";
 
@@ -27,7 +35,8 @@ export async function cancelDocumentAction(docId: string, saleId: string, _prev:
   const session = await requireManager();
   if (!isUuid(docId)) return { message: "Nota não encontrada" };
   try {
-    await cancelDocument(session, docId, String(form.get("reason") ?? ""));
+    const protocol = String(form.get("protocol") ?? "").replace(/\D/g, "") || undefined;
+    await cancelDocument(session, docId, String(form.get("reason") ?? ""), protocol);
     revalidatePath(`/vendas/${saleId}`);
     revalidatePath("/notas");
     return { ok: true, message: "Nota cancelada." };
@@ -60,4 +69,43 @@ export async function transmitContingencyAction(docId?: string): Promise<FormSta
     console.error(err);
     return { message: "Erro inesperado ao transmitir as notas." };
   }
+}
+
+function refresh() {
+  revalidatePath("/notas");
+  revalidatePath("/painel");
+  revalidatePath("/vendas", "layout");
+}
+
+async function run(fn: () => Promise<{ status: string; message: string | null }>): Promise<FormState> {
+  try {
+    const doc = await fn();
+    refresh();
+    return { ok: doc.status === "autorizado" || doc.status === "contingencia" || doc.status === "erro", message: doc.message ?? undefined };
+  } catch (err) {
+    if (err instanceof FiscalError) return { message: err.message };
+    console.error(err);
+    return { message: "Erro inesperado. Atualize a página e confira a nota." };
+  }
+}
+
+/** Nota sem resposta da SEFAZ: reenviar com a mesma chave (qualquer usuário que vende). */
+export async function retryUncertainAction(docId: string): Promise<FormState> {
+  const session = await requireSession();
+  if (!isUuid(docId)) return { message: "Nota não encontrada" };
+  return run(() => retryUncertain(session, docId));
+}
+
+/** Cliente não pode esperar: contingência com número novo (qualquer usuário que vende). */
+export async function contingencyNewNumberAction(docId: string): Promise<FormState> {
+  const session = await requireSession();
+  if (!isUuid(docId)) return { message: "Nota não encontrada" };
+  return run(() => contingencyWithNewNumber(session, docId));
+}
+
+/** Conferido na consulta pública que a nota não consta (só gestão). */
+export async function markNotAuthorizedAction(docId: string): Promise<FormState> {
+  const session = await requireManager();
+  if (!isUuid(docId)) return { message: "Nota não encontrada" };
+  return run(() => markNotAuthorized(session, docId));
 }

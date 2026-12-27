@@ -810,6 +810,13 @@ export const fiscalDocuments = pgTable(
     /** Dados enviados ao emissor (para auditoria e para reenviar). */
     payload: jsonb("payload"),
     message: text("message"),
+    /**
+     * Envio sem resposta conclusiva: a nota pode ter sido autorizada. Fica na lista "a conferir" até alguém
+     * confirmar a situação na SEFAZ; o número dela nunca é reaproveitado em contingência.
+     */
+    needsCheck: boolean("needs_check").notNull().default(false),
+    /** Reserva de envio: enquanto no futuro, outra tela não transmite a mesma nota. */
+    sendingUntil: timestamp("sending_until", { withTimezone: true }),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     canceledAt: timestamp("canceled_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),

@@ -161,6 +161,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             message: d.message,
             createdAt: formatDateTime(d.createdAt),
             cancelReason: d.cancelReason,
+            needsCheck: d.needsCheck,
           }))}
         />
       </div>

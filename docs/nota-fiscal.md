@@ -47,25 +47,44 @@ em `src/server/fiscal/`. O protótipo original, com validação contra os XSD of
 - XML autorizado fica no banco (tabela `fiscal_documents`) e entra no backup diário. A lei exige guardar por 5 anos.
 - Erros de comunicação aparecem como "Sem comunicação com a SEFAZ..." para o usuário tentar de novo.
 
-### Contingência off-line da NFC-e
+### Falhas no envio e contingência off-line da NFC-e
 
-Quando a SEFAZ não responde (sem internet, tempo esgotado, HTTP 5xx, 403 de proxy/firewall, 408 ou 429), a
-NFC-e é emitida em **contingência off-line** (`tpEmis` 9), com a mesma numeração, data/hora de entrada em
-contingência (`dhCont`) e justificativa (`xJust`). A nota é assinada, o cupom sai com QR Code e o aviso
-"EMITIDA EM CONTINGÊNCIA - Pendente de autorização", e a venda não fica travada.
+O que acontece depende de a SEFAZ ter recebido ou não a nota (`classificarFalhaEnvio`):
 
-- Status na tela: **Contingência (falta transmitir)**. Ela conta como a nota válida da venda (não deixa emitir outra).
-- Transmissão: botão **Transmitir agora** na venda ou **Transmitir pendentes** em Notas fiscais (o aviso aparece
-  enquanto houver pendência). A SEFAZ exige o envio até o fim do primeiro dia útil seguinte à emissão.
-- Resultado: autorizada ganha protocolo; recusada pela SEFAZ fica **Rejeitada** com o motivo (corrigir e emitir de
-  novo); se a transmissão falhar por rede ou erro local, a nota continua em contingência com o motivo anotado.
-- Rejeição comum que não é falha de rede (ex.: CNPJ inválido) não entra em contingência: aparece como rejeitada.
-- Duplicidade (204/539) na transmissão: a mensagem explica que a primeira tentativa provavelmente chegou à SEFAZ e
-  mostra a chave para consulta. A biblioteca não tem consulta por chave, então a conferência é manual no portal.
-- Para retransmitir, o sistema usa o XML assinado guardado (o JSON do banco não serve, porque o `jsonb` reordena
-  os grupos). O conversor da biblioteca devolve `tpEmis` como texto; `contingencyPayloadFromXml` corrige isso.
-- Testado: emissão em contingência e tentativa de transmissão com a SEFAZ inacessível (e2e). **Falta** validar a
-  autorização real da contingência em homologação (depende de CNPJ e certificado).
+| Falha | Exemplo | O que o sistema faz |
+| --- | --- | --- |
+| Conexão nem abriu | DNS, `ECONNREFUSED`, sem rota | Contingência off-line (`tpEmis` 9) **com o mesmo número**: nada chegou à SEFAZ. |
+| Sem resposta conclusiva | tempo esgotado, conexão caiu, HTTP 5xx, resposta sem `cStat` | Nota fica **Sem resposta: conferir** (`processando` + `needs_check`), com a chave calculada. Ninguém emite outra nota da venda. |
+| Recusa HTTP ou erro local | 403 (certificado/acesso), 429, 4xx, certificado inválido | Status **Erro**, sem contingência e sem dizer que a SEFAZ rejeitou. Corrigir e emitir de novo. |
+
+O número de uma nota que pode ter chegado à SEFAZ nunca volta em contingência (Ajuste SINIEF 19/16, cláusula 11,
+§2º, I). Para a nota a conferir, a venda mostra:
+
+- **Tentar de novo**: reenvia em emissão normal com a mesma chave (a nota é remontada com o mesmo número, código e
+  data, e o sistema confere a chave). 100 ou 204 (duplicidade) = autorizada. Qualquer outra resposta não prova nada
+  (a 704 de atraso é checada antes da duplicidade) e a nota continua a conferir.
+- **Emitir em contingência com outro número**: para o cliente que não pode esperar. A nota incerta vira
+  **Substituída: conferir** e a venda ganha uma NFC-e em contingência com número novo.
+- Gestão: **Não consta na SEFAZ** (depois de consultar a chave no portal; o número fica para inutilizar) ou, se a
+  substituída estiver autorizada, **Está autorizada: cancelar** com o protocolo da consulta pública.
+
+Painel e Notas fiscais mostram as notas a conferir até alguém resolver.
+
+Contingência pendente:
+
+- Status: **Contingência (falta transmitir)**. Conta como a nota válida da venda.
+- Transmissão: **Transmitir agora** na venda (qualquer usuário) ou **Transmitir pendentes** em Notas fiscais
+  (gestão). Prazo: logo que a conexão voltar, até o fim do primeiro dia útil após a emissão. O painel avisa.
+- 100 ou 204 = autorizada. 539 (número com outra chave) fica rejeitada e a conferir. Outra recusa fica rejeitada
+  com o motivo. Falha de rede ou erro local mantém a contingência com o motivo anotado.
+- Para retransmitir, o sistema usa o XML assinado guardado (o `jsonb` reordena os grupos).
+
+Envio simultâneo: cada envio reserva a nota por 2 minutos (`sending_until`) e só grava o resultado se a nota ainda
+estiver no estado esperado e no mesmo ambiente das configurações. Duas telas não transmitem a mesma nota.
+
+Testes: `npm run test:db` (banco migrado) cobre 403, tempo esgotado, autorização tardia por duplicidade, 704,
+reenvio simultâneo, contingência com número novo, conexão sem abrir, transmissão simultânea e troca de ambiente,
+com um emissor de mentira. **Falta** a SEFAZ real em homologação.
 
 ## O que ainda falta (depende de teste real)
 
@@ -73,7 +92,9 @@ contingência (`dhCont`) e justificativa (`xJust`). A nota é assinada, o cupom 
 - Autorização real de uma NFC-e de contingência em homologação.
 - **Inutilização** de números pulados por rejeição (a biblioteca usada não tem esse serviço; precisa implementar o
   pedido `inutNFe` e testar na SEFAZ).
-- Aviso automático (painel/e-mail) de contingência perto do prazo; hoje o aviso fica em Notas fiscais.
+- Consulta automática do protocolo pela chave (a biblioteca não tem o serviço para NFC-e); hoje a conferência é
+  manual no portal, com o resultado registrado na venda.
+- Aviso por e-mail de contingência perto do prazo (hoje fica no painel e em Notas fiscais).
 - Envio da NFC-e/NFS-e por e-mail ou WhatsApp ao cliente.
 - Regime normal (ICMS/PIS/COFINS calculados) e substituição tributária por produto além do CSOSN 500.
 

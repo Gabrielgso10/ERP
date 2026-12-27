@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contingencyRejection, dataHoraBrasilia, erroDeComunicacao, montarDps, montarNfce, paraContingenciaOffline, ratearDesconto, validarJustificativa } from "@/lib/fiscal/emissor";
+import { chaveDeAcesso, classificarFalhaEnvio, contingencyRejection, dataHoraBrasilia, erroDeComunicacao, resultadoReenvio, montarDps, montarNfce, paraContingenciaOffline, ratearDesconto, validarJustificativa } from "@/lib/fiscal/emissor";
 import {
   allocatePayments,
   fiscalProblems,
@@ -235,17 +235,47 @@ describe("contingência off-line da NFC-e", () => {
     nfe55.NFe[0].infNFe.ide.mod = 55;
     expect(() => paraContingenciaOffline(nfe55, new Date())).toThrow(/modelo 65/);
   });
-  it("só falha de comunicação leva para a contingência", () => {
-    expect(erroDeComunicacao("NFCE_Autorizacao: Request failed with status code 503")).toBe(true);
+  it("só a conexão que nem abriu libera o mesmo número para a contingência", () => {
+    expect(classificarFalhaEnvio("getaddrinfo EAI_AGAIN nfce.fazenda.sp.gov.br")).toBe("sem_envio");
+    expect(classificarFalhaEnvio("connect ECONNREFUSED 200.1.1.1:443")).toBe("sem_envio");
+    // Pode ter chegado: o número fica preso até alguém conferir.
+    expect(classificarFalhaEnvio("connect ETIMEDOUT 200.1.1.1:443")).toBe("incerta");
+    expect(classificarFalhaEnvio("timeout of 30000ms exceeded")).toBe("incerta");
+    expect(classificarFalhaEnvio("socket hang up")).toBe("incerta");
+    expect(classificarFalhaEnvio("NFCE_Autorizacao: Request failed with status code 503")).toBe("incerta");
+    // 403 é certificado/acesso, 429 é limite: houve resposta, não é queda da SEFAZ.
+    expect(classificarFalhaEnvio("Request failed with status code 403")).toBe("erro");
+    expect(classificarFalhaEnvio("Request failed with status code 429")).toBe("erro");
+    expect(classificarFalhaEnvio("Request failed with status code 400")).toBe("erro");
+    expect(classificarFalhaEnvio("Rejeição: CNPJ do emitente inválido")).toBe("erro");
+    expect(erroDeComunicacao("Request failed with status code 403")).toBe(false);
     expect(erroDeComunicacao("connect ETIMEDOUT 200.1.1.1:443")).toBe(true);
-    expect(erroDeComunicacao("getaddrinfo EAI_AGAIN nfce.fazenda.sp.gov.br")).toBe(true);
-    expect(erroDeComunicacao("Rejeição: CNPJ do emitente inválido")).toBe(false);
-    expect(erroDeComunicacao("Request failed with status code 400")).toBe(false);
   });
-  it("duplicidade na transmissão explica que a primeira tentativa vale", () => {
-    const key = "35261211222333000181650010000000011000000019";
-    expect(contingencyRejection(`539 - Rejeição: Duplicidade de NF-e com diferença na Chave de Acesso [chNFe: ${key}]`)).toContain(`consulte a chave ${key}`);
-    expect(contingencyRejection("204 - Rejeição: Duplicidade de NF-e")).toContain("consulte a nota pelo número");
+  it("reenvio só resolve com autorização ou duplicidade da mesma chave", () => {
+    expect(resultadoReenvio("100", "Autorizado o uso da NF-e").status).toBe("autorizado");
+    const dup = resultadoReenvio("204", "Rejeição: Duplicidade de NF-e [nProt:135260000012345][dhAut:2026-12-27T10:00:00-03:00]");
+    expect(dup).toMatchObject({ status: "autorizado", protocolo: "135260000012345" });
+    expect(resultadoReenvio("204", "Rejeição: Duplicidade de NF-e").protocolo).toBeNull();
+    // Mesmo número com outra chave: não afirma qual vale.
+    const other = resultadoReenvio("539", "Rejeição: Duplicidade de NF-e com diferença na Chave de Acesso");
+    expect(other.status).toBe("rejeitado");
+    expect(other.mensagem).toMatch(/outra chave/);
+    expect(other.mensagem).not.toMatch(/primeira tentativa/);
+    expect(resultadoReenvio("704", "Rejeição: NFC-e com Data-Hora de emissão atrasada").status).toBe("rejeitado");
+  });
+  it("transmissão recusada não afirma autorização", () => {
     expect(contingencyRejection("225 - Rejeição: Falha no Schema XML")).toMatch(/^Recusada na transmissão/);
+  });
+  it("calcula a chave de acesso com o dígito do manual (módulo 11)", () => {
+    // Exemplo do Manual de Orientação do Contribuinte: 5206 0433 0099 1100 2506 5501 2000 0007 8002 6730 1615
+    const exemplo = {
+      NFe: [{ infNFe: { ide: { cUF: 52, dhEmi: "2006-04-10T10:00:00-03:00", mod: 55, serie: "12", nNF: 780, tpEmis: 0, cNF: "26730161" }, emit: { CNPJCPF: "33009911002506" } } }],
+    };
+    expect(chaveDeAcesso(exemplo)).toBe("52060433009911002506550120000007800267301615");
+    const key = chaveDeAcesso(normal)!;
+    expect(key).toHaveLength(44);
+    expect(key.slice(34, 35)).toBe("1");
+    expect(key.slice(35, 43)).toBe("87654321");
+    expect(chaveDeAcesso({})).toBeNull();
   });
 });

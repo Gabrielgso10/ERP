@@ -39,6 +39,14 @@ export default async function FiscalDocumentsPage({
     .select({ n: sql<number>`count(*)::int`, oldest: sql<Date | null>`min(${d.createdAt})` })
     .from(d)
     .where(and(eq(d.companyId, session.companyId), eq(d.status, "contingencia")));
+  // Envios sem resposta conclusiva: sempre aparecem até alguém conferir na SEFAZ.
+  const toCheck = await db
+    .select({ id: d.id, number: d.number, series: d.series, saleId: d.saleId, saleNumber: schema.sales.number })
+    .from(d)
+    .innerJoin(schema.sales, eq(schema.sales.id, d.saleId))
+    .where(and(eq(d.companyId, session.companyId), eq(d.needsCheck, true)))
+    .orderBy(d.createdAt)
+    .limit(50);
   const [totals] = await db
     .select({
       authorized: sql<number>`coalesce(sum(${d.totalCents}) filter (where ${d.status} = 'autorizado' and ${d.environment} = 'producao'), 0)::int`,
@@ -63,6 +71,21 @@ export default async function FiscalDocumentsPage({
         Guarde os XMLs por 5 anos (eles ficam salvos aqui e no backup do banco).
       </p>
       {pendingCont.n > 0 && pendingCont.oldest && <TransmitPending count={pendingCont.n} oldest={formatDateTime(new Date(pendingCont.oldest))} />}
+      {toCheck.length > 0 && (
+        <div role="alert" className="mb-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <strong>{toCheck.length} nota(s) a conferir na SEFAZ.</strong> O envio ficou sem resposta e a nota pode ter sido
+          autorizada. Abra a venda, consulte a chave na consulta pública e registre o resultado:{" "}
+          {toCheck.map((t, i) => (
+            <span key={t.id}>
+              {i > 0 && ", "}
+              <Link href={`/vendas/${t.saleId}`} className="font-medium underline">
+                NFC-e nº {t.number} (venda nº {t.saleNumber})
+              </Link>
+            </span>
+          ))}
+          .
+        </div>
+      )}
       <PeriodFilter basePath="/notas" from={fromIso} to={toIso} preset={preset} />
       {rows.length === 0 ? (
         <EmptyState>Nenhuma nota no período. As notas são emitidas pela tela de cada venda ou sozinhas no PDV.</EmptyState>
@@ -106,7 +129,7 @@ export default async function FiscalDocumentsPage({
                       )}
                       title={doc.message ?? undefined}
                     >
-                      {FISCAL_STATUS_LABELS[doc.status]}
+                      {doc.needsCheck ? "A conferir" : FISCAL_STATUS_LABELS[doc.status]}
                     </span>
                   </td>
                   <td className="px-4 py-2 text-right">{formatMoney(doc.totalCents)}</td>

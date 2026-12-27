@@ -1,14 +1,17 @@
 import "server-only";
 import { randomInt } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FiscalDocument, FiscalKind } from "@/db/schema";
 import {
+  chaveDeAcesso,
+  classificarFalhaEnvio,
   contingencyRejection,
   erroDeComunicacao,
   montarDps,
   montarNfce,
   paraContingenciaOffline,
+  resultadoReenvio,
   validarJustificativa,
   type Json,
 } from "@/lib/fiscal/emissor";
@@ -131,6 +134,7 @@ export async function emitForSale(
   session: { companyId: string; userId: string },
   saleId: string,
   kind: FiscalKind,
+  opts: { offlineOnly?: boolean } = {},
 ): Promise<FiscalDocument> {
   const { companyId } = session;
   const settings = await getFiscalSettings(companyId);
@@ -179,7 +183,7 @@ export async function emitForSale(
             ambiente,
             serie: series,
             numero: number,
-            codigoNumerico: String(randomInt(0, 1e8)).padStart(8, "0"),
+            codigoNumerico: codigoNumerico(),
             dataEmissao: new Date(),
           })
         : montarDps(model as ReturnType<typeof saleToNfse> & object, {
@@ -215,6 +219,9 @@ export async function emitForSale(
         number,
         totalCents,
         payload,
+        accessKey: kind === "nfce" ? chaveDeAcesso(payload) : null,
+        // Quem cria a nota já reserva o envio dela.
+        sendingUntil: env === "simulacao" ? null : sql`now() + interval '2 minutes'`,
         userId: session.userId,
         message:
           env === "simulacao"
@@ -235,9 +242,35 @@ export async function emitForSale(
   }
   if (env === "simulacao") return doc;
 
-  const result = kind === "nfce" ? await sendNfce(settings, payload) : await sendNfse(settings, payload);
-  const [updated] = await db.update(d).set(result).where(eq(d.id, doc.id)).returning();
-  return updated;
+  const result = kind === "nfce" ? await sendNfce(settings, payload, opts) : await sendNfse(settings, payload);
+  const [updated] = await db
+    .update(d)
+    .set({ ...result, sendingUntil: null })
+    .where(and(eq(d.id, doc.id), eq(d.status, "processando")))
+    .returning();
+  return updated ?? doc;
+}
+
+function codigoNumerico() {
+  return String(randomInt(0, 1e8)).padStart(8, "0");
+}
+
+/** Reserva o envio de uma nota por 2 minutos. Devolve a nota só se ninguém mais estiver enviando. */
+async function reserveSend(companyId: string, docId: string, status: FiscalDocument["status"], environment: FiscalDocument["environment"]) {
+  const [doc] = await db
+    .update(d)
+    .set({ sendingUntil: sql`now() + interval '2 minutes'` })
+    .where(
+      and(
+        eq(d.companyId, companyId),
+        eq(d.id, docId),
+        eq(d.status, status),
+        eq(d.environment, environment),
+        or(isNull(d.sendingUntil), lt(d.sendingUntil, sql`now()`)),
+      ),
+    )
+    .returning();
+  return doc ?? null;
 }
 
 /** Erro de rede vira uma mensagem que o dono entende. */
@@ -249,11 +282,13 @@ function friendlySendError(err: unknown, who: string): string {
   return msg;
 }
 
-type SendResult = Partial<Pick<FiscalDocument, "status" | "accessKey" | "protocol" | "xml" | "qrCodeUrl" | "message" | "payload">>;
+type SendResult = Partial<
+  Pick<FiscalDocument, "status" | "accessKey" | "protocol" | "xml" | "qrCodeUrl" | "message" | "payload" | "needsCheck">
+>;
 type Settings = NonNullable<Awaited<ReturnType<typeof getFiscalSettings>>>;
 
 /** Lê a resposta do NFeWizard: lista do lote [{ NFe, protNFe: { infProt }, xmlAssinado }]. */
-function readNfceResponse(resp: unknown): SendResult {
+function readNfceResponse(resp: unknown): SendResult & { cStat: string; motivo: string } {
   const item = (Array.isArray(resp) ? resp[0] : resp) as Json;
   const infProt = item?.protNFe?.infProt;
   const prot: Json = (Array.isArray(infProt) ? infProt[0] : infProt) ?? {};
@@ -261,8 +296,11 @@ function readNfceResponse(resp: unknown): SendResult {
   const xml: string | undefined = item?.xmlAssinado;
   const contingencia = cStat === "000" || prot.verAplic === "contingencia";
   return {
-    // 100 = autorizada; 000 = gerada em contingência off-line (falta transmitir)
-    status: cStat === "100" ? "autorizado" : contingencia ? "contingencia" : "rejeitado",
+    cStat,
+    motivo: String(prot.xMotivo ?? ""),
+    // 100 = autorizada; 000 = gerada em contingência off-line (falta transmitir); sem cStat = sem resposta fiscal
+    status: cStat === "100" ? "autorizado" : contingencia ? "contingencia" : cStat ? "rejeitado" : "processando",
+    needsCheck: !cStat,
     accessKey: prot.chNFe ?? null,
     protocol: contingencia ? null : (prot.nProt ?? null),
     xml: xml ?? null,
@@ -271,37 +309,165 @@ function readNfceResponse(resp: unknown): SendResult {
   };
 }
 
+function uncertainNote(motivo: string) {
+  return `Sem resposta conclusiva da SEFAZ (${motivo}). A nota pode ter sido autorizada: confira a chave na consulta pública ou use "Tentar de novo". Se o cliente não puder esperar, emita em contingência com outro número. Esta nota não pode ser refeita com o mesmo número.`.slice(
+    0,
+    1000,
+  );
+}
+
 const CONTINGENCY_NOTE =
   "Emitida em contingência off-line: vale para o cliente e precisa ser transmitida à SEFAZ até o fim do próximo dia útil (Notas fiscais > Transmitir pendentes).";
 
-async function sendNfce(settings: Settings, payload: Json): Promise<SendResult> {
+async function sendNfce(settings: Settings, payload: Json, opts: { offlineOnly?: boolean } = {}): Promise<SendResult> {
   let client: Awaited<ReturnType<typeof nfceClient>>;
   try {
     client = await nfceClient(settings);
   } catch (err) {
-    return { status: "rejeitado", message: friendlySendError(err, "a SEFAZ").slice(0, 1000) };
+    // Certificado ou configuração: nada saiu daqui.
+    return { status: "erro", message: `Não enviada: ${friendlySendError(err, "a SEFAZ")}`.slice(0, 1000) };
   }
-  // A biblioteca altera o objeto recebido; manda uma cópia para ter o original intacto na contingência.
-  const copy = () => JSON.parse(JSON.stringify(payload)) as Json;
-  try {
-    return readNfceResponse(await client.NFCE_Autorizacao(copy()));
-  } catch (err) {
-    const msg = (err as Error)?.message ?? String(err);
-    if (!erroDeComunicacao(msg)) return { status: "rejeitado", message: msg.slice(0, 1000) };
-    // SEFAZ fora do ar ou sem internet: a venda não pode esperar. Emite em contingência off-line
-    // (tpEmis 9), com a mesma numeração, e transmite depois.
+  // A biblioteca altera o objeto recebido; manda cópias para ter o original intacto.
+  const copy = (p: Json) => JSON.parse(JSON.stringify(p)) as Json;
+  let motivo = "emissão direta em contingência";
+  if (!opts.offlineOnly) {
     try {
-      const offline = paraContingenciaOffline(payload, new Date());
-      const result = readNfceResponse(await client.NFCE_Autorizacao(JSON.parse(JSON.stringify(offline))));
-      if (result.status !== "contingencia") return { status: "rejeitado", message: friendlySendError(err, "a SEFAZ").slice(0, 1000) };
-      return { ...result, payload: offline, message: `${CONTINGENCY_NOTE} Motivo: ${friendlySendError(err, "a SEFAZ")}`.slice(0, 1000) };
-    } catch (err2) {
-      return {
-        status: "rejeitado",
-        message: `${friendlySendError(err, "a SEFAZ")} A contingência também falhou: ${(err2 as Error).message}`.slice(0, 1000),
-      };
+      const r = readNfceResponse(await client.NFCE_Autorizacao(copy(payload)));
+      if (r.needsCheck) return { ...pick(r), message: uncertainNote("resposta sem código de situação") };
+      return pick(r);
+    } catch (err) {
+      const msg = (err as Error)?.message ?? String(err);
+      const falha = classificarFalhaEnvio(msg);
+      if (falha === "erro") {
+        return { status: "erro", message: `Não enviada: ${friendlySendError(err, "a SEFAZ")} Nada foi processado; corrija e emita de novo.`.slice(0, 1000) };
+      }
+      if (falha === "incerta") return { status: "processando", needsCheck: true, message: uncertainNote(msg) };
+      // A conexão nem abriu: o número não chegou à SEFAZ e pode sair em contingência.
+      motivo = friendlySendError(err, "a SEFAZ");
     }
   }
+  try {
+    const offline = paraContingenciaOffline(payload, new Date());
+    const result = readNfceResponse(await client.NFCE_Autorizacao(copy(offline)));
+    if (result.status !== "contingencia") return { status: "erro", message: `${motivo} A contingência não foi gerada.`.slice(0, 1000) };
+    return { ...pick(result), payload: offline, message: `${CONTINGENCY_NOTE} Motivo: ${motivo}`.slice(0, 1000) };
+  } catch (err2) {
+    return { status: "erro", message: `${motivo} A contingência também falhou: ${(err2 as Error).message}`.slice(0, 1000) };
+  }
+}
+
+function pick(r: ReturnType<typeof readNfceResponse>): SendResult {
+  const rest: SendResult & { cStat?: string; motivo?: string } = { ...r };
+  delete rest.cStat;
+  delete rest.motivo;
+  return rest;
+}
+
+/**
+ * Reenvia, com a mesma chave e em emissão normal, uma NFC-e cujo envio ficou sem resposta.
+ * 100 ou 204 (duplicidade) resolvem: a nota está autorizada. Qualquer outra resposta não prova nada
+ * (por exemplo, 704 por atraso é checada antes da duplicidade), então a nota continua a conferir.
+ */
+export async function retryUncertain(session: { companyId: string }, docId: string) {
+  const settings = await getFiscalSettings(session.companyId);
+  if (!settings) throw new FiscalError("Configuração fiscal não encontrada.");
+  const doc = await reserveSend(session.companyId, docId, "processando", settings.environment);
+  if (!doc || !doc.needsCheck || doc.kind !== "nfce" || !doc.payload) {
+    if (doc) await db.update(d).set({ sendingUntil: null }).where(eq(d.id, doc.id));
+    throw new FiscalError("Esta nota já está sendo enviada, já foi resolvida ou é de outro ambiente. Atualize a página.");
+  }
+  let update: SendResult;
+  try {
+    const client = await nfceClient(settings);
+    // O jsonb reordena as chaves; remonta a nota com o mesmo número, código e data para manter a chave.
+    const payload = await rebuildNfce(session.companyId, doc);
+    const r = readNfceResponse(await client.NFCE_Autorizacao(payload));
+    const res = r.cStat ? resultadoReenvio(r.cStat, r.motivo) : null;
+    update =
+      res?.status === "autorizado"
+        ? { ...pick(r), status: "autorizado", needsCheck: false, protocol: r.protocol ?? res.protocolo, message: res.mensagem }
+        : { message: uncertainNote(res ? res.mensagem : "resposta sem código de situação") };
+  } catch (err) {
+    update = { message: uncertainNote((err as Error)?.message ?? String(err)) };
+  }
+  const [updated] = await db
+    .update(d)
+    .set({ ...update, sendingUntil: null })
+    .where(and(eq(d.id, doc.id), eq(d.status, "processando")))
+    .returning();
+  return updated ?? doc;
+}
+
+async function rebuildNfce(companyId: string, doc: FiscalDocument): Promise<Json> {
+  const settings = await getFiscalSettings(companyId);
+  const sale = await loadFiscalSale(companyId, doc.saleId);
+  if (!settings || !sale) throw new Error("Venda ou configuração não encontrada.");
+  const model = saleToNfce(sale, toFiscalConfig(settings));
+  const nota = Array.isArray((doc.payload as Json)?.NFe) ? (doc.payload as Json).NFe[0] : (doc.payload as Json)?.NFe;
+  const ide = nota?.infNFe?.ide;
+  if (!model || !ide?.cNF || !ide?.dhEmi) throw new Error("Dados da nota original incompletos.");
+  const rebuilt = montarNfce(model, {
+    emitente: model.emitente,
+    ambiente: doc.environment === "producao" ? "producao" : "homologacao",
+    serie: doc.series,
+    numero: doc.number,
+    codigoNumerico: String(ide.cNF),
+    dataEmissao: new Date(String(ide.dhEmi)),
+  });
+  if (chaveDeAcesso(rebuilt) !== doc.accessKey) throw new Error("A nota remontada não tem a mesma chave da original.");
+  return rebuilt;
+}
+
+/**
+ * A SEFAZ não respondeu e o cliente não pode esperar: a nota incerta sai da frente (continua a conferir)
+ * e a venda ganha uma NFC-e em contingência com número novo.
+ */
+export async function contingencyWithNewNumber(session: { companyId: string; userId: string }, docId: string) {
+  const [old] = await db
+    .update(d)
+    .set({
+      status: "erro",
+      sendingUntil: null,
+      message:
+        "Sem resposta da SEFAZ; a venda saiu em contingência com outro número. Confira esta chave na consulta pública: se estiver autorizada, cancele esta nota; se não constar, o número deve ser inutilizado.",
+    })
+    .where(
+      and(
+        eq(d.companyId, session.companyId),
+        eq(d.id, docId),
+        eq(d.kind, "nfce"),
+        eq(d.status, "processando"),
+        eq(d.needsCheck, true),
+        or(isNull(d.sendingUntil), lt(d.sendingUntil, sql`now()`)),
+      ),
+    )
+    .returning();
+  if (!old) throw new FiscalError("Esta nota já está sendo enviada ou já foi resolvida. Atualize a página.");
+  return emitForSale(session, old.saleId, "nfce", { offlineOnly: true });
+}
+
+/** Conferido na SEFAZ que a nota não consta: sai da lista e o número fica para inutilizar. */
+export async function markNotAuthorized(session: { companyId: string }, docId: string) {
+  const [doc] = await db
+    .update(d)
+    .set({
+      status: "erro",
+      needsCheck: false,
+      sendingUntil: null,
+      message: sql`'Conferida: não consta na SEFAZ. O número ' || ${d.number} || ' da série ' || ${d.series} || ' deve ser inutilizado.'`,
+    })
+    .where(
+      and(
+        eq(d.companyId, session.companyId),
+        eq(d.id, docId),
+        eq(d.needsCheck, true),
+        inArray(d.status, ["processando", "erro"]),
+        or(isNull(d.sendingUntil), lt(d.sendingUntil, sql`now()`)),
+      ),
+    )
+    .returning();
+  if (!doc) throw new FiscalError("Esta nota não está mais a conferir ou está sendo enviada agora.");
+  return doc;
 }
 
 /**
@@ -325,17 +491,41 @@ export async function transmitContingency(session: { companyId: string }, docId?
   } catch (err) {
     throw new FiscalError(friendlySendError(err, "a SEFAZ"));
   }
-  for (const doc of pending) {
+  for (const listed of pending) {
+    // Duas telas transmitindo ao mesmo tempo: só uma reserva a nota; a outra a conta como pendente.
+    const doc = await reserveSend(session.companyId, listed.id, "contingencia", settings.environment);
+    if (!doc) {
+      summary.stillPending++;
+      continue;
+    }
     let update: SendResult;
     try {
       // Reenvia o XML assinado (mesma chave). O JSON guardado não serve: o jsonb do Postgres
       // reordena as chaves e a ordem dos grupos importa no XML da NF-e.
       if (!doc.xml) throw new Error("Nota de contingência sem o XML assinado.");
       const r = readNfceResponse(await client.NFCE_TransmitirContingencia(await contingencyPayloadFromXml(doc.xml)));
-      update =
-        r.status === "autorizado"
-          ? { ...r, message: `Autorizada depois da contingência. ${r.message ?? ""}`.trim() }
-          : { ...r, xml: doc.xml, qrCodeUrl: doc.qrCodeUrl, status: "rejeitado", message: contingencyRejection(r.message ?? "") };
+      const res = r.cStat ? resultadoReenvio(r.cStat, r.motivo) : null;
+      if (!res) {
+        update = { message: `${CONTINGENCY_NOTE} Última tentativa sem resposta conclusiva da SEFAZ.` };
+      } else if (res.status === "autorizado") {
+        update = {
+          ...pick(r),
+          status: "autorizado",
+          protocol: r.protocol ?? res.protocolo,
+          xml: r.xml ?? doc.xml,
+          qrCodeUrl: r.qrCodeUrl ?? doc.qrCodeUrl,
+          message: `Autorizada depois da contingência. ${res.mensagem}`.trim().slice(0, 1000),
+        };
+      } else {
+        update = {
+          xml: doc.xml,
+          qrCodeUrl: doc.qrCodeUrl,
+          status: "rejeitado",
+          // 539: o número já existe com outra chave na SEFAZ. Precisa de conferência humana.
+          needsCheck: r.cStat === "539",
+          message: r.cStat === "539" ? res.mensagem : contingencyRejection(`${r.cStat} - ${r.motivo}`),
+        };
+      }
     } catch (err) {
       // Exceção (rede, validação local, certificado) não é recusa da SEFAZ: a nota continua
       // em contingência, valendo para o cliente, e o motivo fica registrado para corrigir.
@@ -344,7 +534,10 @@ export async function transmitContingency(session: { companyId: string }, docId?
         message: `${CONTINGENCY_NOTE} Última tentativa ${erroDeComunicacao(msg) ? "sem comunicação" : "com erro"}: ${msg}`.slice(0, 1000),
       };
     }
-    await db.update(d).set(update).where(eq(d.id, doc.id));
+    await db
+      .update(d)
+      .set({ ...update, sendingUntil: null })
+      .where(and(eq(d.id, doc.id), eq(d.status, "contingencia")));
     if (update.status === "autorizado") summary.authorized++;
     else if (update.status === "rejeitado") summary.rejected++;
     else summary.stillPending++;
@@ -375,7 +568,13 @@ async function sendNfse(settings: NonNullable<Awaited<ReturnType<typeof getFisca
 }
 
 /** Cancela a nota (na SEFAZ/Sefin quando é de verdade). */
-export async function cancelDocument(session: { companyId: string; userId: string }, docId: string, reason: string) {
+export async function cancelDocument(
+  session: { companyId: string; userId: string },
+  docId: string,
+  reason: string,
+  /** Nota a conferir que a SEFAZ autorizou, mas foi substituída pela contingência: protocolo da consulta pública. */
+  confirmedProtocol?: string,
+) {
   let xJust: string;
   try {
     xJust = validarJustificativa(reason);
@@ -388,11 +587,17 @@ export async function cancelDocument(session: { companyId: string; userId: strin
     .where(and(eq(d.companyId, session.companyId), eq(d.id, docId)))
     .limit(1);
   if (!doc) throw new FiscalError("Nota não encontrada.");
-  if (doc.status !== "autorizado" && doc.status !== "simulado") {
+  const replaced = doc.status === "erro" && doc.needsCheck && doc.kind === "nfce";
+  if (replaced) {
+    if (!confirmedProtocol || !/^\d{15}$/.test(confirmedProtocol)) {
+      throw new FiscalError("Informe o protocolo de autorização (15 dígitos) que aparece na consulta pública da chave.");
+    }
+    doc.protocol = confirmedProtocol;
+  } else if (doc.status !== "autorizado" && doc.status !== "simulado") {
     throw new FiscalError("Só dá para cancelar nota autorizada (ou simulada).");
   }
 
-  if (doc.status === "autorizado") {
+  if (doc.status === "autorizado" || replaced) {
     const settings = await getFiscalSettings(session.companyId);
     if (!settings) throw new FiscalError("Configuração fiscal não encontrada.");
     if (!doc.accessKey) throw new FiscalError("Nota sem chave de acesso.");
@@ -440,8 +645,8 @@ export async function cancelDocument(session: { companyId: string; userId: strin
 
   const [updated] = await db
     .update(d)
-    .set({ status: "cancelado", canceledAt: new Date(), cancelReason: xJust, message: "Cancelada" })
-    .where(eq(d.id, doc.id))
+    .set({ status: "cancelado", needsCheck: false, protocol: doc.protocol, canceledAt: new Date(), cancelReason: xJust, message: "Cancelada" })
+    .where(and(eq(d.id, doc.id), eq(d.status, doc.status)))
     .returning();
   return updated;
 }
