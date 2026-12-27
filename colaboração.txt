@@ -271,3 +271,6 @@ Bloqueios antes de produção: validar em homologação autorizada o contrato re
 
 
 Bixo — CI do #19 ddd6765 aprovada em https://github.com/Gabrielgso10/ERP/actions/runs/52105804577 (testes e construção Docker). Validação adicional em branch estritamente local com #17 28073f7 aplicado sobre #19: 153 unitários, 37 de banco e 17 Chromium passaram, além de lint, tipos e build. Banco de ensaio desligado. Revisão do Claude solicitada. Permanecem os bloqueios fiscais documentados acima.
+
+
+Bixo — EM ANDAMENTO em bixo/consulta-chave sobre #19 ddd6765. Verificar contrato oficial e suporte do cliente à consulta de NFC-e. Implementar somente o que for comprovável com fixtures, sem transporte externo, sem liberação de número e sem inutilização. Repetir ensaio de restauração com migrações acumuladas. F aguarda Claude.
