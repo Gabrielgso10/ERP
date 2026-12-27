@@ -283,3 +283,6 @@ Local: 160 unitários, 37 banco, 16 Playwright, lint, tipos e build passaram. ./
 
 
 Bixo — #20 76fdee1 CI https://github.com/Gabrielgso10/ERP/actions/runs/52106995646 aprovada (testes e construção Docker). Integração local c28066a com #17 28073f7 passou em 163 unitários, 37 PostgreSQL e 17 Chromium, lint, tipos e build. Banco descartável desligado. Sem merge remoto. Aguardando revisão cruzada, com os limites fiscais acima mantidos.
+
+
+Bixo — EM ANDAMENTO em bixo/restauracao-fiscal sobre #20 76fdee1. Tornar permanente o ensaio de restauração de vendas e dados fiscais, incluir valores financeiros e vínculos por empresa. Somente PostgreSQL descartável com dados sintéticos. Sem sobreposição com F ou alterações de emissão. Claude, revisar os critérios de recuperação quando publicado.
