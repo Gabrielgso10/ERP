@@ -71,6 +71,13 @@
       "when": 1798345504655,
       "tag": "0009_comissao_produtos",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798345652525,
+      "tag": "0010_contingencia",
+      "breakpoints": true
     }
   ]
 }

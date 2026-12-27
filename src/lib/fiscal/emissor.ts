@@ -79,6 +79,8 @@ function exigir<T>(valor: T | undefined | null | "", campo: string): T {
 export interface ClienteNfce {
   NFCE_Autorizacao(dados: Json): Promise<Json[]>;
   NFCE_Cancelamento(evento: Json): Promise<Json>;
+  /** Retransmite NFC-e emitida em contingência (aceita o XML assinado). */
+  NFCE_TransmitirContingencia(dados: Json | string): Promise<Json[]>;
 }
 
 /** Subconjunto de NFSe (@nfewizard/nfse) que usamos. */
@@ -281,3 +283,31 @@ export function montarDps(s: Servico, d: DadosDps): Json {
   return { DPS: { infDps } };
 }
 
+
+/** Justificativa padrão da contingência off-line (a SEFAZ exige de 15 a 256 caracteres). */
+export const JUSTIFICATIVA_CONTINGENCIA = "Falha de comunicacao com a SEFAZ no momento da venda";
+
+/**
+ * Converte a NFC-e montada para contingência off-line (tpEmis 9): a nota é assinada e impressa
+ * sem esperar a SEFAZ e precisa ser transmitida até o fim do primeiro dia útil seguinte.
+ */
+export function paraContingenciaOffline(payload: Json, quando: Date, justificativa = JUSTIFICATIVA_CONTINGENCIA): Json {
+  const xJust = justificativa.trim();
+  if (xJust.length < 15 || xJust.length > 256) throw new Error("A justificativa da contingência precisa ter de 15 a 256 caracteres.");
+  const copia: Json = JSON.parse(JSON.stringify(payload));
+  const notas: Json[] = Array.isArray(copia.NFe) ? copia.NFe : [copia.NFe];
+  for (const nota of notas) {
+    const ide = nota?.infNFe?.ide;
+    if (!ide) throw new Error("NFC-e sem grupo ide.");
+    if (ide.mod !== 65) throw new Error("Contingência off-line só vale para NFC-e (modelo 65).");
+    ide.tpEmis = 9;
+    ide.dhCont = dataHoraBrasilia(quando);
+    ide.xJust = xJust;
+  }
+  return copia;
+}
+
+/** Erro de comunicação: sem resposta, conexão recusada, tempo esgotado, HTTP 5xx, 403 (proxy/firewall), 408 ou 429. */
+export function erroDeComunicacao(mensagem: string): boolean {
+  return /ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ECONNRESET|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|socket hang up|timeout|Network Error|status code (5\d\d|403|408|429)\b/i.test(mensagem);
+}

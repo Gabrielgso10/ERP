@@ -3,7 +3,7 @@
 // Valores monetários em centavos (inteiros) para evitar erro de ponto flutuante.
 
 export type Ambiente = "homologacao" | "producao";
-export type StatusDocumento = "processando" | "autorizado" | "rejeitado" | "cancelado" | "erro";
+export type StatusDocumento = "processando" | "autorizado" | "rejeitado" | "cancelado" | "erro" | "contingencia";
 
 // Códigos tPag da NF-e/NFC-e
 export const FormaPagamento = {

@@ -710,6 +710,8 @@ export const fiscalStatusEnum = pgEnum("fiscal_status", [
   "rejeitado",
   "cancelado",
   "erro",
+  /** NFC-e emitida em contingência off-line: vale para a venda, mas precisa ser transmitida depois. */
+  "contingencia",
 ]);
 
 /** Dados fiscais da empresa (um registro por empresa). Segredos ficam cifrados (AES-256-GCM). */
@@ -807,10 +809,11 @@ export const fiscalDocuments = pgTable(
   (t) => [
     index("fiscal_documents_company_idx").on(t.companyId, t.createdAt),
     index("fiscal_documents_sale_idx").on(t.saleId),
-    // Uma nota válida por venda e tipo (rejeitadas e com erro podem ser refeitas).
+    // Uma nota válida por venda e tipo (rejeitadas, canceladas e com erro podem ser refeitas).
+    // Escrito como "not in" para não citar o valor novo do enum na mesma migração que o cria.
     uniqueIndex("fiscal_documents_one_active_uq")
       .on(t.saleId, t.kind)
-      .where(sql`status in ('simulado', 'processando', 'autorizado')`),
+      .where(sql`status not in ('rejeitado', 'cancelado', 'erro')`),
   ],
 );
 

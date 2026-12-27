@@ -56,3 +56,29 @@ export async function nfseClient(s: FiscalSettings): Promise<ClienteNfse> {
   const { default: NFSe } = await import("@nfewizard/nfse");
   return new NFSe({ dfe, nfse: { ambiente, versao: "1.01" }, lib } as never) as unknown as ClienteNfse;
 }
+
+/**
+ * Converte o XML assinado da NFC-e de contingência para o JSON da biblioteca, para retransmitir.
+ * O conversor da biblioteca devolve tpEmis e mod como texto (a checagem dela compara com número)
+ * e mantém Id, assinatura e QR Code, que ela mesma gera de novo; o helper ajusta as duas coisas.
+ */
+export async function contingencyPayloadFromXml(xml: string): Promise<Record<string, unknown>> {
+  const { XmlParser } = await import("@nfewizard/shared");
+  const json = new XmlParser().convertXmlEnvioNFeToJson(xml) as { NFe: unknown };
+  const notas = (Array.isArray(json.NFe) ? json.NFe : [json.NFe]) as Record<string, unknown>[];
+  for (const nota of notas) {
+    const inf = nota.infNFe as Record<string, unknown> | undefined;
+    const ide = inf?.ide as Record<string, unknown> | undefined;
+    if (!inf || !ide) throw new Error("XML da NFC-e sem grupo ide.");
+    ide.tpEmis = Number(ide.tpEmis);
+    ide.mod = Number(ide.mod);
+    // A biblioteca recalcula chave (Id, cDV), assinatura e QR Code; o mesmo conteúdo gera a mesma chave.
+    delete inf.Id;
+    delete inf.versao;
+    delete ide.cDV;
+    delete nota.Signature;
+    delete nota.infNFeSupl;
+    delete nota.xmlns;
+  }
+  return json as Record<string, unknown>;
+}

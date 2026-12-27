@@ -3,7 +3,7 @@ import { randomInt } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FiscalDocument, FiscalKind } from "@/db/schema";
-import { montarDps, montarNfce, validarJustificativa, type Json } from "@/lib/fiscal/emissor";
+import { erroDeComunicacao, montarDps, montarNfce, paraContingenciaOffline, validarJustificativa, type Json } from "@/lib/fiscal/emissor";
 import {
   fiscalProblems,
   itemsMissingNcm,
@@ -13,13 +13,13 @@ import {
   type FiscalSale,
 } from "@/lib/fiscal/venda";
 import { getFiscalSettings, toFiscalConfig } from "./settings";
-import { nfceClient, nfseClient } from "./clients";
+import { contingencyPayloadFromXml, nfceClient, nfseClient } from "./clients";
 
 /** Erro que pode ser mostrado ao usuário. */
 export class FiscalError extends Error {}
 
 const d = schema.fiscalDocuments;
-const ACTIVE = ["simulado", "processando", "autorizado"] as const;
+const ACTIVE = ["simulado", "processando", "autorizado", "contingencia"] as const;
 
 export async function listSaleDocuments(companyId: string, saleId: string) {
   return db
@@ -235,36 +235,113 @@ export async function emitForSale(
 /** Erro de rede vira uma mensagem que o dono entende. */
 function friendlySendError(err: unknown, who: string): string {
   const msg = (err as Error)?.message ?? String(err);
-  if (/Request failed|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ECONNRESET|socket hang up|timeout/i.test(msg)) {
+  if (erroDeComunicacao(msg)) {
     return `Sem comunicação com ${who} (${msg}). Confira a internet do servidor e tente de novo.`;
   }
   return msg;
 }
 
-type SendResult = Partial<Pick<FiscalDocument, "status" | "accessKey" | "protocol" | "xml" | "qrCodeUrl" | "message">>;
+type SendResult = Partial<Pick<FiscalDocument, "status" | "accessKey" | "protocol" | "xml" | "qrCodeUrl" | "message" | "payload">>;
+type Settings = NonNullable<Awaited<ReturnType<typeof getFiscalSettings>>>;
 
-async function sendNfce(settings: NonNullable<Awaited<ReturnType<typeof getFiscalSettings>>>, payload: Json): Promise<SendResult> {
+/** Lê a resposta do NFeWizard: lista do lote [{ NFe, protNFe: { infProt }, xmlAssinado }]. */
+function readNfceResponse(resp: unknown): SendResult {
+  const item = (Array.isArray(resp) ? resp[0] : resp) as Json;
+  const infProt = item?.protNFe?.infProt;
+  const prot: Json = (Array.isArray(infProt) ? infProt[0] : infProt) ?? {};
+  const cStat = String(prot.cStat ?? "");
+  const xml: string | undefined = item?.xmlAssinado;
+  const contingencia = cStat === "000" || prot.verAplic === "contingencia";
+  return {
+    // 100 = autorizada; 000 = gerada em contingência off-line (falta transmitir)
+    status: cStat === "100" ? "autorizado" : contingencia ? "contingencia" : "rejeitado",
+    accessKey: prot.chNFe ?? null,
+    protocol: contingencia ? null : (prot.nProt ?? null),
+    xml: xml ?? null,
+    qrCodeUrl: qrCodeFromXml(xml),
+    message: prot.xMotivo ? `${cStat} - ${prot.xMotivo}` : "Sem resposta da SEFAZ",
+  };
+}
+
+const CONTINGENCY_NOTE =
+  "Emitida em contingência off-line: vale para o cliente e precisa ser transmitida à SEFAZ até o fim do próximo dia útil (Notas fiscais > Transmitir pendentes).";
+
+async function sendNfce(settings: Settings, payload: Json): Promise<SendResult> {
+  let client: Awaited<ReturnType<typeof nfceClient>>;
   try {
-    const client = await nfceClient(settings);
-    // NFeWizard devolve a lista do lote: [{ NFe, protNFe: { infProt }, xmlAssinado }]
-    const resp = await client.NFCE_Autorizacao(payload);
-    const item = Array.isArray(resp) ? resp[0] : resp;
-    const infProt = item?.protNFe?.infProt;
-    const prot: Json = (Array.isArray(infProt) ? infProt[0] : infProt) ?? {};
-    const cStat = String(prot.cStat ?? "");
-    const xml: string | undefined = item?.xmlAssinado;
-    return {
-      // 100 = autorizada; 000 = contingência offline (falta transmitir)
-      status: cStat === "100" ? "autorizado" : cStat === "000" ? "processando" : "rejeitado",
-      accessKey: prot.chNFe ?? null,
-      protocol: prot.nProt ?? null,
-      xml: xml ?? null,
-      qrCodeUrl: qrCodeFromXml(xml),
-      message: prot.xMotivo ? `${cStat} - ${prot.xMotivo}` : "Sem resposta da SEFAZ",
-    };
+    client = await nfceClient(settings);
   } catch (err) {
     return { status: "rejeitado", message: friendlySendError(err, "a SEFAZ").slice(0, 1000) };
   }
+  // A biblioteca altera o objeto recebido; manda uma cópia para ter o original intacto na contingência.
+  const copy = () => JSON.parse(JSON.stringify(payload)) as Json;
+  try {
+    return readNfceResponse(await client.NFCE_Autorizacao(copy()));
+  } catch (err) {
+    const msg = (err as Error)?.message ?? String(err);
+    if (!erroDeComunicacao(msg)) return { status: "rejeitado", message: msg.slice(0, 1000) };
+    // SEFAZ fora do ar ou sem internet: a venda não pode esperar. Emite em contingência off-line
+    // (tpEmis 9), com a mesma numeração, e transmite depois.
+    try {
+      const offline = paraContingenciaOffline(payload, new Date());
+      const result = readNfceResponse(await client.NFCE_Autorizacao(JSON.parse(JSON.stringify(offline))));
+      if (result.status !== "contingencia") return { status: "rejeitado", message: friendlySendError(err, "a SEFAZ").slice(0, 1000) };
+      return { ...result, payload: offline, message: `${CONTINGENCY_NOTE} Motivo: ${friendlySendError(err, "a SEFAZ")}`.slice(0, 1000) };
+    } catch (err2) {
+      return {
+        status: "rejeitado",
+        message: `${friendlySendError(err, "a SEFAZ")} A contingência também falhou: ${(err2 as Error).message}`.slice(0, 1000),
+      };
+    }
+  }
+}
+
+/**
+ * Transmite as NFC-e emitidas em contingência (todas da empresa, ou só uma).
+ * Sem comunicação, a nota continua pendente; autorizada, ganha protocolo; recusada, fica rejeitada com o motivo.
+ */
+export async function transmitContingency(session: { companyId: string }, docId?: string) {
+  const settings = await getFiscalSettings(session.companyId);
+  if (!settings) throw new FiscalError("Configuração fiscal não encontrada.");
+  const pending = await db
+    .select()
+    .from(d)
+    .where(and(eq(d.companyId, session.companyId), eq(d.status, "contingencia"), docId ? eq(d.id, docId) : undefined))
+    .orderBy(d.createdAt)
+    .limit(50);
+  const summary = { authorized: 0, stillPending: 0, rejected: 0 };
+  if (!pending.length) return summary;
+  let client: Awaited<ReturnType<typeof nfceClient>>;
+  try {
+    client = await nfceClient(settings);
+  } catch (err) {
+    throw new FiscalError(friendlySendError(err, "a SEFAZ"));
+  }
+  for (const doc of pending) {
+    let update: SendResult;
+    try {
+      // Reenvia o XML assinado (mesma chave). O JSON guardado não serve: o jsonb do Postgres
+      // reordena as chaves e a ordem dos grupos importa no XML da NF-e.
+      if (!doc.xml) throw new Error("Nota de contingência sem o XML assinado.");
+      const r = readNfceResponse(await client.NFCE_TransmitirContingencia(await contingencyPayloadFromXml(doc.xml)));
+      update =
+        r.status === "autorizado"
+          ? { ...r, message: `Autorizada depois da contingência. ${r.message ?? ""}`.trim() }
+          : { ...r, xml: doc.xml, qrCodeUrl: doc.qrCodeUrl, status: "rejeitado", message: `Recusada na transmissão da contingência: ${r.message}. Corrija e emita de novo.` };
+    } catch (err) {
+      // Exceção (rede, validação local, certificado) não é recusa da SEFAZ: a nota continua
+      // em contingência, valendo para o cliente, e o motivo fica registrado para corrigir.
+      const msg = (err as Error)?.message ?? String(err);
+      update = {
+        message: `${CONTINGENCY_NOTE} Última tentativa ${erroDeComunicacao(msg) ? "sem comunicação" : "com erro"}: ${msg}`.slice(0, 1000),
+      };
+    }
+    await db.update(d).set(update).where(eq(d.id, doc.id));
+    if (update.status === "autorizado") summary.authorized++;
+    else if (update.status === "rejeitado") summary.rejected++;
+    else summary.stillPending++;
+  }
+  return summary;
 }
 
 async function sendNfse(settings: NonNullable<Awaited<ReturnType<typeof getFiscalSettings>>>, payload: Json): Promise<SendResult> {
@@ -374,7 +451,7 @@ export async function autoEmitForSale(session: { companyId: string; userId: stri
   for (const kind of kinds) {
     try {
       const doc = await emitForSale(session, saleId, kind);
-      out.push({ kind, ok: doc.status !== "rejeitado", message: doc.message ?? "" });
+      out.push({ kind, ok: doc.status !== "rejeitado" && doc.status !== "erro", message: doc.message ?? "" });
     } catch (err) {
       out.push({ kind, ok: false, message: err instanceof FiscalError ? err.message : "Erro ao emitir a nota." });
       if (!(err instanceof FiscalError)) console.error(err);

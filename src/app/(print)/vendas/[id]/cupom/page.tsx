@@ -31,7 +31,8 @@ export default async function ReceiptPage({
   if (!data) notFound();
   const { sale, items, payments } = data;
   const [fiscal, docs] = await Promise.all([getFiscalSettings(session.companyId), listSaleDocuments(session.companyId, id)]);
-  const nfce = docs.find((d) => d.kind === "nfce" && (d.status === "autorizado" || d.status === "simulado"));
+  const nfce = docs.find((d) => d.kind === "nfce" && ["autorizado", "simulado", "contingencia"].includes(d.status));
+  const contingencia = nfce?.status === "contingencia";
   const qrSvg = nfce?.qrCodeUrl ? await QRCode.toString(nfce.qrCodeUrl, { type: "svg", margin: 0, width: 150 }) : null;
   const semValor = nfce && nfce.environment !== "producao";
 
@@ -51,11 +52,14 @@ export default async function ReceiptPage({
       </div>
       <div className={line} />
       <p className="text-center font-bold">
-        {nfce?.status === "autorizado"
+        {nfce?.status === "autorizado" || contingencia
           ? "DANFE NFC-e - Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica"
           : "COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL"}
       </p>
       {semValor && <p className="text-center font-bold">EMITIDA EM AMBIENTE DE {nfce.environment === "simulacao" ? "SIMULAÇÃO" : "HOMOLOGAÇÃO"} - SEM VALOR FISCAL</p>}
+      {contingencia && (
+        <p className="text-center font-bold">EMITIDA EM CONTINGÊNCIA - Pendente de autorização</p>
+      )}
       {sale.status === "canceled" && <p className="text-center font-bold">VENDA CANCELADA</p>}
       <div className={line} />
       <table className="w-full">

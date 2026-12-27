@@ -8,6 +8,7 @@ import { PeriodFilter } from "@/components/period-filter";
 import { dayRange, formatDateTime, formatMoney } from "@/lib/format";
 import { resolvePeriod } from "@/lib/finance";
 import { FISCAL_ENV_LABELS, FISCAL_ENV_SHORT, FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
+import { TransmitPending } from "./transmit-pending";
 
 export const metadata = { title: "Notas fiscais" };
 
@@ -33,6 +34,11 @@ export default async function FiscalDocumentsPage({
       .orderBy(desc(d.createdAt))
       .limit(1000),
   ]);
+  // Contingência pendente aparece sempre, qualquer que seja o período filtrado.
+  const [pendingCont] = await db
+    .select({ n: sql<number>`count(*)::int`, oldest: sql<Date | null>`min(${d.createdAt})` })
+    .from(d)
+    .where(and(eq(d.companyId, session.companyId), eq(d.status, "contingencia")));
   const [totals] = await db
     .select({
       authorized: sql<number>`coalesce(sum(${d.totalCents}) filter (where ${d.status} = 'autorizado' and ${d.environment} = 'producao'), 0)::int`,
@@ -56,6 +62,7 @@ export default async function FiscalDocumentsPage({
         produção no período: <strong>{totals.count}</strong>, somando <strong>{formatMoney(totals.authorized)}</strong>.
         Guarde os XMLs por 5 anos (eles ficam salvos aqui e no backup do banco).
       </p>
+      {pendingCont.n > 0 && pendingCont.oldest && <TransmitPending count={pendingCont.n} oldest={formatDateTime(new Date(pendingCont.oldest))} />}
       <PeriodFilter basePath="/notas" from={fromIso} to={toIso} preset={preset} />
       {rows.length === 0 ? (
         <EmptyState>Nenhuma nota no período. As notas são emitidas pela tela de cada venda ou sozinhas no PDV.</EmptyState>
@@ -93,7 +100,9 @@ export default async function FiscalDocumentsPage({
                           ? "bg-emerald-100 text-emerald-800"
                           : doc.status === "rejeitado" || doc.status === "erro"
                             ? "bg-red-100 text-red-700"
-                            : "bg-slate-100 text-slate-700",
+                            : doc.status === "contingencia"
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-slate-100 text-slate-700",
                       )}
                       title={doc.message ?? undefined}
                     >

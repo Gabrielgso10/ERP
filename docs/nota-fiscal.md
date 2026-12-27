@@ -47,10 +47,31 @@ em `src/server/fiscal/`. O protótipo original, com validação contra os XSD of
 - XML autorizado fica no banco (tabela `fiscal_documents`) e entra no backup diário. A lei exige guardar por 5 anos.
 - Erros de comunicação aparecem como "Sem comunicação com a SEFAZ..." para o usuário tentar de novo.
 
+### Contingência off-line da NFC-e
+
+Quando a SEFAZ não responde (sem internet, tempo esgotado, HTTP 5xx, 403 de proxy/firewall, 408 ou 429), a
+NFC-e é emitida em **contingência off-line** (`tpEmis` 9), com a mesma numeração, data/hora de entrada em
+contingência (`dhCont`) e justificativa (`xJust`). A nota é assinada, o cupom sai com QR Code e o aviso
+"EMITIDA EM CONTINGÊNCIA - Pendente de autorização", e a venda não fica travada.
+
+- Status na tela: **Contingência (falta transmitir)**. Ela conta como a nota válida da venda (não deixa emitir outra).
+- Transmissão: botão **Transmitir agora** na venda ou **Transmitir pendentes** em Notas fiscais (o aviso aparece
+  enquanto houver pendência). A SEFAZ exige o envio até o fim do primeiro dia útil seguinte à emissão.
+- Resultado: autorizada ganha protocolo; recusada pela SEFAZ fica **Rejeitada** com o motivo (corrigir e emitir de
+  novo); se a transmissão falhar por rede ou erro local, a nota continua em contingência com o motivo anotado.
+- Rejeição comum que não é falha de rede (ex.: CNPJ inválido) não entra em contingência: aparece como rejeitada.
+- Para retransmitir, o sistema usa o XML assinado guardado (o JSON do banco não serve, porque o `jsonb` reordena
+  os grupos). O conversor da biblioteca devolve `tpEmis` como texto; `contingencyPayloadFromXml` corrige isso.
+- Testado: emissão em contingência e tentativa de transmissão com a SEFAZ inacessível (e2e). **Falta** validar a
+  autorização real da contingência em homologação (depende de CNPJ e certificado).
+
 ## O que ainda falta (depende de teste real)
 
 - Testar contra a SEFAZ e a Sefin com CNPJ e certificado reais (as mensagens de rejeição reais vão guiar ajustes).
-- Contingência offline da NFC-e (`tpEmis` 9) e **inutilização** de números pulados por rejeição.
+- Autorização real de uma NFC-e de contingência em homologação.
+- **Inutilização** de números pulados por rejeição (a biblioteca usada não tem esse serviço; precisa implementar o
+  pedido `inutNFe` e testar na SEFAZ).
+- Aviso automático (painel/e-mail) de contingência perto do prazo; hoje o aviso fica em Notas fiscais.
 - Envio da NFC-e/NFS-e por e-mail ou WhatsApp ao cliente.
 - Regime normal (ICMS/PIS/COFINS calculados) e substituição tributária por produto além do CSOSN 500.
 

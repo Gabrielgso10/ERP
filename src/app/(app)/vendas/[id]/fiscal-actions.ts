@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireManager, requireSession } from "@/server/auth";
-import { cancelDocument, emitForSale, FiscalError } from "@/server/fiscal/emit";
+import { cancelDocument, emitForSale, FiscalError, transmitContingency } from "@/server/fiscal/emit";
 import { isUuid } from "@/lib/ids";
 import type { FormState } from "@/lib/validators";
 
@@ -14,7 +14,7 @@ export async function emitDocumentAction(saleId: string, kind: "nfce" | "nfse"):
     const doc = await emitForSale(session, saleId, kind);
     revalidatePath(`/vendas/${saleId}`);
     revalidatePath("/notas");
-    return { ok: doc.status !== "rejeitado", message: doc.message ?? undefined };
+    return { ok: doc.status !== "rejeitado" && doc.status !== "erro", message: doc.message ?? undefined };
   } catch (err) {
     if (err instanceof FiscalError) return { message: err.message };
     console.error(err);
@@ -35,5 +35,28 @@ export async function cancelDocumentAction(docId: string, saleId: string, _prev:
     if (err instanceof FiscalError) return { message: err.message };
     console.error(err);
     return { message: "Erro inesperado ao cancelar a nota." };
+  }
+}
+
+/** Transmite NFC-e em contingência (uma ou todas da empresa). Qualquer usuário que vende pode tentar. */
+export async function transmitContingencyAction(docId?: string): Promise<FormState> {
+  const session = await requireSession();
+  if (docId && !isUuid(docId)) return { message: "Nota não encontrada" };
+  try {
+    const r = await transmitContingency(session, docId);
+    revalidatePath("/notas");
+    revalidatePath("/vendas", "layout");
+    const total = r.authorized + r.stillPending + r.rejected;
+    if (!total) return { ok: true, message: "Nenhuma nota em contingência para transmitir." };
+    const parts = [
+      r.authorized && `${r.authorized} autorizada(s)`,
+      r.stillPending && `${r.stillPending} ainda sem comunicação com a SEFAZ`,
+      r.rejected && `${r.rejected} recusada(s): veja o motivo na nota`,
+    ].filter(Boolean);
+    return { ok: r.rejected === 0 && r.stillPending === 0, message: `Transmissão: ${parts.join(", ")}.` };
+  } catch (err) {
+    if (err instanceof FiscalError) return { message: err.message };
+    console.error(err);
+    return { message: "Erro inesperado ao transmitir as notas." };
   }
 }

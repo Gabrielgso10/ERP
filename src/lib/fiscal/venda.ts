@@ -311,4 +311,5 @@ export const FISCAL_STATUS_LABELS: Record<string, string> = {
   rejeitado: "Rejeitada",
   cancelado: "Cancelada",
   erro: "Erro",
+  contingencia: "Contingência (falta transmitir)",
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dataHoraBrasilia, montarDps, montarNfce, ratearDesconto, validarJustificativa } from "@/lib/fiscal/emissor";
+import { dataHoraBrasilia, erroDeComunicacao, montarDps, montarNfce, paraContingenciaOffline, ratearDesconto, validarJustificativa } from "@/lib/fiscal/emissor";
 import {
   allocatePayments,
   fiscalProblems,
@@ -206,5 +206,40 @@ describe("DANFE", () => {
     );
     expect(qrCodeFromXml(null)).toBeNull();
     expect(formatAccessKey("35261211222333000181650010000000051123456789")).toMatch(/^3526 1211 /);
+  });
+});
+
+describe("contingência off-line da NFC-e", () => {
+  const venda = saleToNfce(SALE, CONFIG)!;
+  const normal = montarNfce(venda, {
+    emitente: venda.emitente,
+    ambiente: "homologacao",
+    serie: "1",
+    numero: 7,
+    codigoNumerico: "87654321",
+    dataEmissao: new Date("2026-12-20T13:00:00Z"),
+  });
+  it("vira tpEmis 9 com hora e justificativa, sem mexer no original nem na numeração", () => {
+    const off = paraContingenciaOffline(normal, new Date("2026-12-20T13:05:00Z"));
+    const ide = off.NFe[0].infNFe.ide;
+    expect(ide.tpEmis).toBe(9);
+    expect(ide.dhCont).toBe("2026-12-20T10:05:00-03:00");
+    expect(ide.xJust.length).toBeGreaterThanOrEqual(15);
+    expect(ide.nNF).toBe(7);
+    expect(ide.cNF).toBe("87654321");
+    expect(normal.NFe[0].infNFe.ide.tpEmis).toBe(1);
+  });
+  it("exige justificativa de 15 a 256 caracteres e só aceita NFC-e", () => {
+    expect(() => paraContingenciaOffline(normal, new Date(), "curta")).toThrow(/15 a 256/);
+    const nfe55 = JSON.parse(JSON.stringify(normal));
+    nfe55.NFe[0].infNFe.ide.mod = 55;
+    expect(() => paraContingenciaOffline(nfe55, new Date())).toThrow(/modelo 65/);
+  });
+  it("só falha de comunicação leva para a contingência", () => {
+    expect(erroDeComunicacao("NFCE_Autorizacao: Request failed with status code 503")).toBe(true);
+    expect(erroDeComunicacao("connect ETIMEDOUT 200.1.1.1:443")).toBe(true);
+    expect(erroDeComunicacao("getaddrinfo EAI_AGAIN nfce.fazenda.sp.gov.br")).toBe(true);
+    expect(erroDeComunicacao("Rejeição: CNPJ do emitente inválido")).toBe(false);
+    expect(erroDeComunicacao("Request failed with status code 400")).toBe(false);
   });
 });

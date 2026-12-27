@@ -85,11 +85,28 @@ test("homologação com certificado: carrega o emissor real e registra a respost
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await page.getByRole("link", { name: "Ver venda" }).click();
   await page.getByRole("button", { name: "Emitir NFC-e" }).click();
-  // Sem internet para a SEFAZ (ou com certificado autoassinado) a nota volta rejeitada, com o motivo,
-  // e pode ser emitida de novo. O importante é que o caminho real (assinatura + envio) roda.
-  await expect(page.getByText(/Rejeitada|Autorizada/).first()).toBeVisible({ timeout: 45_000 });
+  // Com certificado autoassinado a SEFAZ recusa; sem comunicação (rede bloqueada), a nota sai em
+  // contingência off-line. Nos dois casos o caminho real (montagem + assinatura) roda.
+  const status = page.getByText(/^(Rejeitada|Autorizada|Contingência \(falta transmitir\))$/).first();
+  await expect(status).toBeVisible({ timeout: 45_000 });
   // A biblioteca precisa ter aberto o certificado e assinado: o erro, se houver, é da comunicação com a SEFAZ.
   await expect(page.getByText(/Erro ao inicializar|Erro ao ler o certificado/)).toHaveCount(0);
+
+  if ((await status.textContent())?.startsWith("Contingência")) {
+    const saleUrl = page.url();
+    // Cupom vale para o cliente, com o aviso e o QR Code da nota assinada.
+    await page.goto(`${saleUrl}/cupom`);
+    await expect(page.getByText("EMITIDA EM CONTINGÊNCIA - Pendente de autorização")).toBeVisible();
+    await expect(page.locator("svg").first()).toBeVisible();
+    // A lista de notas avisa e deixa transmitir; sem rede, continua pendente (não perde a nota).
+    await page.goto("/notas");
+    await expect(page.getByText(/1 NFC-e em contingência/)).toBeVisible();
+    await page.getByRole("button", { name: "Transmitir pendentes" }).click();
+    await expect(page.getByText(/Transmissão: /)).toBeVisible({ timeout: 45_000 });
+    // Emitir de novo não cria outra nota para a mesma venda.
+    await page.goto(saleUrl);
+    await expect(page.getByRole("button", { name: "Emitir NFC-e" })).toHaveCount(0);
+  }
 });
 
 test("equipe: funcionário com senha provisória, troca no 1º acesso e não vê gestão", async ({ page }) => {

@@ -22,7 +22,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const { sale, items, payments } = data;
   const canceled = sale.status === "canceled";
   const [docs, fiscal] = await Promise.all([listSaleDocuments(session.companyId, sale.id), getFiscalSettings(session.companyId)]);
-  const activeKinds = new Set(docs.filter((d) => ["simulado", "processando", "autorizado"].includes(d.status)).map((d) => d.kind));
+  const activeKinds = new Set(docs.filter((d) => ["simulado", "processando", "autorizado", "contingencia"].includes(d.status)).map((d) => d.kind));
   const hasProducts = items.some((i) => i.kind === "product");
   const hasServices = items.some((i) => i.kind === "service");
   const canEmit: ("nfce" | "nfse")[] = canceled

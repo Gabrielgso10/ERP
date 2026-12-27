@@ -4,7 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { Button, Card, Field, FormMessage, Input, cx } from "@/components/ui";
 import type { FormState } from "@/lib/validators";
-import { cancelDocumentAction, emitDocumentAction } from "./fiscal-actions";
+import { cancelDocumentAction, emitDocumentAction, transmitContingencyAction } from "./fiscal-actions";
 
 export type PanelDoc = {
   id: string;
@@ -26,7 +26,7 @@ const KIND = { nfce: "NFC-e", nfse: "NFS-e" } as const;
 function statusClass(s: string) {
   if (s === "autorizado") return "bg-emerald-100 text-emerald-800";
   if (s === "simulado") return "bg-sky-100 text-sky-800";
-  if (s === "processando") return "bg-amber-100 text-amber-800";
+  if (s === "processando" || s === "contingencia") return "bg-amber-100 text-amber-800";
   if (s === "cancelado") return "bg-slate-200 text-slate-700";
   return "bg-red-100 text-red-700";
 }
@@ -122,9 +122,19 @@ export function FiscalPanel({
               {doc.cancelReason && <p className="text-xs text-slate-600">Motivo do cancelamento: {doc.cancelReason}</p>}
               <div className="mt-1 flex gap-3">
                 <Link href={`/notas/${doc.id}/xml`} prefetch={false} className="text-xs text-emerald-700 hover:underline">
-                  Baixar {doc.status === "autorizado" || doc.status === "cancelado" ? "XML" : "dados (JSON)"}
+                  Baixar {["autorizado", "cancelado", "contingencia"].includes(doc.status) ? "XML" : "dados (JSON)"}
                 </Link>
                 {canCancel && (doc.status === "autorizado" || doc.status === "simulado") && <CancelDoc doc={doc} saleId={saleId} />}
+                {doc.status === "contingencia" && (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => start(async () => setResult(await transmitContingencyAction(doc.id)))}
+                    className="text-xs font-medium text-amber-800 underline disabled:opacity-50"
+                  >
+                    Transmitir agora
+                  </button>
+                )}
               </div>
             </li>
           ))}
