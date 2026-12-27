@@ -226,6 +226,33 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     expect(canceled).toMatchObject({ status: "cancelado", needsCheck: false });
   });
 
+  it("conferência manual não corre com cancelamento em voo e ausência pontual não basta", async () => {
+    const { session, saleId } = await newSale();
+    const owner = { ...session, name: "Dona" };
+    const justification = "Consultado no portal da SEFAZ em 27/12 às 11h";
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const entered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    cancelar = async (p) => {
+      entered.resolve();
+      await finish.promise;
+      return retorno(p);
+    };
+    const inFlight = emit.cancelDocument(session, doc.id, motivo);
+    await entered.promise;
+    // Pedido em voo: nenhuma conferência manual passa.
+    await expect(emit.recordManualCheck(owner, doc.id, { result: "cancelada", protocol: "135260000000888", justification })).rejects.toThrow(/sendo enviada/);
+    finish.resolve();
+    expect((await inFlight).status).toBe("cancelado");
+
+    // Sem confirmação: "cancelamento não consta" só 30 minutos depois do pedido.
+    const b = await newSale();
+    const auth = await emit.emitForSale(b.session, b.saleId, "nfce");
+    cancelar = async () => ({});
+    await expect(emit.cancelDocument(b.session, auth.id, motivo)).rejects.toThrow(/sem confirmação/);
+    await expect(emit.recordManualCheck({ ...b.session, name: "Dona" }, auth.id, { result: "cancelamento_nao_registrado", justification })).rejects.toThrow(/30 minutos desde o pedido/);
+  });
+
   it("resposta após o prazo não confirma nem libera a reserva", async () => {
     const { session, saleId } = await newSale();
     const doc = await emit.emitForSale(session, saleId, "nfce");

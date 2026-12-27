@@ -626,14 +626,20 @@ export async function cancelDocument(
   // Reserva persistente antes do efeito externo. Timeout ou interrupção não libera nova chamada.
   const pending = "Cancelamento sem confirmação. Consulte a chave e os eventos na SEFAZ antes de prosseguir.";
   const [reserved] = await db.update(d)
-    .set({ cancelEvent: attempt, needsCheck: true, message: pending })
-    .where(and(scope, eq(d.needsCheck, false), isNull(d.cancelEvent), eq(d.accessKey, key),
+    // sending_until também segura a conferência manual enquanto o pedido estiver em voo.
+    .set({ cancelEvent: attempt, needsCheck: true, message: pending, sendingUntil: sql`date_trunc('milliseconds', clock_timestamp()) + interval '2 minutes'` })
+    .where(and(scope, eq(d.needsCheck, false), isNull(d.cancelEvent), or(isNull(d.sendingUntil), lt(d.sendingUntil, sql`now()`)), eq(d.accessKey, key),
       eq(d.environment, doc.environment), eq(d.protocol, doc.protocol)))
     .returning({ id: d.id });
   if (!reserved) throw new FiscalError("Nota alterada ou cancelamento já solicitado. Atualize a página.");
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let protocol: string | null;
+  // O pedido terminou (com resposta ou exceção)? Só o tempo esgotado deixa a reserva valendo até vencer.
+  let settled = false;
+  const unpend = async () => {
+    if (settled) await db.update(d).set({ sendingUntil: null }).where(and(scope, eq(d.cancelEvent, attempt)));
+  };
   try {
     const result = await Promise.race([
       client.NFCE_Cancelamento({
@@ -645,7 +651,13 @@ export async function cancelDocument(
         }],
       }),
       new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 35000); }),
-    ]);
+    ]).then((r) => {
+      settled = r !== null;
+      return r;
+    }, (err) => {
+      settled = true;
+      throw err;
+    });
     protocol = protocoloCancelamento(result, request);
     const refused = protocol ? null : recusaCancelamento(result, request);
     if (refused) {
@@ -655,6 +667,7 @@ export async function cancelDocument(
         .set({
           needsCheck: false,
           cancelEvent: null,
+          sendingUntil: null,
           message,
           checkLog: sql`${d.checkLog} || ${JSON.stringify([{ ...attempt, resultado: "recusado", cStat: refused.cStat, motivo: refused.motivo }])}::jsonb`,
         })
@@ -665,13 +678,17 @@ export async function cancelDocument(
     }
   } catch (err) {
     if (err instanceof FiscalError && !err.message.startsWith("Cancelamento sem confirmação")) throw err;
+    await unpend();
     throw new FiscalError(pending);
   } finally {
     clearTimeout(timer);
   }
-  if (!protocol || protocol === doc.protocol) throw new FiscalError(pending);
+  if (!protocol || protocol === doc.protocol) {
+    await unpend();
+    throw new FiscalError(pending);
+  }
   const [updated] = await db.update(d)
-    .set({ ...canceled, canceledAt: new Date(), cancelEvent: { ...attempt, protocolo: protocol },
+    .set({ ...canceled, sendingUntil: null, canceledAt: new Date(), cancelEvent: { ...attempt, protocolo: protocol },
       message: `Cancelamento confirmado. Protocolo do evento: ${protocol}.` })
     .where(and(scope, eq(d.needsCheck, true), eq(d.cancelEvent, attempt)))
     .returning();
@@ -738,8 +755,17 @@ export async function recordManualCheck(session: { companyId: string; userId: st
   if (protocol && protocol === doc.protocol && input.result === "cancelada") {
     throw new FiscalError("O protocolo do cancelamento é diferente do protocolo da autorização.");
   }
-  if (input.result === "nao_consta" && Date.now() - doc.createdAt.getTime() < MIN_MINUTES_NOT_FOUND * 60_000) {
-    throw new FiscalError(`Aguarde ${MIN_MINUTES_NOT_FOUND} minutos desde a emissão antes de registrar que a nota não consta.`);
+  // Ausência pontual na consulta não prova nada: espera mínima desde a emissão ou desde o pedido de cancelamento.
+  const since =
+    input.result === "nao_consta"
+      ? doc.createdAt.getTime()
+      : input.result === "cancelamento_nao_registrado"
+        ? Date.parse(String((doc.cancelEvent as { data?: string } | null)?.data ?? "")) || Date.now()
+        : null;
+  if (since !== null && Date.now() - since < MIN_MINUTES_NOT_FOUND * 60_000) {
+    throw new FiscalError(
+      `Aguarde ${MIN_MINUTES_NOT_FOUND} minutos desde ${input.result === "nao_consta" ? "a emissão" : "o pedido de cancelamento"} antes de registrar que não consta.`,
+    );
   }
 
   const entry = {

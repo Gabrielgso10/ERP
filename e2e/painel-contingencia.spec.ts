@@ -74,7 +74,7 @@ test("gestão vê cancelamento pendente sem botão de reenvio nem cancelamento c
     await db.query(`insert into fiscal_documents
       (company_id, sale_id, kind, environment, status, series, number, total_cents, needs_check, message, cancel_event)
       select s.company_id, s.id, f.kind::fiscal_kind, 'homologacao', f.status::fiscal_status, '1', f.n, s.total_cents, f.pending, f.msg,
-        case when f.n = 1 then '{"tipo":"110111"}'::jsonb end
+        case when f.n = 1 then '{"tipo":"110111","data":"2026-01-01T00:00:00.000Z"}'::jsonb end
       from sales s join users u on u.company_id=s.company_id cross join (values
         ('nfce','autorizado',1,true,'Cancelamento sem confirmação.'),
         ('nfce','erro',2,true,'Substituída'),
