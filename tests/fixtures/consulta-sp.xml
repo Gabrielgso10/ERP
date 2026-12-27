@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope">
+  <s:Body>
+    <nfeResultMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeConsultaProtocolo4">
+      <retConsSitNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+        <tpAmb>2</tpAmb>
+        <verAplic>TESTE</verAplic>
+        <cStat>100</cStat>
+        <xMotivo>Autorizado o uso da NF-e</xMotivo>
+        <cUF>35</cUF>
+        <dhRecbto>2026-12-27T10:00:00-03:00</dhRecbto>
+        <chNFe>35261211222333000181650010000000011123456780</chNFe>
+        <protNFe versao="4.00">
+          <infProt>
+            <tpAmb>2</tpAmb>
+            <verAplic>TESTE</verAplic>
+            <chNFe>35261211222333000181650010000000011123456780</chNFe>
+            <dhRecbto>2026-12-27T09:59:00-03:00</dhRecbto>
+            <nProt>135260000000001</nProt>
+            <cStat>100</cStat>
+            <xMotivo>Autorizado o uso da NF-e</xMotivo>
+          </infProt>
+        </protNFe>
+      </retConsSitNFe>
+    </nfeResultMsg>
+  </s:Body>
+</s:Envelope>
