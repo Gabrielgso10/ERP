@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { Button, ButtonLink, Card, Field, FormMessage, Input, Select, Textarea } from "@/components/ui";
+import { UnitTag } from "@/components/quantity";
 import { centsToInput, formatMoney, formatQuantity, parseMoneyToCents, parseQuantity } from "@/lib/format";
 import { lineCents } from "@/lib/stock";
 import { savePurchaseAction } from "./actions";
@@ -161,7 +162,7 @@ export function PurchaseForm({
                           value={r.quantity}
                           onChange={(e) => update(r.key, { quantity: e.target.value })}
                         />
-                        <span className="text-xs text-slate-500">{p?.unit}</span>
+                        {p && <UnitTag unit={p.unit} />}
                       </div>
                     </td>
                     <td className="px-3 py-2 align-top">

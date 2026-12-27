@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import type { Product } from "@/db/schema";
-import { Button, ButtonLink, Field, FormMessage, Input, Select } from "@/components/ui";
-import { centsToInput } from "@/lib/format";
+import { Button, ButtonLink, Field, FormMessage, Input } from "@/components/ui";
+import { Qty, QtyInput } from "@/components/quantity";
+import { centsToInput, formatQuantity } from "@/lib/format";
+import { UNIT_CODES, UNITS, unitName } from "@/lib/units";
 import { saveProduct } from "./actions";
-
-const UNITS = ["UN", "KG", "G", "L", "ML", "CX", "PCT", "DZ"];
 
 const qty = (v?: string) => (v == null ? "" : String(Number(v)).replace(".", ","));
 
@@ -16,21 +16,42 @@ export function ProductForm({ product, categories = [], showCost, canSetStock = 
   const [state, action, pending] = useActionState(saveProduct.bind(null, product?.id ?? null), {});
   const v = (k: string, d?: string | number | null) => state.values?.[k] ?? (d == null ? "" : String(d));
   const e = state.errors ?? {};
+  const savedUnit = v("unit", product?.unit ?? "UN");
+  const [unit, setUnit] = useState(savedUnit);
+  // Unidade fora da lista (veio do XML de um fornecedor) continua disponível, para salvar não trocar sozinho.
+  const units = product && !UNIT_CODES.includes(product.unit) ? [...UNITS, { code: product.unit, name: "Atual" }] : UNITS;
+  const unitChanged = product != null && unit !== product.unit;
   return (
     <form action={action} className="grid max-w-3xl content-start gap-4 md:grid-cols-6">
       <div className="md:col-span-6">
         <FormMessage message={state.message} ok={state.ok} />
       </div>
-      <Field label="Nome *" name="name" error={e.name} className="md:col-span-4">
+      <Field label="Nome *" name="name" error={e.name} className="md:col-span-6">
         <Input name="name" defaultValue={v("name", product?.name)} required />
       </Field>
-      <Field label="Unidade" name="unit" error={e.unit} className="md:col-span-2">
-        <Select name="unit" defaultValue={v("unit", product?.unit ?? "UN")}>
-          {UNITS.map((u) => (
-            <option key={u}>{u}</option>
+      <fieldset className="md:col-span-6">
+        <legend className="text-sm font-medium text-slate-700">Unidade de medida *</legend>
+        <p className="mb-2 text-xs text-slate-500">Como você conta, compra e vende este produto. Preço, custo e estoque usam esta unidade.</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {units.map((u) => (
+            <label
+              key={u.code}
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm transition-colors hover:border-slate-400 has-checked:border-emerald-600 has-checked:bg-emerald-50 has-checked:ring-1 has-checked:ring-emerald-600 has-focus-visible:ring-4 has-focus-visible:ring-emerald-600/30"
+            >
+              <input type="radio" name="unit" value={u.code} defaultChecked={savedUnit === u.code} onChange={() => setUnit(u.code)} className="accent-emerald-600" />
+              <span className="font-semibold text-slate-900">{u.code}</span>
+              <span className="text-slate-600">{u.name}</span>
+            </label>
           ))}
-        </Select>
-      </Field>
+        </div>
+        {e.unit && <p className="mt-1 text-xs text-red-600">{e.unit}</p>}
+        {unitChanged && (
+          <p role="status" className="mt-2 animate-rise rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            O sistema não converte os números: {formatQuantity(product.stockQty)} {product.unit} em estoque passam a valer {formatQuantity(product.stockQty)} {unit}. Confira
+            preço, custo e estoque mínimo e, depois de salvar, ajuste o estoque.
+          </p>
+        )}
+      </fieldset>
       <Field label="Categoria" name="category" error={e.category} hint="Escolha da lista ou digite uma nova" className="md:col-span-6">
         <Input name="category" list="produto-categories" autoComplete="off" defaultValue={v("category", product?.category ?? "")} />
         <datalist id="produto-categories">
@@ -45,27 +66,27 @@ export function ProductForm({ product, categories = [], showCost, canSetStock = 
       <Field label="Código de barras (EAN)" name="barcode" error={e.barcode} className="md:col-span-3">
         <Input name="barcode" inputMode="numeric" defaultValue={v("barcode", product?.barcode ?? "")} />
       </Field>
-      <Field label="Preço de venda (R$)" name="price" error={e.price} className="md:col-span-3">
+      <Field label={`Preço de venda por ${unitName(unit).toLowerCase()} (R$)`} name="price" error={e.price} className="md:col-span-3">
         <Input name="price" inputMode="decimal" placeholder="0,00" defaultValue={v("price", product ? centsToInput(product.priceCents) : "")} />
       </Field>
-      {showCost && <Field label="Custo (R$)" name="cost" error={e.cost} hint={product ? "Custo médio: as compras e a produção atualizam sozinhas" : undefined} className="md:col-span-3">
+      {showCost && <Field label={`Custo por ${unitName(unit).toLowerCase()} (R$)`} name="cost" error={e.cost} hint={product ? "Custo médio: as compras e a produção atualizam sozinhas" : undefined} className="md:col-span-3">
         <Input name="cost" inputMode="decimal" placeholder="0,00" defaultValue={v("cost", product?.costCents != null ? centsToInput(product.costCents) : "")} />
       </Field>}
       {product ? (
         <div className="flex flex-col gap-1 md:col-span-2">
           <span className="text-sm font-medium text-slate-700">Estoque atual</span>
           <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-            {qty(product.stockQty)} {product.unit}
+            <Qty value={product.stockQty} unit={product.unit} className="text-base font-semibold" />
           </p>
           <p className="text-xs text-slate-500">Muda por venda, compra, produção, ajuste ou inventário</p>
         </div>
       ) : canSetStock && (
         <Field label="Estoque inicial" name="stockQty" error={e.stockQty} className="md:col-span-2">
-          <Input name="stockQty" inputMode="decimal" defaultValue={v("stockQty", "")} />
+          <QtyInput name="stockQty" unit={unit} defaultValue={v("stockQty", "")} />
         </Field>
       )}
       <Field label="Estoque mínimo" name="minStock" error={e.minStock} hint="Avisa no painel quando chegar nele" className="md:col-span-2">
-        <Input name="minStock" inputMode="decimal" defaultValue={v("minStock", qty(product?.minStock))} />
+        <QtyInput name="minStock" unit={unit} defaultValue={v("minStock", qty(product?.minStock))} />
       </Field>
       <Field label="NCM" name="ncm" error={e.ncm} hint="8 dígitos, usado na nota fiscal" className="md:col-span-2">
         <Input name="ncm" inputMode="numeric" maxLength={8} defaultValue={v("ncm", product?.ncm ?? "")} />

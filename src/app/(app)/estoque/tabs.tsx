@@ -1,3 +1,4 @@
+import { Qty } from "@/components/quantity";
 import { Tabs } from "@/components/period-filter";
 
 export function StockTabs({ active }: { active: "posicao" | "movimentacoes" | "inventario" }) {
@@ -16,6 +17,5 @@ export function StockTabs({ active }: { active: "posicao" | "movimentacoes" | "i
 /** Quantidade com sinal e cor: entrada verde, saída vermelha. */
 export function SignedQty({ value, unit }: { value: string; unit: string }) {
   const n = Number(value);
-  const txt = `${n > 0 ? "+" : ""}${n.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${unit}`;
-  return <span className={n > 0 ? "text-success-700" : n < 0 ? "text-red-600" : ""}>{txt}</span>;
+  return <Qty signed value={value} unit={unit} className={n > 0 ? "text-success-700" : n < 0 ? "text-red-600" : ""} />;
 }
