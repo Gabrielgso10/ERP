@@ -55,3 +55,36 @@ test("painel móvel distingue uma contingência antiga e não a exibe em outra e
   await signup(page, { company: "Padaria B", name: "Dono B", email: uniqueEmail("outra"), segment: "padaria" });
   await expect(page.getByText(/NFC-e em contingência/)).toHaveCount(0);
 });
+
+test("gestão vê cancelamento pendente sem botão de reenvio nem cancelamento comum da substituída", async ({ page }) => {
+  const email = uniqueEmail("conferencia");
+  await signup(page, { company: "Padaria teste", name: "Gestora", email, segment: "padaria" });
+  await openCashRegister(page);
+  await page.goto("/pdv");
+  await page.getByRole("button", { name: /^Coxinha/ }).click();
+  await page.getByRole("button", { name: "+ Pix" }).click();
+  await page.getByRole("button", { name: "Finalizar venda" }).click();
+  await page.getByRole("link", { name: "Ver venda" }).click();
+  await page.waitForURL(/\/vendas\/[a-f0-9-]+$/);
+
+  // Apenas leitura pela tela depois de inserir as três situações no banco descartável.
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query(`insert into fiscal_documents
+      (company_id, sale_id, kind, environment, status, series, number, total_cents, needs_check, message)
+      select s.company_id, s.id, f.kind::fiscal_kind, 'homologacao', f.status::fiscal_status, '1', f.n, s.total_cents, f.pending, f.msg
+      from sales s join users u on u.company_id=s.company_id cross join (values
+        ('nfce','autorizado',1,true,'Cancelamento sem confirmação.'),
+        ('nfce','erro',2,true,'Substituída'),
+        ('nfse','autorizado',3,false,'Autorizada')
+      ) as f(kind,status,n,pending,msg) where u.email=$1`, [email]);
+  } finally {
+    await db.end();
+  }
+  await page.reload();
+  await expect(page.getByText("Cancelamento sem confirmação.")).toBeVisible();
+  await expect(page.getByText(/Cancelamento por substituição indisponível/)).toBeVisible();
+  await expect(page.getByText(/Cancelamento de NFS-e indisponível/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Cancelar nota|Está autorizada: cancelar/ })).toHaveCount(0);
+});

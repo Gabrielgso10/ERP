@@ -35,12 +35,14 @@ export async function cancelDocumentAction(docId: string, saleId: string, _prev:
   const session = await requireManager();
   if (!isUuid(docId)) return { message: "Nota não encontrada" };
   try {
-    const protocol = String(form.get("protocol") ?? "").replace(/\D/g, "") || undefined;
-    await cancelDocument(session, docId, String(form.get("reason") ?? ""), protocol);
+    await cancelDocument(session, docId, String(form.get("reason") ?? ""));
     revalidatePath(`/vendas/${saleId}`);
     revalidatePath("/notas");
     return { ok: true, message: "Nota cancelada." };
   } catch (err) {
+    revalidatePath(`/vendas/${saleId}`);
+    revalidatePath("/notas");
+    revalidatePath("/painel");
     if (err instanceof FiscalError) return { message: err.message };
     console.error(err);
     return { message: "Erro inesperado ao cancelar a nota." };

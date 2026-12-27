@@ -46,23 +46,18 @@ function statusClass(s: string) {
   return "bg-red-100 text-red-700";
 }
 
-function CancelDoc({ doc, saleId, replaced = false }: { doc: PanelDoc; saleId: string; replaced?: boolean }) {
+function CancelDoc({ doc, saleId }: { doc: PanelDoc; saleId: string }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(cancelDocumentAction.bind(null, doc.id, saleId), {});
   if (!open) {
     return (
       <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => setOpen(true)}>
-        {replaced ? "Está autorizada: cancelar" : "Cancelar nota"}
+        Cancelar nota
       </button>
     );
   }
   return (
     <form action={action} className="mt-2 flex flex-wrap items-end gap-2">
-      {replaced && (
-        <Field label="Protocolo da consulta pública (15 dígitos)" name="protocol" className="min-w-48">
-          <Input name="protocol" inputMode="numeric" pattern="\d{15}" required />
-        </Field>
-      )}
       <Field label="Justificativa (mín. 15 caracteres)" name="reason" error={state.errors?.reason} className="min-w-64 flex-1">
         <Input name="reason" minLength={15} maxLength={255} required />
       </Field>
@@ -144,7 +139,7 @@ export function FiscalPanel({
                 <Link href={`/notas/${doc.id}/xml`} prefetch={false} className="text-xs text-emerald-700 hover:underline">
                   Baixar {["autorizado", "cancelado", "contingencia"].includes(doc.status) ? "XML" : "dados (JSON)"}
                 </Link>
-                {canCancel && (doc.status === "autorizado" || doc.status === "simulado") && <CancelDoc doc={doc} saleId={saleId} />}
+                {canCancel && !doc.needsCheck && ((doc.kind === "nfce" && doc.status === "autorizado") || doc.status === "simulado") && <CancelDoc doc={doc} saleId={saleId} />}
                 {doc.needsCheck && doc.status === "processando" && (
                   <>
                     <button
@@ -183,7 +178,12 @@ export function FiscalPanel({
                     Não consta na SEFAZ
                   </button>
                 )}
-                {doc.needsCheck && doc.status === "erro" && canCancel && <CancelDoc doc={doc} saleId={saleId} replaced />}
+                {doc.needsCheck && doc.status === "erro" && canCancel && (
+                  <span>Cancelamento por substituição indisponível. Confira as duas chaves com a gestão.</span>
+                )}
+                {doc.kind === "nfse" && doc.status === "autorizado" && canCancel && (
+                  <span>Cancelamento de NFS-e indisponível. Consulte o portal emissor.</span>
+                )}
                 {doc.status === "contingencia" && (
                   <button
                     type="button"
