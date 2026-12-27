@@ -129,13 +129,17 @@ export function parseSupplierNfe(xml: string): ParseResult {
   if (!supplierDoc || !supplierName) return { ok: false, error: "Emitente da nota não encontrado no XML." };
   const dest = first(inf, "dest");
 
+  const validAmount = (v: string | null) => v != null && /^\d{1,10}(?:\.\d{1,2})?$/.test(v) && decimalToCents(v) <= 2147483647;
   const items: NfeItem[] = [];
   for (const det of children(inf, "det")) {
     const prod = first(det, "prod");
-    if (!prod) continue;
+    if (items.length >= 300) return { ok: false, error: "A compra aceita no máximo 300 itens." };
+    if (!prod || !validAmount(text(prod, "vProd")) || !validAmount(text(prod, "vDesc") ?? "0")) {
+      return { ok: false, error: `Valor inválido no item ${items.length + 1} da nota.` };
+    }
     const quantity = decimalToQuantity(text(prod, "qCom"));
     const description = text(prod, "xProd");
-    if (!quantity || !description || Number(quantity) <= 0) {
+    if (!quantity || !description || Number(quantity) <= 0 || Number(quantity) >= 1e11) {
       return { ok: false, error: `Item ${det.getAttribute("nItem") ?? items.length + 1} da nota sem quantidade ou descrição.` };
     }
     const ean = (text(prod, "cEAN") ?? "").replace(/\D/g, "");
@@ -153,10 +157,17 @@ export function parseSupplierNfe(xml: string): ParseResult {
   if (!items.length) return { ok: false, error: "A nota não tem itens." };
 
   const tot = first(first(inf, "total"), "ICMSTot");
+  if (tot && (!validAmount(text(tot, "vProd")) || !validAmount(text(tot, "vNF")) ||
+      !validAmount(text(tot, "vDesc") ?? "0") || !validAmount(text(tot, "vFrete") ?? "0"))) {
+    return { ok: false, error: "Totais inválidos no XML da nota." };
+  }
   const productsCents = tot ? decimalToCents(text(tot, "vProd")) : items.reduce((a, i) => a + i.totalCents, 0);
   const discountCents = tot ? decimalToCents(text(tot, "vDesc")) : items.reduce((a, i) => a + i.discountCents, 0);
   const freightCents = tot ? decimalToCents(text(tot, "vFrete")) : 0;
   const totalCents = tot ? decimalToCents(text(tot, "vNF")) : productsCents - discountCents + freightCents;
+  if (productsCents !== items.reduce((sum, item) => sum + item.totalCents, 0) || totalCents < 0 || productsCents > 2147483647) {
+    return { ok: false, error: "Confira a soma dos itens e os totais da nota antes de importar." };
+  }
   const otherCents = totalCents - (productsCents - discountCents + freightCents);
 
   const issued = text(ide, "dhEmi") ?? text(ide, "dEmi") ?? "";

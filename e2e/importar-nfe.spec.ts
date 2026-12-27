@@ -44,3 +44,28 @@ test("compras: importa o XML da NF-e do fornecedor, converte saco em kg e dá en
   await page.goto("/produtos?q=caf");
   await expect(page.getByRole("link", { name: "Café Torrado 500g" })).toBeVisible();
 });
+
+test("NFe sem protocolo: preserva centavos e reutiliza o produto de EAN repetido", async ({ page }) => {
+  await signup(page, { company: "Loja XML", name: "Dono Teste", email: uniqueEmail("itens"), segment: "comercio" });
+  const item = (i: number) => `<det nItem="${i}"><prod><cProd>C1</cProd><xProd>Café repetido</xProd>
+    <cEAN>7891234567895</cEAN><uCom>UN</uCom><qCom>3.0000</qCom><vProd>10.00</vProd><vDesc>1.00</vDesc></prod></det>`;
+  const xml = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe35261212345678000195550010000012341000012345">
+    <ide><mod>55</mod><nNF>1234</nNF><serie>1</serie></ide>
+    <emit><CNPJ>12345678000195</CNPJ><xNome>Distribuidora Teste</xNome></emit>
+    ${item(1)}${item(2)}
+    <total><ICMSTot><vProd>20.00</vProd><vOutro>0.50</vOutro><vDesc>2.00</vDesc><vNF>18.50</vNF></ICMSTot></total>
+    </infNFe></NFe>`;
+  await page.goto("/compras/importar");
+  await page.setInputFiles("input[name=xml]", { name: "itens.xml", mimeType: "text/xml", buffer: Buffer.from(xml) });
+  await page.getByRole("button", { name: "Ler a nota" }).click();
+  for (const i of [1, 2]) await page.getByLabel("Preço de venda do item " + i).fill("6,00");
+  await page.getByRole("button", { name: "Criar a compra" }).click();
+  await expect(page.getByText("Compra criada a partir da nota.")).toBeVisible();
+  await expect(page.getByText("R$ 18,50").first()).toBeVisible();
+  await page.getByRole("link", { name: "Editar pedido" }).click();
+  await page.getByRole("button", { name: "Salvar pedido" }).click();
+  await expect(page.getByRole("link", { name: "Editar pedido" })).toBeVisible();
+  await expect(page.getByText("R$ 18,50").first()).toBeVisible();
+  await page.goto("/produtos?q=repetido");
+  await expect(page.getByRole("link", { name: "Café repetido" })).toHaveCount(1);
+});

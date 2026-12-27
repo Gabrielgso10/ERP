@@ -15,7 +15,7 @@ export type PurchaseFormInitial = {
   freight: string;
   discount: string;
   notes: string;
-  items: { productId: string; quantity: string; unitCostCents: number }[];
+  items: { id?: string; totalCents?: number; productId: string; quantity: string; unitCostCents: number }[];
 };
 
 const qtyInput = (q: string) => String(Number(q)).replace(".", ",");
@@ -59,6 +59,10 @@ export function PurchaseForm({
   const lineTotal = (r: Row) => {
     const q = parseQuantity(r.quantity);
     const c = parseMoneyToCents(r.unitCost);
+    const previous = initial.items[r.key];
+    if (previous?.totalCents != null && previous.productId === r.productId && previous.quantity === q && previous.unitCostCents === c) {
+      return previous.totalCents;
+    }
     return q && c != null ? lineCents(q, c) : 0;
   };
   const subtotal = rows.reduce((a, r) => a + lineTotal(r), 0);
@@ -71,7 +75,7 @@ export function PurchaseForm({
     freight,
     discount,
     notes,
-    items: rows.filter((r) => r.productId || r.quantity).map((r) => ({ productId: r.productId, quantity: r.quantity, unitCost: r.unitCost })),
+    items: rows.filter((r) => r.productId || r.quantity).map((r) => ({ originalId: initial.items[r.key]?.id, productId: r.productId, quantity: r.quantity, unitCost: r.unitCost })),
   });
   const forSale = products.filter((p) => p.sellable);
   const inputs = products.filter((p) => !p.sellable);
