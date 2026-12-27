@@ -24,3 +24,31 @@ export function commissionCents(servicesCents: number, bps: number): number {
 export function totalCommissionCents(servicesCents: number, servicesBps: number, productsCents: number, productsBps: number): number {
   return commissionCents(servicesCents, servicesBps) + commissionCents(productsCents, productsBps);
 }
+
+/** Rateia primeiro entre tipos, como o relatório. Dentro do tipo, a diferença
+ * entre acumulados preserva o total mesmo quando há várias frações de centavo. */
+export function saleCommissions(
+  lines: readonly { kind: "product" | "service"; totalCents: number }[],
+  net: number,
+  rates: { commissionBps: number; productCommissionBps: number },
+) {
+  // A multiplicação de dois valores int4 pode exceder a precisão inteira de Number.
+  function share(part: number, total: number, gross: number) {
+    if (!gross) return 0;
+    return Number((BigInt(part) * BigInt(total) + BigInt(Math.floor(gross / 2))) / BigInt(gross));
+  }
+  const gross = { product: 0, service: 0 };
+  for (const line of lines) gross[line.kind] += line.totalCents;
+  const products = share(gross.product, net, gross.product + gross.service);
+  const bases = { product: products, service: net - products };
+  const accrued = { product: 0, service: 0 };
+  const paid = { product: 0, service: 0 };
+  return lines.map(({ kind, totalCents }) => {
+    const bps = kind === "product" ? rates.productCommissionBps : rates.commissionBps;
+    accrued[kind] += totalCents;
+    const cumulative = commissionCents(share(accrued[kind], bases[kind], gross[kind]), bps);
+    const amount = cumulative - paid[kind];
+    paid[kind] = cumulative;
+    return { commissionBps: bps, commissionCents: amount };
+  });
+}

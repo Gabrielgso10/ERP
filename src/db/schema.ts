@@ -1,6 +1,7 @@
 import {
   type AnyPgColumn,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -335,9 +336,18 @@ export const saleItems = pgTable(
     unit: text("unit").notNull().default("UN"),
     quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
     unitPriceCents: integer("unit_price_cents").notNull(),
+    // NULL em ambas as colunas identifica vendas anteriores ao congelamento.
+    commissionBps: integer("commission_bps"),
+    commissionCents: integer("commission_cents"),
     totalCents: integer("total_cents").notNull(),
   },
-  (t) => [index("sale_items_sale_idx").on(t.saleId)],
+  (t) => [
+    index("sale_items_sale_idx").on(t.saleId),
+    check("sale_items_commission_pair", sql`
+      (${t.commissionBps} is null and ${t.commissionCents} is null) or
+      (${t.commissionBps} is not null and ${t.commissionCents} is not null
+       and ${t.commissionBps} between 0 and 10000 and ${t.commissionCents} >= 0)`),
+  ],
 );
 
 export const salePayments = pgTable(

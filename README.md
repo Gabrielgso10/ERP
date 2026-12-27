@@ -199,9 +199,28 @@ e2e/                 testes de ponta a ponta (Playwright)
 docs/                nota fiscal, hospedagem gratuita e operação
 ```
 
+## Comissão por profissional
+
+A migração 0015 adiciona taxa e valor por item sem preencher vendas anteriores.
+Execute as migrações antes de iniciar a versão nova. No fechamento, o PDV registra
+as taxas vigentes do profissional escolhido ou, na ausência dele, do agendamento.
+Sem profissional ou com taxa zero, registra zero. Alterações posteriores não
+recalculam vendas já registradas. Os produtos recebem a parte proporcional do
+total líquido arredondada ao centavo. O restante vai para os serviços. Por tipo,
+a comissão é arredondada sobre a base acumulada e distribuída na ordem dos itens.
+
+No relatório por profissional e no CSV, a comissão comprovada soma os valores
+gravados. Vendas legadas aparecem em linha separada com estimativa pela taxa
+atual. Não use a estimativa como comprovante. A exportação ganhou duas colunas
+de comissão e uma de origem. Ajuste importadores que usavam a antiga coluna única.
+
+Vendas canceladas deixam de compor o período original. Um caixa pode atravessar a
+meia-noite. Cancelar depois pode alterar um relatório anterior, sem gerar um
+lançamento de estorno no período do cancelamento. Os itens mantêm o registro
+original. Esta versão não faz liquidação ou ajustes compensatórios de comissão.
+
 ## Próximos passos sugeridos
 
 1. Homologar a nota fiscal com um CNPJ e certificado A1 reais (roteiro em `docs/nota-fiscal.md`), depois
    contingência offline e inutilização de números
-2. Registrar as taxas de comissão vigentes na venda para proteger relatórios históricos
-3. Cobrança da assinatura dos clientes do SaaS (planos, período de teste e bloqueio por inadimplência)
+2. Cobrança da assinatura dos clientes do SaaS (planos, período de teste e bloqueio por inadimplência)

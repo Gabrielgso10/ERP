@@ -108,8 +108,7 @@ export type ProfessionalRevenue = {
   productsCents: number;
   totalCents: number;
   ticketCents: number;
-  commissionBps: number;
-  productCommissionBps: number;
+  estimated: boolean;
   commissionCents: number;
 };
 
@@ -119,6 +118,8 @@ export async function revenueByProfessional(companyId: string, from: string, to:
   const perSale = db
     .select({
       professionalId: s.professionalId,
+      estimated: sql<boolean>`bool_or(${it.commissionCents} is null)`.as("estimated"),
+      recorded: sql<number>`sum(${it.commissionCents})`.as("recorded"),
       total: s.totalCents,
       products: sql<number>`coalesce(round(
         sum(${it.totalCents}) filter (where ${it.kind} = 'product')::numeric
@@ -134,6 +135,8 @@ export async function revenueByProfessional(companyId: string, from: string, to:
   const rows = await db
     .select({
       professionalId: perSale.professionalId,
+      estimated: perSale.estimated,
+      recorded: sql<number>`sum(${perSale.recorded})`,
       name: sql<string | null>`max(${pr.name})`,
       commissionBps: sql<number>`coalesce(max(${pr.commissionBps}), 0)::int`,
       productCommissionBps: sql<number>`coalesce(max(${pr.productCommissionBps}), 0)::int`,
@@ -143,7 +146,7 @@ export async function revenueByProfessional(companyId: string, from: string, to:
     })
     .from(perSale)
     .leftJoin(pr, and(eq(pr.id, perSale.professionalId), eq(pr.companyId, companyId)))
-    .groupBy(perSale.professionalId);
+    .groupBy(perSale.professionalId, perSale.estimated);
   return rows
     .map((r) => {
       const servicesCents = Number(r.services);
@@ -157,9 +160,10 @@ export async function revenueByProfessional(companyId: string, from: string, to:
         productsCents,
         totalCents,
         ticketCents: r.sales ? Math.round(totalCents / r.sales) : 0,
-        commissionBps: r.commissionBps,
-        productCommissionBps: r.productCommissionBps,
-        commissionCents: totalCommissionCents(servicesCents, r.commissionBps, productsCents, r.productCommissionBps),
+        estimated: r.estimated,
+        commissionCents: r.estimated
+          ? totalCommissionCents(servicesCents, r.commissionBps, productsCents, r.productCommissionBps)
+          : Number(r.recorded),
       };
     })
     .sort((a, b) => (a.professionalId == null ? 1 : b.professionalId == null ? -1 : b.totalCents - a.totalCents));

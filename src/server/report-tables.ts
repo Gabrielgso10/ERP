@@ -20,6 +20,8 @@ export type ReportTable = {
   rows: (string | number)[][];
   /** Índice da coluna de valor usada no gráfico de barras e no % do total. */
   valueCol: number;
+  commissions?: { recorded: number; estimated: number };
+  ranking?: { label: string; value: number }[];
 };
 
 function withShare(rows: (string | number)[][], valueCol: number) {
@@ -62,7 +64,17 @@ export async function buildReport(companyId: string, view: ReportView, from: str
     }
     case "profissional": {
       const rows = await revenueByProfessional(companyId, from, to);
+      const commissions = { recorded: 0, estimated: 0 };
+      const totals = new Map<string | null, { label: string; value: number }>();
+      for (const r of rows) {
+        commissions[r.estimated ? "estimated" : "recorded"] += r.commissionCents;
+        const entry = totals.get(r.professionalId) ?? { label: r.name, value: 0 };
+        entry.value += r.totalCents;
+        totals.set(r.professionalId, entry);
+      }
       return {
+        commissions,
+        ranking: [...totals.values()].sort((a, b) => b.value - a.value).slice(0, 10),
         columns: [
           { label: "Profissional", kind: "text" },
           { label: "Atendimentos/vendas", kind: "int" },
@@ -70,11 +82,15 @@ export async function buildReport(companyId: string, view: ReportView, from: str
           { label: "Produtos", kind: "money" },
           { label: "Total", kind: "money" },
           { label: "Ticket médio", kind: "money" },
-          { label: "Comissão", kind: "money" },
+          { label: "Comissão comprovada", kind: "money" },
+          { label: "Comissão estimada", kind: "money" },
+          { label: "Origem", kind: "text" },
           { label: "% do total", kind: "percent" },
         ],
         rows: withShare(
-          rows.map((r) => [r.name, r.sales, r.servicesCents, r.productsCents, r.totalCents, r.ticketCents, r.commissionCents]),
+          rows.map((r) => [r.name, r.sales, r.servicesCents, r.productsCents, r.totalCents, r.ticketCents,
+            r.estimated ? 0 : r.commissionCents, r.estimated ? r.commissionCents : 0,
+            r.estimated ? "Legado · estimado pela taxa atual" : "Registrado na venda"]),
           4,
         ),
         valueCol: 4,

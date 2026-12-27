@@ -1,4 +1,5 @@
 import "server-only";
+import { saleCommissions } from "@/lib/commission";
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { SessionPayload } from "@/lib/session";
@@ -146,7 +147,28 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
       })
       .returning({ id: s.id, number: s.number });
 
-    await tx.insert(schema.saleItems).values(lines.map((l) => ({ ...l, companyId, saleId: sale.id })));
+    let professionalId = input.professionalId;
+    if (input.appointmentId) {
+      const appt = await linkAppointmentToSale(tx, companyId, input.appointmentId, sale.id);
+      // Sem escolha no PDV, o faturamento vai para quem fez o atendimento.
+      if (!professionalId) {
+        professionalId = appt.professionalId;
+        await tx.update(s).set({ professionalId: appt.professionalId }).where(eq(s.id, sale.id));
+      }
+    }
+
+    let rates = { commissionBps: 0, productCommissionBps: 0 };
+    if (professionalId) {
+      // O vínculo da agenda já está resolvido. Uma edição concorrente da taxa
+      // termina antes desta leitura ou aguarda o commit completo da venda.
+      const pr = schema.professionals;
+      const [locked] = await tx.select({ commissionBps: pr.commissionBps, productCommissionBps: pr.productCommissionBps })
+        .from(pr).where(and(eq(pr.companyId, companyId), eq(pr.id, professionalId))).for("share");
+      if (!locked) throw new SaleError("Profissional não encontrado.");
+      rates = locked;
+    }
+    const commissions = saleCommissions(lines, totalCents, rates);
+    await tx.insert(schema.saleItems).values(lines.map((l, i) => ({ ...l, ...commissions[i], companyId, saleId: sale.id })));
     if (input.payments.length) {
       await tx
         .insert(schema.salePayments)
@@ -154,14 +176,6 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
     }
 
     await moveStock(tx, companyId, session.userId, sale.id, lines, -1, "venda");
-
-    if (input.appointmentId) {
-      const appt = await linkAppointmentToSale(tx, companyId, input.appointmentId, sale.id);
-      // Sem escolha no PDV, o faturamento vai para quem fez o atendimento.
-      if (!input.professionalId) {
-        await tx.update(s).set({ professionalId: appt.professionalId }).where(eq(s.id, sale.id));
-      }
-    }
 
     return { id: sale.id, number: sale.number, totalCents, changeCents };
   });

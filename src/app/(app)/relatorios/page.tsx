@@ -101,6 +101,12 @@ export default async function ReportsPage({
 
       <Tabs active={view} items={views.map((v) => ({ key: v.value, label: v.label, href: tabHref(v.value) }))} />
 
+      {table.commissions && table.rows.length > 0 && (
+        <Card>
+          <p className="font-semibold">Comissão comprovada: {formatMoney(table.commissions.recorded)}</p>
+          <p className="text-sm text-slate-600">Legado estimado pela taxa atual: {formatMoney(table.commissions.estimated)} (fora do total comprovado).</p>
+        </Card>
+      )}
       {table.rows.length === 0 ? (
         <EmptyState>Nenhuma venda no período.</EmptyState>
       ) : (
@@ -134,7 +140,7 @@ export default async function ReportsPage({
               {view === "dia" ? "Faturamento por dia" : `Top 10 · ${label.label.toLowerCase()}`}
             </h2>
             <BarList
-              rows={(view === "dia" ? table.rows : table.rows.slice(0, 10)).map((r) => ({
+              rows={table.ranking ?? (view === "dia" ? table.rows : table.rows.slice(0, 10)).map((r) => ({
                 label: String(r[0]),
                 value: Number(r[table.valueCol]),
               }))}
