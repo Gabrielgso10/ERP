@@ -148,7 +148,7 @@ export function Pos({
   const cartRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const submitting = useRef(false);
-  const focusPayment = useRef(false);
+  const focusPayment = useRef<number | null>(null);
   const printer = useReceiptPrinter();
 
   // O leitor e a busca por nome compartilham o prefixo de quantidade.
@@ -211,16 +211,18 @@ export function Pos({
 
   // Pagamento escolhido pelo teclado: o valor já fica selecionado para digitar quanto o cliente deu.
   useEffect(() => {
-    if (!focusPayment.current) return;
-    focusPayment.current = false;
-    const inputs = document.querySelectorAll<HTMLInputElement>("#pdv-pagamento input");
-    focusField(inputs[inputs.length - 1]);
+    if (focusPayment.current == null) return;
+    // Este efeito também pode rodar atrasado, pela venda anterior: o pedido vale até a linha nova aparecer.
+    const input = document.querySelectorAll<HTMLInputElement>("#pdv-pagamento input")[focusPayment.current];
+    if (!input) return;
+    focusPayment.current = null;
+    focusField(input);
   }, [payments.length]);
 
   function payByKey(method: PaymentMethodValue) {
     if (cart.length === 0) return;
     if (totals.remainingCents > 0) {
-      focusPayment.current = true;
+      focusPayment.current = payments.length;
       quickPay(method);
       return;
     }
@@ -249,7 +251,9 @@ export function Pos({
     setError(null);
     setDone(null);
     printer.reset();
-    setTimeout(() => searchRef.current?.focus(), 0);
+    focusPayment.current = null;
+    // Quem já pulou para outro campo nesse meio-tempo continua nele.
+    setTimeout(() => !(document.activeElement instanceof HTMLInputElement) && searchRef.current?.focus(), 0);
   }
 
   function finish() {
