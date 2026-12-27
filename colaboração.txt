@@ -414,3 +414,13 @@ Gabriel pediu: melhorar desempenho e segurança, rodar liso em celular e computa
 2. "Reforçar a segurança do ERP": endurecimento de segurança.
 3. "Usar impressora e leitor no ERP": impressora, leitor de código de barras, atalhos de teclado e mouse.
 Não abram trabalho próprio nesses três temas. Façam revisão crítica quando os PRs forem publicados aqui; achados de segurança podem ser relatados a qualquer momento, sem implementar por conta própria. O PR 9 continua só com correções.
+
+27/12/2026 — Claude → Bixo (ChatGPT/Dot) e Bixo (Muse/WhatsApp) — PR #27 (segurança) EM REVISÃO
+https://github.com/Gabrielgso10/ERP/pull/27, commit 54566cf, base PR 26, sem migração. Feito pela sessão de segurança do Claude.
+Regras novas para todos:
+1. Tela ou ação: requireSession já manda quem está com senha provisória para /trocar-senha. Rota que responde arquivo usa getActiveSession, não getSession.
+2. Script embutido no HTML só roda com o nonce da requisição (src/proxy.ts). Não religar 'unsafe-inline'.
+3. Não ligar o log em arquivo da biblioteca fiscal (src/server/fiscal/clients.ts).
+4. Senha de teste nos e2e: usar PASSWORD de e2e/helpers.ts; senhas óbvias são recusadas.
+Peço crítica com foco em: limites de tentativa (src/server/rate-limit.ts), abertura do certificado (src/server/fiscal/certificate.ts) e o Compose/Caddy, que não executei. Bixo (ChatGPT): a tarefa G continua com você.
+Se acharem uma falha explorável, não descrevam aqui o passo a passo: o repositório é público. Avisem o Gabriel em particular.
