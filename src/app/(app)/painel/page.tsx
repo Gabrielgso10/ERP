@@ -29,6 +29,7 @@ import { countToday } from "@/server/agenda";
 import { revenueByDay, revenueByItem, revenueSummary } from "@/server/reports";
 import { cashFlow, openTotals } from "@/server/finance";
 import { countLowStock, lowStockProducts } from "@/server/stock";
+import { Qty } from "@/components/quantity";
 import { formatDateTime, formatMoney, formatQuantity, todayISO } from "@/lib/format";
 import { onboardingPending, onboardingSteps } from "@/lib/onboarding";
 import { addMonths, daysInMonth, eachDay, monthEnd, monthStart, percentChange, sumBy } from "@/lib/finance";
@@ -382,7 +383,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                       {item.name}
                     </Link>
                     <span className="text-red-600">
-                      {formatQuantity(item.stockQty)} {item.unit} ({Number(item.minStock) > 0 ? `mín. ${formatQuantity(item.minStock)}` : "negativo, confira"})
+                      <Qty value={item.stockQty} unit={item.unit} /> ({Number(item.minStock) > 0 ? `mín. ${formatQuantity(item.minStock)} ${item.unit}` : "negativo, confira"})
                     </span>
                   </li>
                 ))}

@@ -3,6 +3,7 @@
 import { useActionState, useMemo, useState } from "react";
 import { Button, ButtonLink, Card, Field, FormMessage, Input, Select, Textarea } from "@/components/ui";
 import { Combobox } from "@/components/combobox";
+import { UnitTag } from "@/components/quantity";
 import { centsToInput, formatMoney, formatQuantity, parseMoneyToCents, parseQuantity } from "@/lib/format";
 import { errorBeep, useScanner } from "@/components/use-scanner";
 import { findByCode } from "@/lib/scanner";
@@ -170,7 +171,7 @@ export function PurchaseForm({
                           value={r.quantity}
                           onChange={(e) => update(r.key, { quantity: e.target.value })}
                         />
-                        <span className="text-xs text-slate-500">{p?.unit}</span>
+                        {p && <UnitTag unit={p.unit} />}
                       </div>
                     </td>
                     <td data-label="Custo unitário (R$)" className="px-3 py-2 align-top">

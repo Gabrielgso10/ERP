@@ -7,7 +7,8 @@ import { RowLink } from "@/components/row-link";
 import { Pagination } from "@/components/pagination";
 import { pageNumber, pageWindow } from "@/lib/pagination";
 import { ScanToSearch } from "@/components/scan-to-search";
-import { formatMoney, formatQuantity } from "@/lib/format";
+import { Qty } from "@/components/quantity";
+import { formatMoney } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { hasModule } from "@/lib/segments";
 import { isLowStock, lineCents, toMilli } from "@/lib/stock";
@@ -109,7 +110,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-4 py-2">Produto</th>
-                <th className="px-4 py-2">Categoria</th>
+                <th className="hidden px-4 py-2 sm:table-cell">Categoria</th>
                 <th className="px-4 py-2 text-right">Estoque</th>
                 <th className="px-4 py-2 text-right">Mínimo</th>
                 {costs && <th className="px-4 py-2 text-right">Custo médio</th>}
@@ -130,10 +131,15 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                     </td>
                     <td data-label="Categoria" className="px-4 py-2 text-slate-600">{r.category}</td>
                     <td data-label="Estoque" className={cx("px-4 py-2 text-right", lowRow && "font-medium text-red-600")}>
-                      {formatQuantity(r.stockQty)} {r.unit}
+                      <Qty value={r.stockQty} unit={r.unit} />
                     </td>
-                    <td data-label="Mínimo" className="px-4 py-2 text-right text-slate-600">{Number(r.minStock) > 0 ? formatQuantity(r.minStock) : "—"}</td>
-                    {costs && <td data-label="Custo médio" className="px-4 py-2 text-right">{formatMoney(r.costCents)}</td>}
+                    <td data-label="Mínimo" className="px-4 py-2 text-right text-slate-600">{Number(r.minStock) > 0 ? <Qty value={r.minStock} unit={r.unit} /> : "—"}</td>
+                    {costs && (
+                      <td data-label="Custo médio" className="px-4 py-2 text-right whitespace-nowrap">
+                        {formatMoney(r.costCents)}
+                        <span className="text-xs text-slate-500"> / {r.unit}</span>
+                      </td>
+                    )}
                     {costs && <td data-label="Valor" className="px-4 py-2 text-right">{toMilli(r.stockQty) > 0 ? formatMoney(lineCents(r.stockQty, r.costCents)) : "—"}</td>}
                     <td className="px-4 py-2 text-right whitespace-nowrap">
                       <RowLink href={`/estoque/movimentacoes?produto=${r.id}`} className="text-slate-500 hover:underline">

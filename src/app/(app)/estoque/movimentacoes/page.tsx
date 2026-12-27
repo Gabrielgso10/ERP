@@ -6,8 +6,9 @@ import { Pagination } from "@/components/pagination";
 import { PeriodFilter } from "@/components/period-filter";
 import { EmptyState, PageHeader, Select } from "@/components/ui";
 import { RowLink } from "@/components/row-link";
-import { dayRange, formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
+import { dayRange, formatDateTime, formatMoney } from "@/lib/format";
 import { pageNumber, pageWindow } from "@/lib/pagination";
+import { Qty } from "@/components/quantity";
 import { resolvePeriod } from "@/lib/finance";
 import { STOCK_REASON_LABEL, type StockReasonValue } from "@/lib/stock";
 import { can } from "@/lib/permissions";
@@ -88,8 +89,13 @@ export default async function MovementsPage({
                   <td data-label="Quantidade" className="px-4 py-2 text-right whitespace-nowrap">
                     <SignedQty value={r.quantity} unit={r.unit} />
                   </td>
-                  <td data-label="Saldo depois" className="px-4 py-2 text-right whitespace-nowrap">{r.balanceAfter != null ? `${formatQuantity(r.balanceAfter)} ${r.unit}` : "—"}</td>
-                  {costs && <td data-label="Custo unit." className="px-4 py-2 text-right">{r.unitCostCents != null ? formatMoney(r.unitCostCents) : "—"}</td>}
+                  <td data-label="Saldo depois" className="px-4 py-2 text-right whitespace-nowrap">{r.balanceAfter != null ? <Qty value={r.balanceAfter} unit={r.unit} /> : "—"}</td>
+                  {costs && (
+                    <td data-label="Custo unit." className="px-4 py-2 text-right whitespace-nowrap">
+                      {r.unitCostCents != null ? formatMoney(r.unitCostCents) : "—"}
+                      {r.unitCostCents != null && <span className="text-xs text-slate-500"> / {r.unit}</span>}
+                    </td>
+                  )}
                   <td data-label="Origem / observação" className="px-4 py-2 text-slate-600">
                     {r.saleId && (
                       <MaybeLink on={can(session, "faturamento")} href={`/vendas/${r.saleId}`}>

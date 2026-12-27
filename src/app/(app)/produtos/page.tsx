@@ -7,7 +7,8 @@ import { Pagination } from "@/components/pagination";
 import { ScanToSearch } from "@/components/scan-to-search";
 import { SearchBox } from "@/components/search-box";
 import { pageNumber, pageWindow } from "@/lib/pagination";
-import { formatMoney, formatQuantity } from "@/lib/format";
+import { Qty } from "@/components/quantity";
+import { formatMoney } from "@/lib/format";
 import { can, canSeeAllProducts } from "@/lib/permissions";
 import { formatPct, isLowStock, margin } from "@/lib/stock";
 
@@ -39,7 +40,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-4 py-2">Nome</th>
-                <th className="px-4 py-2">Categoria</th>
+                <th className="hidden px-4 py-2 sm:table-cell">Categoria</th>
                 <th className="px-4 py-2">Código</th>
                 <th className="px-4 py-2 text-right">Preço</th>
                 {costs && <th className="px-4 py-2 text-right">Margem</th>}
@@ -60,12 +61,15 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                     </td>
                     <td data-label="Categoria" className="px-4 py-2 text-slate-600">{r.category ?? ""}</td>
                     <td data-label="Código" className="px-4 py-2">{r.sku ?? r.barcode}</td>
-                    <td data-label="Preço" className="px-4 py-2 text-right">{r.sellable ? formatMoney(r.priceCents) : "—"}</td>
+                    <td data-label="Preço" className="px-4 py-2 text-right whitespace-nowrap">
+                      {r.sellable ? formatMoney(r.priceCents) : "—"}
+                      {r.sellable && <span className="text-xs text-slate-500"> / {r.unit}</span>}
+                    </td>
                     {costs && (
                       <td data-label="Margem" className="px-4 py-2 text-right text-slate-600">{r.sellable ? formatPct(margin(r.priceCents, r.costCents).marginPct) : ""}</td>
                     )}
                     <td data-label="Estoque" className={`px-4 py-2 text-right ${low ? "font-medium text-red-600" : ""}`}>
-                      {formatQuantity(r.stockQty)} {r.unit}
+                      <Qty value={r.stockQty} unit={r.unit} />
                     </td>
                     <td data-label="Situação" className="px-4 py-2">
                       <Badge active={r.active} />

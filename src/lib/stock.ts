@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { addDaysISO } from "./finance";
 import { isValidDocument, normalizeCnpj, onlyDigits, parseMoneyToCents, parseQuantity, todayISO } from "./format";
+import { isMeasured } from "./units";
 
 /**
  * Regras de estoque, compras e produção sem acesso a banco (testáveis).
@@ -162,7 +163,7 @@ export function suggestedPurchaseQty(stockQty: string | number, minStock: string
   const min = toMilli(minStock);
   // Sem mínimo definido, só repõe o que ficou negativo.
   const need = Math.max(0, (min > 0 ? 2 * min : 0) - toMilli(stockQty));
-  const fractional = ["KG", "G", "L", "ML"].includes(unit.toUpperCase());
+  const fractional = isMeasured(unit);
   return fromMilli(fractional ? need : Math.ceil(need / 1000) * 1000);
 }
 

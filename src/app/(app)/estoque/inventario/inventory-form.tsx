@@ -4,10 +4,12 @@ import { memo, useActionState, useCallback, useMemo, useRef, useState } from "re
 import { flushSync } from "react-dom";
 import { confirmSubmit } from "@/components/confirm";
 import { Button, FormMessage, Input } from "@/components/ui";
+import { Qty, QtyInput } from "@/components/quantity";
 import { errorBeep, useScanner } from "@/components/use-scanner";
 import { findByCode } from "@/lib/scanner";
 import { formatQuantity, parseQuantity } from "@/lib/format";
 import { normalizeText } from "@/lib/search";
+import { unitName } from "@/lib/units";
 import { inventoryAction } from "../actions";
 import { SignedQty } from "../tabs";
 
@@ -92,7 +94,7 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
           <thead className="bg-slate-50 text-slate-600">
             <tr>
               <th className="px-4 py-2">Produto</th>
-              <th className="px-4 py-2">Categoria</th>
+              <th className="hidden px-4 py-2 sm:table-cell">Categoria</th>
               <th className="px-4 py-2 text-right">No sistema</th>
               <th className="w-40 px-4 py-2">Contado</th>
               <th className="px-4 py-2 text-right">Diferença</th>
@@ -146,14 +148,14 @@ const InventoryRow = memo(function InventoryRow({
       <td data-main className="px-4 py-2">{r.name}</td>
       <td data-label="Categoria" className="px-4 py-2 text-slate-600">{r.category}</td>
       <td data-label="No sistema" className="px-4 py-2 text-right">
-        {formatQuantity(r.stockQty)} {r.unit}
+        <Qty value={r.stockQty} unit={r.unit} />
       </td>
       <td data-label="Contado" className="px-4 py-2">
-        <Input
+        <QtyInput
           name={`count_${r.id}`}
-          aria-label={`Contado de ${r.name}`}
-          inputMode="decimal"
-          className="w-full"
+          unit={r.unit}
+          aria-label={`Contado de ${r.name} em ${unitName(r.unit)}`}
+          className="min-w-32"
           value={value}
           onChange={(e) => onChange(r.id, e.target.value)}
         />
