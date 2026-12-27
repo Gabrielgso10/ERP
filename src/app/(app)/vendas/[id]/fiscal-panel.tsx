@@ -116,7 +116,7 @@ function CancelDoc({ doc, saleId }: { doc: PanelDoc; saleId: string }) {
   return (
     <form action={action} className="mt-2 flex flex-wrap items-end gap-2">
       <Field label="Justificativa (mín. 15 caracteres)" name="reason" error={state.errors?.reason} className="min-w-64 flex-1">
-        <Input name="reason" minLength={15} maxLength={255} required />
+        <Input name="reason" defaultValue={state.values?.reason} minLength={15} maxLength={255} required />
       </Field>
       <Button variant="danger" disabled={pending}>
         {pending ? "Cancelando..." : "Confirmar cancelamento"}

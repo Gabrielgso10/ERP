@@ -14,7 +14,7 @@ export function CancelSaleForm({ id }: { id: string }) {
       className="flex flex-wrap items-end gap-2"
     >
       <Field label="Motivo do cancelamento" name="reason" error={state.errors?.reason} className="min-w-64 flex-1">
-        <Input name="reason" required minLength={3} />
+        <Input name="reason" defaultValue={state.values?.reason} required minLength={3} />
       </Field>
       <Button variant="danger" disabled={pending}>
         {pending ? "Cancelando..." : "Cancelar venda"}
