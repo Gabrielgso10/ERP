@@ -95,7 +95,7 @@ Pré-requisitos: Node 22+ e Docker (ou um Postgres próprio).
 ```bash
 cp .env.example .env          # ajuste AUTH_SECRET
 docker compose up -d          # sobe o Postgres
-npm install                   # sem Java instalado: npm ci --ignore-scripts && npm rebuild libxmljs2 esbuild
+npm ci                        # não precisa de Java (ver vendor/xsd-schema-validator-stub)
 npm run db:migrate            # cria as tabelas
 npm run dev                   # http://localhost:3000
 ```

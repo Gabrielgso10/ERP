@@ -1,0 +1,8 @@
+{
+  "name": "xsd-schema-validator",
+  "version": "0.7.0-stub.1",
+  "description": "Substituto local do xsd-schema-validator: o ERP valida o XML das notas em JavaScript (libxmljs2), então o helper Java nunca é usado e não precisa ser compilado na instalação.",
+  "main": "index.js",
+  "license": "MIT",
+  "private": true
+}

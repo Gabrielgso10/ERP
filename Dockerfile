@@ -8,10 +8,10 @@ WORKDIR /app
 # Se o apt não estiver disponível, segue: o npm baixa o binário pronto (x64 e arm64).
 RUN (apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
   && rm -rf /var/lib/apt/lists/*) || echo "apt indisponível: usando binários prontos"
-COPY package.json package-lock.json ./
-# --ignore-scripts: o xsd-schema-validator (dependência da lib fiscal) tenta compilar um helper Java
-# na instalação, mas usamos a validação em JavaScript. Depois roda só os scripts que importam.
-RUN npm ci --ignore-scripts && npm rebuild libxmljs2 esbuild
+# vendor/: substituto do xsd-schema-validator (validação em JavaScript, sem JDK na instalação).
+COPY package.json package-lock.json .npmrc ./
+COPY vendor ./vendor
+RUN npm ci
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /app

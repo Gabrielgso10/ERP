@@ -35,8 +35,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # --ignore-scripts: o validador XSD da lib fiscal tenta compilar um helper Java que não usamos.
-      - run: npm ci --ignore-scripts && npm rebuild libxmljs2 esbuild
+      # Instalação limpa, sem JDK: o validador XSD em Java foi trocado por vendor/xsd-schema-validator-stub.
+      - run: npm ci
       - run: npm run lint
       - run: npm test
       - run: npm run db:migrate:prod
