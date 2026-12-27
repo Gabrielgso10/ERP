@@ -311,3 +311,18 @@ export function paraContingenciaOffline(payload: Json, quando: Date, justificati
 export function erroDeComunicacao(mensagem: string): boolean {
   return /ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ECONNRESET|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|socket hang up|timeout|Network Error|status code (5\d\d|403|408|429)\b/i.test(mensagem);
 }
+
+/**
+ * Mensagem para recusa na transmissão da contingência. Duplicidade (204/539) quase sempre quer dizer que a
+ * primeira tentativa, a que "falhou", chegou à SEFAZ: a nota certa é a que está lá.
+ */
+export function contingencyRejection(message: string): string {
+  const dup = /^(204|539)\b/.test(message.trim());
+  if (dup) {
+    const key = message.match(/\d{44}/)?.[0];
+    return `A SEFAZ já tem uma nota com este número (${message.trim()}). A primeira tentativa provavelmente chegou lá${
+      key ? `: consulte a chave ${key}` : ": consulte a nota pelo número"
+    } no portal da SEFAZ. Se estiver autorizada, ela é a nota válida desta venda; esta contingência fica sem efeito.`.slice(0, 1000);
+  }
+  return `Recusada na transmissão da contingência: ${message}. Corrija e emita de novo.`.slice(0, 1000);
+}

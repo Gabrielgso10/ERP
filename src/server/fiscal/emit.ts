@@ -3,7 +3,15 @@ import { randomInt } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FiscalDocument, FiscalKind } from "@/db/schema";
-import { erroDeComunicacao, montarDps, montarNfce, paraContingenciaOffline, validarJustificativa, type Json } from "@/lib/fiscal/emissor";
+import {
+  contingencyRejection,
+  erroDeComunicacao,
+  montarDps,
+  montarNfce,
+  paraContingenciaOffline,
+  validarJustificativa,
+  type Json,
+} from "@/lib/fiscal/emissor";
 import {
   fiscalProblems,
   itemsMissingNcm,
@@ -327,7 +335,7 @@ export async function transmitContingency(session: { companyId: string }, docId?
       update =
         r.status === "autorizado"
           ? { ...r, message: `Autorizada depois da contingência. ${r.message ?? ""}`.trim() }
-          : { ...r, xml: doc.xml, qrCodeUrl: doc.qrCodeUrl, status: "rejeitado", message: `Recusada na transmissão da contingência: ${r.message}. Corrija e emita de novo.` };
+          : { ...r, xml: doc.xml, qrCodeUrl: doc.qrCodeUrl, status: "rejeitado", message: contingencyRejection(r.message ?? "") };
     } catch (err) {
       // Exceção (rede, validação local, certificado) não é recusa da SEFAZ: a nota continua
       // em contingência, valendo para o cliente, e o motivo fica registrado para corrigir.

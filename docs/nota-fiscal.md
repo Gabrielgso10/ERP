@@ -60,6 +60,8 @@ contingência (`dhCont`) e justificativa (`xJust`). A nota é assinada, o cupom 
 - Resultado: autorizada ganha protocolo; recusada pela SEFAZ fica **Rejeitada** com o motivo (corrigir e emitir de
   novo); se a transmissão falhar por rede ou erro local, a nota continua em contingência com o motivo anotado.
 - Rejeição comum que não é falha de rede (ex.: CNPJ inválido) não entra em contingência: aparece como rejeitada.
+- Duplicidade (204/539) na transmissão: a mensagem explica que a primeira tentativa provavelmente chegou à SEFAZ e
+  mostra a chave para consulta. A biblioteca não tem consulta por chave, então a conferência é manual no portal.
 - Para retransmitir, o sistema usa o XML assinado guardado (o JSON do banco não serve, porque o `jsonb` reordena
   os grupos). O conversor da biblioteca devolve `tpEmis` como texto; `contingencyPayloadFromXml` corrige isso.
 - Testado: emissão em contingência e tentativa de transmissão com a SEFAZ inacessível (e2e). **Falta** validar a

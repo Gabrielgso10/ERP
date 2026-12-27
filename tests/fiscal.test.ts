@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dataHoraBrasilia, erroDeComunicacao, montarDps, montarNfce, paraContingenciaOffline, ratearDesconto, validarJustificativa } from "@/lib/fiscal/emissor";
+import { contingencyRejection, dataHoraBrasilia, erroDeComunicacao, montarDps, montarNfce, paraContingenciaOffline, ratearDesconto, validarJustificativa } from "@/lib/fiscal/emissor";
 import {
   allocatePayments,
   fiscalProblems,
@@ -241,5 +241,11 @@ describe("contingência off-line da NFC-e", () => {
     expect(erroDeComunicacao("getaddrinfo EAI_AGAIN nfce.fazenda.sp.gov.br")).toBe(true);
     expect(erroDeComunicacao("Rejeição: CNPJ do emitente inválido")).toBe(false);
     expect(erroDeComunicacao("Request failed with status code 400")).toBe(false);
+  });
+  it("duplicidade na transmissão explica que a primeira tentativa vale", () => {
+    const key = "35261211222333000181650010000000011000000019";
+    expect(contingencyRejection(`539 - Rejeição: Duplicidade de NF-e com diferença na Chave de Acesso [chNFe: ${key}]`)).toContain(`consulte a chave ${key}`);
+    expect(contingencyRejection("204 - Rejeição: Duplicidade de NF-e")).toContain("consulte a nota pelo número");
+    expect(contingencyRejection("225 - Rejeição: Falha no Schema XML")).toMatch(/^Recusada na transmissão/);
   });
 });
