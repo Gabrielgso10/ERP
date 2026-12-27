@@ -46,8 +46,16 @@ O script inicia um PostgreSQL 16 descartável sem rede externa, portas publicada
 do projeto. Usa autenticação local de confiança apenas nesse contêiner isolado. Aplica os
 arquivos SQL de `drizzle/`, cria duas empresas com o mesmo SKU e preços e saldos diferentes,
 gera um arquivo no formato customizado e restaura em outra base. Compara as contagens de
-tabelas e restrições, os vínculos e os valores. Depois altera os saldos da cópia e repete a
-restauração. Por fim, exige que um arquivo truncado falhe sem perder os dados anteriores.
+tabelas e restrições e confere o vínculo da venda com empresa, caixa, produto e nota.
+As empresas compartilham a série e o número da nota, mas têm valores e sequências
+fiscais diferentes. A conferência inclui pagamentos divididos entre Pix e dinheiro,
+o JSON de envio e uma tentativa de cancelamento pendente.
+
+Somente na cópia descartável, o script altera saldos, remove pagamentos e modifica os
+registros fiscais antes de repetir a restauração. Depois avança a numeração fiscal em dez
+posições e tenta restaurar um arquivo truncado. A falha deve preservar essa numeração mais
+recente e os demais dados. Essa alteração serve exclusivamente para testar a reversão da
+transação. Não a execute em uma base operacional.
 Exija a mensagem de sucesso e código de saída zero. O contêiner é removido ao sair.
 O ensaio não acessa a pilha do Compose nem valida arquivos de backup existentes, o histórico
 do migrador, certificados, chaves ou o volume fiscal.
