@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { Button, ButtonLink, Card, Field, FormMessage, Input } from "@/components/ui";
+import { UnitTag } from "@/components/quantity";
 import { formatMoney, formatQuantity, parseQuantity } from "@/lib/format";
 import { formatPct, lineCents, margin, priceForMargin, recipeCost } from "@/lib/stock";
 import { saveRecipeAction } from "./actions";
@@ -101,7 +102,7 @@ export function RecipeForm({
                     <td className="px-3 py-2 align-top">
                       <div className="flex items-center gap-1">
                         <Input aria-label="Quantidade" inputMode="decimal" className="w-full" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} />
-                        <span className="text-xs text-slate-500">{ing?.unit}</span>
+                        {ing && <UnitTag unit={ing.unit} />}
                       </div>
                       {ing && ["KG", "L"].includes(ing.unit) && q && Number(q) < 1 && (
                         <p className="mt-1 text-xs text-slate-500">= {formatQuantity(Number(q) * 1000)} {ing.unit === "KG" ? "g" : "ml"}</p>
