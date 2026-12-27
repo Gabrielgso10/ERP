@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
+import { secretProblem } from "./secrets";
 
 /**
  * Sessão em cookie httpOnly assinado (JWT HS256). Arquivo sem dependências
@@ -19,9 +20,8 @@ export type SessionPayload = {
 /** Chave que assina os cookies do sistema. */
 export function getKey() {
   const secret = process.env.AUTH_SECRET;
-  if (!secret || secret.length < 16) {
-    throw new Error("AUTH_SECRET não definido (mínimo 16 caracteres). Veja .env.example.");
-  }
+  const problem = secretProblem("AUTH_SECRET", secret);
+  if (problem) throw new Error(problem);
   return new TextEncoder().encode(secret);
 }
 

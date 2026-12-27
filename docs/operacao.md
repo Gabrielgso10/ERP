@@ -38,7 +38,7 @@ executou.
    pg_restore --list backups/antes-SHA.dump > /dev/null && tar tzf backups/fiscal-antes-SHA.tgz | head
    sha256sum backups/antes-SHA.dump backups/fiscal-antes-SHA.tgz > backups/antes-SHA.sha256
    ```
-   O `tar tzf` deve listar as pastas das empresas (`autorizados`, `retornos`, `logs`) se já houve envio real.
+   O `tar tzf` deve listar as pastas das empresas (`autorizados`, `retornos`) se já houve envio real.
    Confirme que as três chaves do `.env` (`POSTGRES_PASSWORD`, `AUTH_SECRET`, `FISCAL_SECRET`) estão no gerenciador
    de senhas. Copie os três arquivos para fora do servidor. Na primeira atualização com dados reais, faça antes o
    ensaio de "Recuperação de uma cópia autorizada" com esse backup.
@@ -68,7 +68,7 @@ Migrações atuais: `drizzle/0000` a `drizzle/0018` (0016: desfazer sangria/supr
 - `https://SEU_DOMINIO/api/health` responde `{"ok":true}` quando app e banco estão bem. Cadastre num monitor grátis
   (ex.: UptimeRobot) para receber alerta por e-mail.
 - Logs: `docker compose -f docker-compose.prod.yml logs -f app`.
-- Logs e XMLs de retorno do emissor fiscal ficam no volume `fiscal-data` (`/app/data/fiscal`).
+- XMLs autorizados e de retorno do emissor fiscal ficam no volume `fiscal-data` (`/app/data/fiscal`).
 
 ## Backup e restauração
 
@@ -120,11 +120,28 @@ as chaves guardadas e o volume fiscal quando necessário.
 ## Segurança já ligada
 
 - Senhas com bcrypt; mínimo 8 caracteres com letras e números.
-- Bloqueio de login após 5 erros no mesmo e-mail (ou 30 no mesmo IP) em 15 minutos.
+  Combinações óbvias (`senha123`, `padaria2026`) são recusadas ao criar ou trocar a senha.
+- Bloqueio de login em 15 minutos: 5 erros no mesmo e-mail a partir do mesmo endereço, 15 no mesmo e-mail somando
+  todos os endereços, ou 30 no mesmo endereço. A troca de senha também limita os erros na senha atual (5).
+- Até 10 contas novas por hora do mesmo endereço (`SIGNUP_LIMIT_PER_HOUR` muda o limite, por exemplo num treinamento).
+- Senha provisória só abre a tela de criar a senha: nenhuma outra tela, ação ou arquivo responde antes disso.
 - Sessão revogável: trocar senha, mudar papel ou desativar alguém derruba as sessões dessa pessoa na hora.
 - Cada consulta filtra pela empresa da sessão (multiempresa); a empresa nunca vem do formulário.
-- Cabeçalhos HTTP: CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`.
-- Certificado A1, senha e CSC cifrados com AES-256-GCM.
+- Cabeçalhos HTTP: CSP com nonce por requisição (só rodam os scripts do próprio sistema), HSTS no Caddy, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`.
+- Certificado A1, senha e CSC cifrados com AES-256-GCM. O log em arquivo da biblioteca fiscal fica desligado.
+- O servidor não sobe em produção com as chaves de exemplo do repositório.
+- Arquivos criados pelo app (XMLs) e backups do banco só podem ser lidos pelo usuário que os criou.
+- O contêiner do app roda sem privilégios de sistema.
+
+### Ao atualizar uma instalação anterior a esta versão
+
+- Se o `.env` ainda tiver `AUTH_SECRET` ou `FISCAL_SECRET` com o texto de exemplo, gere chaves novas
+  (`openssl rand -base64 32`). Trocar `AUTH_SECRET` desconecta todos; trocar `FISCAL_SECRET` (ou `AUTH_SECRET`, se
+  `FISCAL_SECRET` estiver vazio) exige enviar de novo o certificado e o CSC.
+- Se já houve emissão em homologação ou produção, o app apaga sozinho os logs antigos do emissor fiscal
+  (`logs/*.jsonl` no volume fiscal). Apague também as cópias antigas desse volume, ou guarde-as com o mesmo cuidado do
+  certificado: elas trazem esses logs. Se alguma cópia saiu do seu controle, revogue o certificado A1 na certificadora.
+- Os backups antigos em `./backups` continuam com a permissão anterior: `sudo chmod 600 backups/*`.
 
 ## Testar localmente sem HTTPS
 

@@ -173,10 +173,27 @@ export function validateMemberChange(
   return null;
 }
 
+/** Palavras que, seguidas de uma data ou sequência, são as primeiras senhas que alguém tenta. */
+const COMMON_WORDS = new Set(
+  ("senha senhas minhasenha password passw qwerty asdfgh abc abcd admin administrador mudar teste brasil deus deusefiel jesus amor teamo " +
+    "flamengo corinthians palmeiras saopaulo santos vasco gremio cruzeiro padaria salao barbearia loja caixa gerente").split(" "),
+);
+
+function isCommonPassword(password: string): boolean {
+  const bare = password
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[^a-z0-9]/g, "");
+  const [, word, digits] = bare.match(/^(.*?)(\d*)$/)!;
+  if (COMMON_WORDS.has(word)) return digits.length <= 4 || "01234567890123456789".includes(digits) || /^(\d+)\1+$/.test(digits);
+  return /^(1234567?8?9?0?[a-z]{1,3}|1q2w3e4r(5t)?|a1b2c3d4)$/.test(bare);
+}
+
 /** Regras mínimas de senha (as mesmas do cadastro). */
 export function passwordProblem(password: string): string | null {
   if (password.length < 8) return "A senha precisa ter pelo menos 8 caracteres";
   if (password.length > 200) return "Senha muito longa";
   if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return "Use letras e números na senha";
+  if (isCommonPassword(password)) return "Essa senha é muito fácil de adivinhar. Escolha outra";
   return null;
 }

@@ -1,28 +1,12 @@
 import type { NextConfig } from "next";
 
-// Cabeçalhos de segurança em todas as respostas.
+// Cabeçalhos de segurança em todas as respostas. A Content-Security-Policy sai do src/proxy.ts (nonce por requisição).
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-  {
-    key: "Content-Security-Policy",
-    // Next precisa de inline para hidratação; nada de scripts de terceiros.
-    value: [
-      "default-src 'self'",
-      "script-src 'self' 'unsafe-inline'" + (process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""),
-      "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
-      "font-src 'self' data:",
-      "connect-src 'self'",
-      "frame-ancestors 'none'",
-      "form-action 'self'",
-      "base-uri 'self'",
-      "object-src 'none'",
-    ].join("; "),
-  },
 ];
 
 // ERP é 100% dinâmico (dados por empresa/usuário), então não usamos

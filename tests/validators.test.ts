@@ -34,7 +34,7 @@ describe("serviço", () => {
 
 describe("cadastro", () => {
   it("normaliza e-mail", () => {
-    const r = signupSchema.parse({ companyName: "Padaria X", segment: "padaria", name: "Ana", email: " ANA@X.COM ", password: "senha1234" });
+    const r = signupSchema.parse({ companyName: "Padaria X", segment: "padaria", name: "Ana", email: " ANA@X.COM ", password: "balcao-7421" });
     expect(r.email).toBe("ana@x.com");
   });
 });

@@ -15,14 +15,14 @@ const u = schema.users;
 const roleField = z.enum(["owner", "admin", "staff"], { message: "Escolha o tipo de acesso" });
 
 const newMemberSchema = z.object({
-  name: z.string().trim().min(2, "Informe o nome"),
-  email: z.string().trim().toLowerCase().pipe(z.email("E-mail inválido")),
+  name: z.string().trim().min(2, "Informe o nome").max(120, "Nome muito longo"),
+  email: z.string().trim().toLowerCase().pipe(z.email("E-mail inválido").max(254, "E-mail muito longo")),
   role: roleField,
   password: passwordField,
 });
 
 const editMemberSchema = z.object({
-  name: z.string().trim().min(2, "Informe o nome"),
+  name: z.string().trim().min(2, "Informe o nome").max(120, "Nome muito longo"),
   role: roleField,
   active: z
     .string()

@@ -19,7 +19,7 @@ import type { FormState } from "@/lib/validators";
 /** Quem alcança a venda (ver saleScope) pode emitir a nota dela. */
 export async function emitDocumentAction(saleId: string, kind: "nfce" | "nfse"): Promise<FormState> {
   const session = await requireSession();
-  if (!isUuid(saleId) || !(await canReachSale(session, { saleId }))) return { message: "Venda não encontrada" };
+  if ((kind !== "nfce" && kind !== "nfse") || !isUuid(saleId) || !(await canReachSale(session, { saleId }))) return { message: "Venda não encontrada" };
   try {
     const doc = await emitForSale(session, saleId, kind);
     revalidatePath(`/vendas/${saleId}`);

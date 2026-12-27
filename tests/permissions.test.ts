@@ -49,7 +49,7 @@ describe("permissões da equipe", () => {
   it("senha com letras e números", () => {
     expect(passwordProblem("curta1")).toMatch(/8/);
     expect(passwordProblem("somenteletras")).toMatch(/letras e números/);
-    expect(passwordProblem("senha1234")).toBeNull();
+    expect(passwordProblem("balcao-7421")).toBeNull();
   });
 });
 

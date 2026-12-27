@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { rememberCompany } from "@/server/branding";
 import { createSession, destroySession, hashPassword, verifyPassword } from "@/server/auth";
-import { clientIp, loginLockMinutes, recordLoginAttempt } from "@/server/rate-limit";
+import { clientIp, lockMessage, loginSucceeded, reserveLogin, reserveSignup } from "@/server/rate-limit";
 import { formToObject, loginSchema, signupSchema, zodErrors, type FormState } from "@/lib/validators";
 
 // Hash de uma senha qualquer, usado quando o e-mail não existe (tempo de resposta igual).
@@ -21,6 +21,9 @@ export async function signupAction(_prev: FormState, form: FormData): Promise<Fo
   const parsed = signupSchema.safeParse(formToObject(form));
   if (!parsed.success) return { errors: zodErrors(parsed.error), values: withoutPassword(form) };
   const data = parsed.data;
+
+  const { lockMinutes } = await reserveSignup(await clientIp());
+  if (lockMinutes > 0) return { message: lockMessage(lockMinutes, "Muitas contas criadas neste endereço"), values: withoutPassword(form) };
 
   const [existing] = await db
     .select({ id: schema.users.id })
@@ -53,26 +56,20 @@ export async function loginAction(_prev: FormState, form: FormData): Promise<For
 
   const { email, password } = parsed.data;
   const ip = await clientIp();
-  const lock = await loginLockMinutes(email, ip);
-  if (lock > 0) {
-    return {
-      message: `Muitas tentativas erradas. Tente de novo em ${lock} minuto${lock > 1 ? "s" : ""}.`,
-      values: withoutPassword(form),
-    };
-  }
+  const attempt = await reserveLogin(email, ip);
+  if (attempt.lockMinutes > 0) return { message: lockMessage(attempt.lockMinutes), values: withoutPassword(form) };
 
   const [user] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
   // Compara mesmo sem usuário, para não revelar pelo tempo de resposta quais e-mails existem.
   const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !ok || !user.active) {
-    await recordLoginAttempt(email, ip, false);
     return {
       message: user && ok && !user.active ? "Seu acesso foi desativado. Fale com o dono da empresa." : "E-mail ou senha incorretos",
       values: withoutPassword(form),
     };
   }
 
-  await recordLoginAttempt(email, ip, true);
+  await loginSucceeded(email, ip, attempt);
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, user.id));
   await createSession(user);
   await rememberCompany(user.companyId);

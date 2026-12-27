@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { createSession, hashPassword, requireSession, verifyPassword } from "@/server/auth";
+import { createSession, hashPassword, requireSession, requireSignedIn, verifyPassword } from "@/server/auth";
+import { forgive, lockMessage, reservePasswordCheck } from "@/server/rate-limit";
 import { formToObject, passwordField, zodErrors, type FormState } from "@/lib/validators";
 
 const u = schema.users;
@@ -24,13 +25,16 @@ const changePasswordSchema = z
  * mantém este conectado com um cookie novo.
  */
 export async function changeOwnPassword(_prev: FormState, form: FormData): Promise<FormState> {
-  const session = await requireSession();
+  const session = await requireSignedIn();
   const parsed = changePasswordSchema.safeParse(formToObject(form));
   if (!parsed.success) return { errors: zodErrors(parsed.error) };
+  const attempt = await reservePasswordCheck(session.userId);
+  if (attempt.lockMinutes > 0) return { errors: { current: lockMessage(attempt.lockMinutes) } };
   const [user] = await db.select().from(u).where(eq(u.id, session.userId)).limit(1);
   if (!user || !(await verifyPassword(parsed.data.current, user.passwordHash))) {
     return { errors: { current: "Senha atual incorreta" } };
   }
+  await forgive(attempt);
   const [updated] = await db
     .update(u)
     .set({
@@ -47,7 +51,7 @@ export async function changeOwnPassword(_prev: FormState, form: FormData): Promi
 
 export async function updateOwnProfile(_prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
-  const parsed = z.object({ name: z.string().trim().min(2, "Informe seu nome") }).safeParse(formToObject(form));
+  const parsed = z.object({ name: z.string().trim().min(2, "Informe seu nome").max(120, "Nome muito longo") }).safeParse(formToObject(form));
   if (!parsed.success) return { errors: zodErrors(parsed.error) };
   await db.update(u).set({ name: parsed.data.name }).where(eq(u.id, session.userId));
   revalidatePath("/", "layout");

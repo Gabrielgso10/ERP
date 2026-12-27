@@ -1,22 +1,15 @@
 import "server-only";
 import { spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import type { FiscalSettings } from "@/db/schema";
 import { AMBIENTE, type ClienteNfce, type ClienteNfse } from "@/lib/fiscal/emissor";
 import { decrypt, decryptText } from "./crypto";
+import { workDir } from "./workdir";
 
 /**
  * Clientes reais da SEFAZ (NFC-e) e da Sefin Nacional (NFS-e), via NFeWizard (GPL-3.0, roda só
  * no servidor). Carregados sob demanda: quem só usa simulação nunca abre essas bibliotecas.
  */
-function workDir(companyId: string) {
-  const dir = path.join(process.env.FISCAL_DATA_DIR || path.join(tmpdir(), "erp-fiscal"), companyId);
-  mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
 let openssl: boolean | undefined;
 
 /** A biblioteca fiscal lê o certificado A1 com o programa `openssl`. A imagem Docker já o inclui. */
@@ -49,7 +42,8 @@ function baseConfig(s: FiscalSettings) {
   };
   const lib = {
     connection: { timeout: 30000 },
-    log: { exibirLogNoConsole: false, armazenarLogs: true, pathLogs: path.join(pasta, "logs") },
+    // Sem `log`, de propósito: com ele a biblioteca registra a configuração inteira, inclusive o
+    // certificado e a senha. Os erros já ficam na mensagem da nota.
     useForSchemaValidation: "validateSchemaJsBased" as const, // não precisa de Java
   };
   return { dfe, lib, ambiente: AMBIENTE[s.environment] };

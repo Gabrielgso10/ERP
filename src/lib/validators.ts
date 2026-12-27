@@ -12,6 +12,7 @@ import { passwordProblem } from "./permissions";
 const optText = z
   .string()
   .trim()
+  .max(2000, "Texto muito longo (máximo 2.000 caracteres)")
   .transform((v) => (v === "" ? null : v))
   .nullable()
   .optional()
@@ -58,19 +59,19 @@ export const passwordField = z.string().superRefine((v, ctx) => {
 });
 
 export const signupSchema = z.object({
-  companyName: z.string().trim().min(2, "Informe o nome da empresa"),
-  name: z.string().trim().min(2, "Informe seu nome"),
-  email: z.string().trim().toLowerCase().pipe(z.email("E-mail inválido")),
+  companyName: z.string().trim().min(2, "Informe o nome da empresa").max(200, "Nome muito longo"),
+  name: z.string().trim().min(2, "Informe seu nome").max(200, "Nome muito longo"),
+  email: z.string().trim().toLowerCase().max(254, "E-mail muito longo").pipe(z.email("E-mail inválido")),
   password: passwordField,
 });
 
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email("E-mail inválido")),
-  password: z.string().min(1, "Informe a senha"),
+  email: z.string().trim().toLowerCase().max(254, "E-mail muito longo").pipe(z.email("E-mail inválido")),
+  password: z.string().min(1, "Informe a senha").max(200, "Senha muito longa"),
 });
 
 export const customerSchema = z.object({
-  name: z.string().trim().min(2, "Informe o nome"),
+  name: z.string().trim().min(2, "Informe o nome").max(200, "Nome muito longo"),
   document: z
     .string()
     .optional()
@@ -99,7 +100,7 @@ export const customerSchema = z.object({
 });
 
 export const productSchema = z.object({
-  name: z.string().trim().min(2, "Informe o nome"),
+  name: z.string().trim().min(2, "Informe o nome").max(200, "Nome muito longo"),
   sku: optText,
   barcode: optText.transform((v) => (v ? onlyDigits(v) || null : null)),
   unit: z.string().trim().toUpperCase().min(1).max(6).default("UN"),
@@ -122,7 +123,7 @@ export const productSchema = z.object({
 });
 
 export const serviceSchema = z.object({
-  name: z.string().trim().min(2, "Informe o nome"),
+  name: z.string().trim().min(2, "Informe o nome").max(200, "Nome muito longo"),
   price: money("Preço"),
   durationMin: z.coerce
     .number({ message: "Duração inválida" })
