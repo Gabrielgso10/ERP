@@ -99,6 +99,13 @@
       "when": 1798360031067,
       "tag": "0013_cancelamento_fiscal",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798384403977,
+      "tag": "0014_conferencia_manual",
+      "breakpoints": true
     }
   ]
 }

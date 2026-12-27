@@ -72,8 +72,9 @@ test("gestão vê cancelamento pendente sem botão de reenvio nem cancelamento c
   await db.connect();
   try {
     await db.query(`insert into fiscal_documents
-      (company_id, sale_id, kind, environment, status, series, number, total_cents, needs_check, message)
-      select s.company_id, s.id, f.kind::fiscal_kind, 'homologacao', f.status::fiscal_status, '1', f.n, s.total_cents, f.pending, f.msg
+      (company_id, sale_id, kind, environment, status, series, number, total_cents, needs_check, message, cancel_event)
+      select s.company_id, s.id, f.kind::fiscal_kind, 'homologacao', f.status::fiscal_status, '1', f.n, s.total_cents, f.pending, f.msg,
+        case when f.n = 1 then '{"tipo":"110111"}'::jsonb end
       from sales s join users u on u.company_id=s.company_id cross join (values
         ('nfce','autorizado',1,true,'Cancelamento sem confirmação.'),
         ('nfce','erro',2,true,'Substituída'),
@@ -84,9 +85,21 @@ test("gestão vê cancelamento pendente sem botão de reenvio nem cancelamento c
   }
   await page.reload();
   await expect(page.getByText("Cancelamento sem confirmação.")).toBeVisible();
-  await expect(page.getByText(/A ausência na consulta não libera/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Não consta na SEFAZ" })).toHaveCount(0);
-  await expect(page.getByText(/Cancelamento por substituição indisponível/)).toBeVisible();
-  await expect(page.getByText(/Cancelamento de NFS-e indisponível/)).toBeVisible();
   await expect(page.getByRole("button", { name: /Cancelar nota|Está autorizada: cancelar/ })).toHaveCount(0);
+  // A gestão registra o resultado da consulta pública; cada situação mostra só os resultados que valem para ela.
+  const check = page.getByRole("button", { name: "Registrar conferência na SEFAZ" });
+  await expect(check).toHaveCount(2);
+  await expect(page.getByText(/cancele pelo portal da SEFAZ \(substituição\)/)).toBeVisible();
+  await page.getByRole("listitem").filter({ hasText: "NFC-e nº 1" }).getByRole("button", { name: "Registrar conferência na SEFAZ" }).click();
+  await expect(page.locator('select[name="result"] option')).toHaveText(["Consta cancelada", "Cancelamento não consta"]);
+  await page.selectOption('select[name="result"]', "cancelamento_nao_registrado");
+  await expect(page.locator('input[name="protocol"]')).toHaveCount(0);
+  await page.fill('input[name="justification"]', "Consultado no portal da SEFAZ em 27/12, sem evento");
+  await page.getByRole("button", { name: "Registrar", exact: true }).click();
+  await expect(page.getByText(/Cancelamento não consta na SEFAZ/)).toBeVisible();
+  await expect(check).toHaveCount(1);
+  await expect(page.getByText(/Cancelamento de NFS-e indisponível/)).toBeVisible();
+  // Liberada a tentativa, o cancelamento comum volta para a nota autorizada.
+  await expect(page.getByRole("button", { name: "Cancelar nota" })).toHaveCount(1);
 });

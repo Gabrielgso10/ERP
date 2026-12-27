@@ -7,7 +7,9 @@ import {
   contingencyWithNewNumber,
   emitForSale,
   FiscalError,
+  recordManualCheck,
   retryUncertain,
+  type ManualCheck,
   transmitContingency,
 } from "@/server/fiscal/emit";
 import { isUuid } from "@/lib/ids";
@@ -102,4 +104,27 @@ export async function contingencyNewNumberAction(docId: string): Promise<FormSta
   const session = await requireSession();
   if (!isUuid(docId)) return { message: "Nota não encontrada" };
   return run(() => contingencyWithNewNumber(session, docId));
+}
+
+/** Conferência manual registrada pela gestão depois de consultar a chave no portal oficial. */
+export async function manualCheckAction(docId: string, saleId: string, _prev: FormState, form: FormData): Promise<FormState> {
+  const session = await requireManager();
+  if (!isUuid(docId)) return { message: "Nota não encontrada" };
+  const result = String(form.get("result") ?? "");
+  const justification = String(form.get("justification") ?? "");
+  const protocol = String(form.get("protocol") ?? "");
+  let input: ManualCheck;
+  if (result === "autorizada" || result === "cancelada") input = { result, protocol, justification };
+  else if (result === "nao_consta" || result === "cancelamento_nao_registrado") input = { result, justification };
+  else return { message: "Escolha o resultado da conferência." };
+  try {
+    await recordManualCheck(session, docId, input);
+    revalidatePath(`/vendas/${saleId}`);
+    refresh();
+    return { ok: true, message: "Conferência registrada." };
+  } catch (err) {
+    if (err instanceof FiscalError) return { message: err.message };
+    console.error(err);
+    return { message: "Erro inesperado ao registrar a conferência." };
+  }
 }

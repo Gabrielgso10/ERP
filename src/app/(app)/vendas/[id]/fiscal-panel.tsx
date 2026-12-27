@@ -8,6 +8,7 @@ import {
   cancelDocumentAction,
   contingencyNewNumberAction,
   emitDocumentAction,
+  manualCheckAction,
   retryUncertainAction,
   transmitContingencyAction,
 } from "./fiscal-actions";
@@ -26,7 +27,63 @@ export type PanelDoc = {
   createdAt: string;
   cancelReason: string | null;
   needsCheck: boolean;
+  /** Resultados que a gestão pode registrar depois de consultar a chave (vazio quando não há conferência). */
+  checkOptions: string[];
 };
+
+const CHECK_LABELS: Record<string, string> = {
+  autorizada: "Consta autorizada",
+  cancelada: "Consta cancelada",
+  nao_consta: "Não consta na SEFAZ",
+  cancelamento_nao_registrado: "Cancelamento não consta",
+};
+
+function ManualCheck({ doc, saleId }: { doc: PanelDoc; saleId: string }) {
+  const [open, setOpen] = useState(false);
+  const [result, setResult] = useState(doc.checkOptions[0] ?? "");
+  const [state, action, pending] = useActionState(manualCheckAction.bind(null, doc.id, saleId), {});
+  if (!open) {
+    return (
+      <button type="button" className="text-xs font-medium text-slate-800 underline" onClick={() => setOpen(true)}>
+        Registrar conferência na SEFAZ
+      </button>
+    );
+  }
+  const needsProtocol = result === "autorizada" || result === "cancelada";
+  return (
+    <form action={action} className="mt-2 w-full space-y-2 rounded-md border border-slate-200 p-3">
+      <p className="text-xs text-slate-600">
+        Consulte a chave no portal da SEFAZ e registre o que aparece lá. Fica gravado quem registrou, quando e a justificativa.
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Resultado da consulta" name="result">
+          <select
+            name="result"
+            value={result}
+            onChange={(e) => setResult(e.target.value)}
+            className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+          >
+            {doc.checkOptions.map((o) => (
+              <option key={o} value={o}>
+                {CHECK_LABELS[o] ?? o}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {needsProtocol && (
+          <Field label={result === "cancelada" ? "Protocolo do cancelamento" : "Protocolo de autorização"} name="protocol">
+            <Input name="protocol" inputMode="numeric" pattern="[123][0-9]{14}" required />
+          </Field>
+        )}
+        <Field label="Justificativa (data e onde consultou)" name="justification" className="min-w-64 flex-1">
+          <Input name="justification" minLength={15} maxLength={500} required />
+        </Field>
+        <Button disabled={pending}>{pending ? "Registrando..." : "Registrar"}</Button>
+      </div>
+      <FormMessage message={state.message} ok={state.ok} />
+    </form>
+  );
+}
 
 function label(doc: PanelDoc) {
   if (!doc.needsCheck) return doc.statusLabel;
@@ -163,11 +220,11 @@ export function FiscalPanel({
                     </button>
                   </>
                 )}
-                {doc.needsCheck && ["processando", "erro"].includes(doc.status) && canCancel && (
-                  <span>A ausência na consulta não libera o número. Mantenha a nota em conferência.</span>
-                )}
+                {canCancel && doc.checkOptions.length > 0 && <ManualCheck doc={doc} saleId={saleId} />}
                 {doc.needsCheck && doc.status === "erro" && canCancel && (
-                  <span>Cancelamento por substituição indisponível. Confira as duas chaves com a gestão.</span>
+                  <span className="text-xs text-slate-600">
+                    Se esta nota constar autorizada, cancele pelo portal da SEFAZ (substituição) e registre aqui.
+                  </span>
                 )}
                 {doc.kind === "nfse" && doc.status === "autorizado" && canCancel && (
                   <span>Cancelamento de NFS-e indisponível. Consulte o portal emissor.</span>

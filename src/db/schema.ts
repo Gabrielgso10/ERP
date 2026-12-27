@@ -819,6 +819,8 @@ export const fiscalDocuments = pgTable(
     sendingUntil: timestamp("sending_until", { withTimezone: true }),
     /** Tentativa de cancelamento fiscal. Sem protocolo, exige conciliação antes de outro envio. */
     cancelEvent: jsonb("cancel_event"),
+    /** Conferências manuais e recusas registradas: quem, quando, resultado, protocolo e justificativa. */
+    checkLog: jsonb("check_log").$type<Record<string, unknown>[]>().notNull().default([]),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     canceledAt: timestamp("canceled_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),

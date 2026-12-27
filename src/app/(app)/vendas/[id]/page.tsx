@@ -7,7 +7,7 @@ import { isUuid } from "@/lib/ids";
 import { paymentLabel } from "@/lib/sales";
 import { CancelSaleForm } from "./cancel-form";
 import { FiscalPanel } from "./fiscal-panel";
-import { listSaleDocuments } from "@/server/fiscal/emit";
+import { listSaleDocuments, manualCheckOptions } from "@/server/fiscal/emit";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { FISCAL_ENV_SHORT, FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
 import { isManager } from "@/lib/permissions";
@@ -162,6 +162,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             createdAt: formatDateTime(d.createdAt),
             cancelReason: d.cancelReason,
             needsCheck: d.needsCheck,
+            checkOptions: manualCheckOptions(d),
           }))}
         />
       </div>

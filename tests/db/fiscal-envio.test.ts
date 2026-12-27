@@ -175,6 +175,57 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     expect((await emit.emitForSale(session, saleId, "nfce")).id).toBe(doc.id);
   });
 
+  it("recusa explícita do cancelamento (501) libera nova tentativa e fica registrada", async () => {
+    const { session, saleId } = await newSale();
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    cancelar = async (p) => retorno(p, { cStat: "501", xMotivo: "Rejeição: Prazo de cancelamento superior ao previsto" });
+    await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/recusado pela SEFAZ: 501/);
+    const [after] = await docs(saleId);
+    expect(after).toMatchObject({ status: "autorizado", needsCheck: false, cancelEvent: null });
+    expect(after.checkLog).toEqual([expect.objectContaining({ resultado: "recusado", cStat: "501" })]);
+    cancelar = async (p) => retorno(p);
+    expect((await emit.cancelDocument(session, doc.id, motivo)).status).toBe("cancelado");
+  });
+
+  it("conferência manual: gestão registra o que a consulta pública mostra, com regras e histórico", async () => {
+    const owner = (s: { companyId: string; userId: string }) => ({ ...s, name: "Dona" });
+    const justification = "Consultado no portal da SEFAZ-SP em 27/12 às 10h";
+    // Sem resposta: "não consta" só depois de 30 minutos; "consta autorizada" exige protocolo.
+    const a = await newSale();
+    autorizacao = fail("ETIMEDOUT");
+    const uncertain = await emit.emitForSale(a.session, a.saleId, "nfce");
+    expect(emit.manualCheckOptions(uncertain)).toEqual(["autorizada", "nao_consta"]);
+    await expect(emit.recordManualCheck(owner(a.session), uncertain.id, { result: "nao_consta", justification })).rejects.toThrow(/30 minutos/);
+    await expect(emit.recordManualCheck(owner(a.session), uncertain.id, { result: "autorizada", protocol: "123", justification })).rejects.toThrow(/15 dígitos/);
+    await expect(emit.recordManualCheck(owner(a.session), uncertain.id, { result: "autorizada", protocol: "135260000000321", justification: "curta" })).rejects.toThrow(/justificativa/);
+    await expect(emit.recordManualCheck({ ...owner(a.session), companyId: randomUUID() }, uncertain.id, { result: "autorizada", protocol: "135260000000321", justification })).rejects.toThrow(/não encontrada/);
+    const ok = await emit.recordManualCheck(owner(a.session), uncertain.id, { result: "autorizada", protocol: "135260000000321", justification });
+    expect(ok).toMatchObject({ status: "autorizado", needsCheck: false, protocol: "135260000000321" });
+    expect(ok.checkLog).toEqual([expect.objectContaining({ resultado: "autorizada", justificativa: justification, nome: "Dona", situacaoAnterior: "processando" })]);
+    await expect(emit.recordManualCheck(owner(a.session), uncertain.id, { result: "autorizada", protocol: "135260000000321", justification })).rejects.toThrow(/situação atual/);
+
+    // Não consta, depois do prazo: sai da conferência e o número fica para inutilizar.
+    const b = await newSale();
+    const late = await emit.emitForSale(b.session, b.saleId, "nfce");
+    await db.update(schema.fiscalDocuments).set({ createdAt: new Date(Date.now() - 31 * 60_000) }).where(eq(schema.fiscalDocuments.id, late.id));
+    const gone = await emit.recordManualCheck(owner(b.session), late.id, { result: "nao_consta", justification });
+    expect(gone).toMatchObject({ status: "erro", needsCheck: false });
+    expect(gone.message).toMatch(/inutilização/);
+    autorizacao = async (p) => answer("100", "Autorizado", p, { nProt: "135260000000444" });
+    expect((await emit.emitForSale(b.session, b.saleId, "nfce")).status).toBe("autorizado");
+
+    // Cancelamento sem confirmação: gestão registra que consta cancelada.
+    const c = await newSale();
+    const auth = await emit.emitForSale(c.session, c.saleId, "nfce");
+    cancelar = async () => ({});
+    await expect(emit.cancelDocument(c.session, auth.id, motivo)).rejects.toThrow(/sem confirmação/);
+    const [pending] = await docs(c.saleId);
+    expect(emit.manualCheckOptions(pending)).toEqual(["cancelada", "cancelamento_nao_registrado"]);
+    await expect(emit.recordManualCheck(owner(c.session), auth.id, { result: "cancelada", protocol: auth.protocol!, justification })).rejects.toThrow(/diferente/);
+    const canceled = await emit.recordManualCheck(owner(c.session), auth.id, { result: "cancelada", protocol: "135260000000999", justification });
+    expect(canceled).toMatchObject({ status: "cancelado", needsCheck: false });
+  });
+
   it("resposta após o prazo não confirma nem libera a reserva", async () => {
     const { session, saleId } = await newSale();
     const doc = await emit.emitForSale(session, saleId, "nfce");

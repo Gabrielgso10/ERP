@@ -1,5 +1,5 @@
 import "server-only";
-import { protocoloCancelamento } from "@/lib/fiscal/cancelamento";
+import { protocoloCancelamento, recusaCancelamento } from "@/lib/fiscal/cancelamento";
 import { isDeepStrictEqual } from "node:util";
 import { originalNfce, snapshotNfce } from "@/lib/fiscal/original";
 import { randomInt } from "node:crypto";
@@ -647,7 +647,24 @@ export async function cancelDocument(
       new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 35000); }),
     ]);
     protocol = protocoloCancelamento(result, request);
-  } catch {
+    const refused = protocol ? null : recusaCancelamento(result, request);
+    if (refused) {
+      // Recusa explícita e identificada: a nota segue autorizada e a gestão pode agir de novo.
+      const message = `Cancelamento recusado pela SEFAZ: ${refused.cStat}${refused.motivo ? ` - ${refused.motivo}` : ""}. A nota continua autorizada.`;
+      const [released] = await db.update(d)
+        .set({
+          needsCheck: false,
+          cancelEvent: null,
+          message,
+          checkLog: sql`${d.checkLog} || ${JSON.stringify([{ ...attempt, resultado: "recusado", cStat: refused.cStat, motivo: refused.motivo }])}::jsonb`,
+        })
+        .where(and(scope, eq(d.needsCheck, true), eq(d.cancelEvent, attempt)))
+        .returning();
+      if (!released) throw new FiscalError(pending);
+      throw new FiscalError(message);
+    }
+  } catch (err) {
+    if (err instanceof FiscalError && !err.message.startsWith("Cancelamento sem confirmação")) throw err;
     throw new FiscalError(pending);
   } finally {
     clearTimeout(timer);
@@ -682,4 +699,96 @@ export async function autoEmitForSale(session: { companyId: string; userId: stri
     }
   }
   return out;
+}
+
+/**
+ * Conferência manual pela gestão, para as notas a conferir enquanto o sistema não consulta a SEFAZ por
+ * chave. Quem confere consultou a chave no portal oficial; o sistema exige protocolo quando o resultado
+ * é positivo, justificativa sempre, espera mínima antes de "não consta" e guarda o registro (quem, quando,
+ * o quê) em check_log. A decisão é do contribuinte; o sistema não deduz nada sozinho.
+ */
+export type ManualCheck =
+  | { result: "autorizada"; protocol: string; justification: string }
+  | { result: "cancelada"; protocol: string; justification: string }
+  | { result: "nao_consta"; justification: string }
+  | { result: "cancelamento_nao_registrado"; justification: string };
+
+/** Minutos desde a emissão antes de aceitar "não consta": a consulta pública pode atrasar. */
+export const MIN_MINUTES_NOT_FOUND = 30;
+
+export function manualCheckOptions(doc: Pick<FiscalDocument, "status" | "needsCheck" | "cancelEvent" | "kind">): ManualCheck["result"][] {
+  if (!doc.needsCheck || doc.kind !== "nfce") return [];
+  if (doc.status === "autorizado" && doc.cancelEvent) return ["cancelada", "cancelamento_nao_registrado"];
+  if (doc.status === "processando" || doc.status === "contingencia") return ["autorizada", "nao_consta"];
+  if (doc.status === "erro") return ["cancelada", "nao_consta"];
+  if (doc.status === "rejeitado") return ["nao_consta"];
+  return [];
+}
+
+export async function recordManualCheck(session: { companyId: string; userId: string; name?: string }, docId: string, input: ManualCheck) {
+  const justification = input.justification.trim();
+  if (justification.length < 15 || justification.length > 500) {
+    throw new FiscalError("Escreva a justificativa da conferência (15 a 500 caracteres), com a data e onde consultou.");
+  }
+  const [doc] = await db.select().from(d).where(and(eq(d.companyId, session.companyId), eq(d.id, docId))).limit(1);
+  if (!doc) throw new FiscalError("Nota não encontrada.");
+  if (!manualCheckOptions(doc).includes(input.result)) throw new FiscalError("Este resultado não vale para a situação atual da nota. Atualize a página.");
+  const protocol = "protocol" in input ? input.protocol.replace(/\D/g, "") : null;
+  if (protocol !== null && !/^[123]\d{14}$/.test(protocol)) throw new FiscalError("Informe o protocolo de 15 dígitos que aparece na consulta pública.");
+  if (protocol && protocol === doc.protocol && input.result === "cancelada") {
+    throw new FiscalError("O protocolo do cancelamento é diferente do protocolo da autorização.");
+  }
+  if (input.result === "nao_consta" && Date.now() - doc.createdAt.getTime() < MIN_MINUTES_NOT_FOUND * 60_000) {
+    throw new FiscalError(`Aguarde ${MIN_MINUTES_NOT_FOUND} minutos desde a emissão antes de registrar que a nota não consta.`);
+  }
+
+  const entry = {
+    tipo: "conferencia_manual",
+    resultado: input.result,
+    protocolo: protocol,
+    justificativa: justification,
+    autor: session.userId,
+    nome: session.name ?? null,
+    data: new Date().toISOString(),
+    situacaoAnterior: doc.status,
+  };
+  const where = (s: FiscalDocument["status"]) =>
+    and(eq(d.companyId, session.companyId), eq(d.id, doc.id), eq(d.status, s), eq(d.needsCheck, true), or(isNull(d.sendingUntil), lt(d.sendingUntil, sql`now()`)));
+  const by = `conferência manual em ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`;
+  let set: Partial<FiscalDocument>;
+  if (input.result === "autorizada") {
+    set = {
+      status: "autorizado",
+      needsCheck: false,
+      protocol,
+      message: `Autorizada conforme ${by} (protocolo ${protocol}). O XML autorizado não veio pelo sistema: guarde o da consulta pública.`,
+    };
+  } else if (input.result === "cancelada") {
+    set = {
+      status: "cancelado",
+      needsCheck: false,
+      canceledAt: new Date(),
+      cancelReason: justification,
+      message: `Cancelada conforme ${by} (protocolo do evento ${protocol}).`,
+    };
+  } else if (input.result === "cancelamento_nao_registrado") {
+    set = { needsCheck: false, cancelEvent: null, message: `Cancelamento não consta na SEFAZ (${by}). A nota continua autorizada.` };
+  } else {
+    // Não consta: a nota sai da conferência. Número de nota normal fica para inutilizar; contingência volta a transmitir.
+    set =
+      doc.status === "contingencia"
+        ? { needsCheck: false, message: `Não consta na SEFAZ (${by}). Transmita a contingência de novo.` }
+        : {
+            status: doc.status === "processando" ? "erro" : doc.status,
+            needsCheck: false,
+            message: `Não consta na SEFAZ (${by}). O número ${doc.number} da série ${doc.series} fica pendente de inutilização.`,
+          };
+  }
+  const [updated] = await db
+    .update(d)
+    .set({ ...set, checkLog: sql`${d.checkLog} || ${JSON.stringify([entry])}::jsonb` })
+    .where(where(doc.status))
+    .returning();
+  if (!updated) throw new FiscalError("A nota mudou ou está sendo enviada agora. Atualize a página.");
+  return updated;
 }
