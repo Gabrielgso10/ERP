@@ -11,7 +11,7 @@ import { isUuid } from "@/lib/ids";
 
 async function managerOnly() {
   const session = await requireSession();
-  return session.role === "staff" ? null : session;
+  return session.role === "staff" || !hasModule(await getCurrentCompany(), "compras") ? null : session;
 }
 
 function refresh() {
@@ -62,7 +62,7 @@ export async function receivePurchaseAction(id: string, _prev: FormState, form: 
     throw err;
   }
   refresh();
-  redirect(`/compras/${id}?recebida=1`);
+  redirect(`/compras/${id}?${values.closeBalance === "1" ? "encerrada" : "recebida"}=1`);
 }
 
 export async function cancelPurchaseAction(id: string, _prev: FormState, form: FormData): Promise<FormState> {

@@ -603,6 +603,14 @@ export const purchases = pgTable(
     totalCents: integer("total_cents").notNull().default(0),
     notes: text("notes"),
     receivedDate: date("received_date"),
+    balanceClosed: boolean("balance_closed").notNull().default(false),
+    receipts: jsonb("receipts").$type<{
+      date: string;
+      userId: string;
+      invoice: string | null;
+      amountCents: number;
+      lines: { itemId: string; quantity: string }[];
+    }[]>().notNull().default([]),
     receivedBy: uuid("received_by").references(() => users.id, { onDelete: "set null" }),
     canceledAt: timestamp("canceled_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),
@@ -631,6 +639,7 @@ export const purchaseItems = pgTable(
     description: text("description").notNull(),
     unit: text("unit").notNull().default("UN"),
     quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    receivedQty: numeric("received_qty", { precision: 14, scale: 3 }).notNull().default("0"),
     unitCostCents: integer("unit_cost_cents").notNull(),
     totalCents: integer("total_cents").notNull(),
     position: smallint("position").notNull().default(0),

@@ -161,6 +161,12 @@ cada pull request.
 - Custo do produto = custo médio ponderado, atualizado na entrada da compra e na produção. Estornar a compra não volta o custo anterior.
 - Estoque pode ficar negativo (venda e produção não são bloqueadas; a tela avisa).
 - Estoque, compras e fornecedores só para dono/admin; produção qualquer usuário registra, mas custos e estorno só dono/admin.
+- Em **Compras**, abra o pedido e informe a quantidade entregue de cada produto (zero para o que faltou). O valor
+  desta entrega inclui frete e desconto proporcionais. A primeira entrada bloqueia edição do pedido. Para terminar,
+  lance o saldo numa nova entrega ou escolha **Encerrar saldo sem receber**, que mantém o histórico e as contas já criadas.
+  O valor original continua identificado como pedido. Estorne apenas se quiser desfazer todas as entregas.
+- A migração 0011 marca como integrais as entradas antigas com data de recebimento. Teste em cópia antes de atualizar.
+  Depois da primeira entrega parcial, não volte ao código antigo, que tratava toda compra aberta como sem entrada.
 - Sem o módulo Financeiro, a entrada de mercadoria não gera conta a pagar.
 - Compra com parcela já paga não pode ser estornada (desfaça a baixa no financeiro antes).
 
@@ -197,6 +203,5 @@ docs/                nota fiscal, hospedagem gratuita e operação
 
 1. Homologar a nota fiscal com um CNPJ e certificado A1 reais (roteiro em `docs/nota-fiscal.md`), depois
    contingência offline e inutilização de números
-2. Comissão por profissional (a base já existe no relatório por profissional)
-3. Recebimento parcial de pedido de compra e importação do XML da NF-e do fornecedor
-4. Cobrança da assinatura dos clientes do SaaS (planos, período de teste e bloqueio por inadimplência)
+2. Registrar as taxas de comissão vigentes na venda para proteger relatórios históricos
+3. Cobrança da assinatura dos clientes do SaaS (planos, período de teste e bloqueio por inadimplência)

@@ -78,6 +78,13 @@
       "when": 1798345652525,
       "tag": "0010_contingencia",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798354781793,
+      "tag": "0011_entregas_parciais",
+      "breakpoints": true
     }
   ]
 }

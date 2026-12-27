@@ -4,19 +4,23 @@ import { useActionState, useState } from "react";
 import { Button, Field, FormMessage, Input, Select } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { addDaysISO, formatDate } from "@/lib/finance";
-import { buildPayables } from "@/lib/stock";
+import { calculateReceipt, type ReceiptItem } from "@/lib/receipts";
+import { buildPayables, fromMilli, toMilli } from "@/lib/stock";
 import { PAYMENT_METHODS } from "@/lib/sales";
 import { receivePurchaseAction } from "../actions";
 
 export function ReceiveForm({
   id,
-  totalCents,
+  items, freight, discount, revision,
   today,
   finance,
   invoiceNumber,
 }: {
   id: string;
-  totalCents: number;
+  items: ReceiptItem[];
+  freight: number;
+  discount: number;
+  revision: number;
   today: string;
   finance: boolean;
   invoiceNumber?: string | null;
@@ -27,12 +31,18 @@ export function ReceiveForm({
   const [installments, setInstallments] = useState(v.installments ?? "1");
   const [firstDue, setFirstDue] = useState(v.firstDueDate ?? addDaysISO(today, 30));
   const [intervalDays, setIntervalDays] = useState(v.intervalDays ?? "30");
+  const [quantities, setQuantities] = useState(() => Object.fromEntries(items.map((item) => [
+    item.id, String(Number(fromMilli(toMilli(item.quantity) - toMilli(item.receivedQty)))).replace(".", ","),
+  ])));
+  const receipt = calculateReceipt(items, freight, discount, quantities);
+  const totalCents = receipt.amountCents ?? 0;
   const preview =
-    payment === "prazo" && /^\d{4}-\d{2}-\d{2}$/.test(firstDue)
+    totalCents > 0 && payment === "prazo" && /^\d{4}-\d{2}-\d{2}$/.test(firstDue)
       ? buildPayables(totalCents, firstDue, Number(installments) || 1, Number(intervalDays) || 30)
       : [];
 
   return (
+    <>
     <form
       action={action}
       onSubmit={(e) => {
@@ -43,6 +53,22 @@ export function ReceiveForm({
       <div className="md:col-span-4">
         <FormMessage message={state.message} ok={state.ok} />
       </div>
+      <input type="hidden" name="revision" value={revision} />
+      {items.map((item, index) => {
+        const balance = toMilli(item.quantity) - toMilli(item.receivedQty);
+        const name = "qty-" + item.id;
+        if (!balance) return <input key={item.id} type="hidden" name={name} value="0" />;
+        return (
+          <label key={item.id} className="flex flex-col gap-1 text-sm md:col-span-4">
+            Receber {item.description} · item {index + 1} · saldo {Number(fromMilli(balance)).toLocaleString("pt-BR")} {item.unit}
+            <Input name={name} inputMode="decimal" required value={quantities[item.id]}
+              onChange={(event) => setQuantities({ ...quantities, [item.id]: event.target.value })} />
+          </label>
+        );
+      })}
+      <p aria-live="polite" className="font-medium md:col-span-4">
+        {receipt.error ?? `Valor desta entrega: ${formatMoney(totalCents)}`}
+      </p>
       <Field label="Data da entrega" name="receivedDate" className="md:col-span-2">
         <Input type="date" name="receivedDate" defaultValue={v.receivedDate ?? today} required />
       </Field>
@@ -92,8 +118,21 @@ export function ReceiveForm({
         <input type="hidden" name="payment" value="nada" />
       )}
       <div className="md:col-span-4">
-        <Button disabled={pending}>{pending ? "Dando entrada..." : "Dar entrada no estoque"}</Button>
+        <Button disabled={pending || !!receipt.error}>{pending ? "Dando entrada..." : "Dar entrada no estoque"}</Button>
       </div>
     </form>
+    {revision > 0 && (
+      <form action={action} className="mt-5 border-t pt-4"
+        onSubmit={(e) => {
+          if (!window.confirm("Encerrar sem receber o saldo restante? As entradas e contas já registradas serão mantidas.")) e.preventDefault();
+        }}>
+        <input type="hidden" name="closeBalance" value="1" />
+        <input type="hidden" name="revision" value={revision} />
+        <input type="hidden" name="receivedDate" value={today} />
+        <input type="hidden" name="payment" value="nada" />
+        <Button variant="secondary" disabled={pending}>Encerrar saldo sem receber</Button>
+      </form>
+    )}
+    </>
   );
 }
