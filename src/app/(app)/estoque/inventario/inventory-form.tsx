@@ -65,7 +65,7 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-slate-600">Observação (opcional)</span>
-          <Input name="notes" placeholder="Ex.: contagem de fim de mês" className="w-72" />
+          <Input name="notes" defaultValue={state.values?.notes} placeholder="Ex.: contagem de fim de mês" className="w-72" />
         </label>
         <Button disabled={pending || filled === 0}>{pending ? "Salvando..." : `Salvar contagem (${filled})`}</Button>
       </div>
