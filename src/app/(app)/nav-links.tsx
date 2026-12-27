@@ -67,7 +67,7 @@ function ItemIcon({ icon: Icon }: { icon: LucideIcon }) {
   );
 }
 
-function Links({ groups, onNavigate }: { groups: Group[]; onNavigate?: () => void }) {
+function Links({ groups, visible, onNavigate }: { groups: Group[]; visible?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const navRef = useRef<HTMLElement>(null);
   const markerRef = useRef<HTMLSpanElement>(null);
@@ -78,11 +78,12 @@ function Links({ groups, onNavigate }: { groups: Group[]; onNavigate?: () => voi
     const link = navRef.current?.querySelector<HTMLElement>("[aria-current=page]");
     if (!marker) return;
     marker.style.opacity = link ? "1" : "0";
-    if (!link) return;
+    // Gaveta fechada não tem medidas; mede de novo quando abre.
+    if (!link?.offsetHeight) return;
     marker.style.translate = `0 ${link.offsetTop + 6}px`;
     marker.style.height = `${link.offsetHeight - 12}px`;
     link.scrollIntoView({ block: "nearest" });
-  }, [pathname, groups]);
+  }, [pathname, groups, visible]);
 
   return (
     <nav ref={navRef} className="relative flex flex-col gap-4 px-3 pb-4" aria-label="Menu principal">
@@ -93,7 +94,7 @@ function Links({ groups, onNavigate }: { groups: Group[]; onNavigate?: () => voi
       />
       {groups.map((g) => (
         <div key={g.group}>
-          <p className="px-3 pb-1 text-xs font-medium text-emerald-100/50">{g.label}</p>
+          <p className="px-3 pb-1 text-xs font-medium text-emerald-100/70">{g.label}</p>
           <div className="flex flex-col gap-0.5">
             {g.items.map((item) => {
               const active = isActive(pathname, item.href);
@@ -120,25 +121,26 @@ function Links({ groups, onNavigate }: { groups: Group[]; onNavigate?: () => voi
   );
 }
 
+/** Largura em que o menu lateral aparece (breakpoint `md`) e a gaveta deixa de existir. */
+const DESKTOP = "(min-width: 48rem)";
+
 /**
  * Menu lateral no computador e gaveta no celular (botão Menu no topo).
- * `header` e `footer` vêm do servidor (nome da empresa, usuário, sair).
+ * A gaveta é um <dialog> nativo: o navegador prende o Tab nela, desativa a tela de trás, fecha com
+ * Esc e devolve o foco ao botão. `header` e `footer` vêm do servidor (nome da empresa, usuário, sair).
  */
 export function AppNav({ groups, header, footer }: { groups: Group[]; header: ReactNode; footer: ReactNode }) {
-  const [state, setState] = useState<"closed" | "open" | "closing">("closed");
-  const close = () => setState((s) => (s === "open" ? "closing" : s));
+  const drawerRef = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => drawerRef.current?.close();
 
+  // Girou o aparelho e o menu lateral apareceu: uma gaveta invisível não pode continuar travando a tela.
   useEffect(() => {
-    if (state === "closed") return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setState("closing");
-    document.addEventListener("keydown", onKey);
-    // Fecha mesmo se a animação de saída não rodar (aba em segundo plano, por exemplo).
-    const timer = state === "closing" ? setTimeout(() => setState("closed"), 180) : undefined;
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      clearTimeout(timer);
-    };
-  }, [state]);
+    const desktop = window.matchMedia(DESKTOP);
+    const onChange = () => desktop.matches && drawerRef.current?.close();
+    desktop.addEventListener("change", onChange);
+    return () => desktop.removeEventListener("change", onChange);
+  }, []);
 
   return (
     <>
@@ -147,38 +149,36 @@ export function AppNav({ groups, header, footer }: { groups: Group[]; header: Re
         {header}
         <button
           type="button"
-          onClick={() => setState("open")}
+          onClick={() => {
+            drawerRef.current?.showModal();
+            setOpen(true);
+          }}
           className="flex items-center gap-2 rounded-md bg-white/10 px-3 py-2 text-sm font-medium active:scale-95"
           aria-label="Abrir menu"
-          aria-expanded={state === "open"}
+          aria-haspopup="dialog"
+          aria-expanded={open}
         >
           <Menu className="size-4" aria-hidden /> Menu
         </button>
       </div>
-      {state !== "closed" && (
-        <div className="fixed inset-0 z-40 md:hidden print:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <button
-            className={cx("absolute inset-0 bg-emerald-950/60", state === "closing" ? "animate-fade-out" : "animate-fade")}
-            aria-label="Fechar menu"
-            onClick={close}
-          />
-          <div
-            className={cx(
-              "absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col overflow-y-auto bg-emerald-950 text-white shadow-xl",
-              state === "closing" ? "animate-drawer-out" : "animate-drawer",
-            )}
-          >
-            <div className="flex items-center justify-between p-4">
-              {header}
-              <button type="button" onClick={close} className="rounded-md p-2 text-emerald-50/75 hover:bg-white/10 hover:text-white" aria-label="Fechar menu">
-                <X className="size-5" aria-hidden />
-              </button>
-            </div>
-            <Links groups={groups} onNavigate={close} />
-            <div className="mt-auto">{footer}</div>
+      <dialog
+        ref={drawerRef}
+        aria-label="Menu"
+        onClose={() => setOpen(false)}
+        onClick={(e) => e.target === e.currentTarget && close()}
+        className="drawer-dialog m-0 h-dvh max-h-none w-72 max-w-[85%] bg-emerald-950 p-0 text-white shadow-xl md:hidden print:hidden"
+      >
+        <div className="flex min-h-full flex-col">
+          <div className="flex items-center justify-between p-4">
+            {header}
+            <button type="button" onClick={close} className="rounded-md p-2 text-emerald-50/75 hover:bg-white/10 hover:text-white" aria-label="Fechar menu">
+              <X className="size-5" aria-hidden />
+            </button>
           </div>
+          <Links groups={groups} visible={open} onNavigate={close} />
+          <div className="mt-auto">{footer}</div>
         </div>
-      )}
+      </dialog>
       {/* Computador: menu lateral fixo */}
       {/* Só a lista rola: o rodapé (Minha conta, Sair) fica sempre visível, mesmo em telas baixas. */}
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-emerald-950 text-white md:flex print:hidden">

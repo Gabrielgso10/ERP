@@ -47,7 +47,11 @@ export function ConfirmHost() {
       });
       // O conteúdo precisa estar na tela antes de abrir, para o foco cair no botão certo.
       requestAnimationFrame(() => {
-        if (!ref.current?.open) ref.current?.showModal();
+        const dialog = ref.current;
+        if (!dialog) return;
+        if (!dialog.open) dialog.showModal();
+        // Ação que não volta atrás começa em "Voltar"; as demais, no botão de confirmar.
+        dialog.querySelector<HTMLElement>(r.danger ? "[data-cancel]" : "[data-confirm]")?.focus();
       });
     };
     return () => {
@@ -87,10 +91,10 @@ export function ConfirmHost() {
             </p>
           </div>
           <div className="mt-6 flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => answer(false)} autoFocus={danger}>
+            <Button type="button" variant="secondary" onClick={() => answer(false)} data-cancel>
               Voltar
             </Button>
-            <Button type="button" variant={danger ? "danger" : "primary"} onClick={() => answer(true)} autoFocus={!danger} data-confirm>
+            <Button type="button" variant={danger ? "danger" : "primary"} onClick={() => answer(true)} data-confirm>
               {request.confirmLabel ?? "Confirmar"}
             </Button>
           </div>

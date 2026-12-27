@@ -270,7 +270,10 @@ export function Pos({
               {formatMoney(totals.totalCents)}
             </strong>
           </span>
-          <Button type="button" onClick={() => document.getElementById("pdv-carrinho")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+          <Button type="button" onClick={() => {
+              const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+              document.getElementById("pdv-carrinho")?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+            }}>
             Ver itens e pagar
           </Button>
         </div>
