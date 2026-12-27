@@ -98,6 +98,9 @@ test("homologação com certificado: carrega o emissor real e registra a respost
     await page.goto(`${saleUrl}/cupom`);
     await expect(page.getByText("EMITIDA EM CONTINGÊNCIA - Pendente de autorização")).toBeVisible();
     await expect(page.locator("svg").first()).toBeVisible();
+    // O painel avisa do prazo.
+    await page.goto("/painel");
+    await expect(page.getByText(/1 NFC-e em contingência/)).toBeVisible();
     // A lista de notas avisa e deixa transmitir; sem rede, continua pendente (não perde a nota).
     await page.goto("/notas");
     await expect(page.getByText(/1 NFC-e em contingência/)).toBeVisible();

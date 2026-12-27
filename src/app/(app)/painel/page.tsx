@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { count, countDistinct, eq } from "drizzle-orm";
+import { and, count, countDistinct, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getCurrentCompany, requireSession } from "@/server/auth";
 import { Card, PageHeader, cx } from "@/components/ui";
@@ -82,6 +82,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const isNew = nCustomers + nProducts + nServices < 3;
   const steps = manager ? await loadOnboarding(company.id, { produtos: has("produtos"), servicos: has("servicos"), agenda: has("agenda") }, nProducts, nServices, t) : [];
   const showSteps = onboardingPending(steps);
+  // NFC-e em contingência tem prazo para transmitir: avisa no painel de quem vende.
+  const [contingency] = await db
+    .select({ n: count() })
+    .from(schema.fiscalDocuments)
+    .where(and(eq(schema.fiscalDocuments.companyId, company.id), eq(schema.fiscalDocuments.status, "contingencia")));
 
   const flowToDate = flow.filter((r) => r.date <= today);
   const monthPaid = sumBy(flowToDate, (r) => r.paidCents);
@@ -113,6 +118,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </p>
       )}
 
+      {contingency.n > 0 && (
+        <p role="status" className="mb-6 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <strong>{contingency.n} NFC-e em contingência</strong> esperando transmissão à SEFAZ (prazo: fim do próximo dia útil).{" "}
+          {manager ? (
+            <Link href="/notas" className="font-medium underline">
+              Transmitir em Notas fiscais
+            </Link>
+          ) : (
+            "Avise o dono ou o gerente, ou use Transmitir agora na venda."
+          )}
+        </p>
+      )}
       {showSteps && (
         <Card className="mb-6">
           <h2 className="font-semibold">Primeiros passos</h2>
