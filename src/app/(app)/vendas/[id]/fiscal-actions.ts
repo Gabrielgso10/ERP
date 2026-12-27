@@ -13,12 +13,16 @@ import {
   transmitContingency,
 } from "@/server/fiscal/emit";
 import { canReachSale } from "@/server/sales";
+import { canOperateFiscal } from "@/lib/permissions";
 import { isUuid } from "@/lib/ids";
 import type { FormState } from "@/lib/validators";
 
-/** Quem alcança a venda (ver saleScope) pode emitir a nota dela. */
+const NO_FISCAL = "Seu acesso permite ver a nota, mas não emitir nem reenviar.";
+
+/** Emite quem opera notas (canOperateFiscal) e alcança a venda (saleScope). */
 export async function emitDocumentAction(saleId: string, kind: "nfce" | "nfse"): Promise<FormState> {
   const session = await requireSession();
+  if (!canOperateFiscal(session)) return { message: NO_FISCAL };
   if (!isUuid(saleId) || !(await canReachSale(session, { saleId }))) return { message: "Venda não encontrada" };
   try {
     const doc = await emitForSale(session, saleId, kind);
@@ -54,6 +58,7 @@ export async function cancelDocumentAction(docId: string, saleId: string, _prev:
 /** Quem vende transmite uma nota que alcança. O lote da empresa exige a permissão de notas fiscais. */
 export async function transmitContingencyAction(docId?: string): Promise<FormState> {
   const session = docId === undefined ? await requirePermission("notas") : await requireSession();
+  if (!canOperateFiscal(session)) return { message: NO_FISCAL };
   if (docId !== undefined && (!isUuid(docId) || !(await canReachSale(session, { docId })))) return { message: "Nota não encontrada" };
   try {
     const r = await transmitContingency(session, docId);
@@ -96,6 +101,7 @@ async function run(fn: () => Promise<{ status: string; message: string | null }>
 /** Nota sem resposta da SEFAZ: reenviar com a mesma chave (qualquer usuário que vende). */
 export async function retryUncertainAction(docId: string): Promise<FormState> {
   const session = await requireSession();
+  if (!canOperateFiscal(session)) return { message: NO_FISCAL };
   if (!isUuid(docId) || !(await canReachSale(session, { docId }))) return { message: "Nota não encontrada" };
   return run(() => retryUncertain(session, docId));
 }
@@ -103,6 +109,7 @@ export async function retryUncertainAction(docId: string): Promise<FormState> {
 /** Cliente não pode esperar: contingência com número novo (qualquer usuário que vende). */
 export async function contingencyNewNumberAction(docId: string): Promise<FormState> {
   const session = await requireSession();
+  if (!canOperateFiscal(session)) return { message: NO_FISCAL };
   if (!isUuid(docId) || !(await canReachSale(session, { docId }))) return { message: "Nota não encontrada" };
   return run(() => contingencyWithNewNumber(session, docId));
 }

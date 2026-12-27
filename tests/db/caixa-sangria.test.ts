@@ -116,9 +116,14 @@ describe.skipIf(!hasDb)("cancelar venda depois da sangria", async () => {
       .returning();
     await db.insert(schema.salePayments).values({ companyId, saleId: sale.id, method: "dinheiro", amountCents: 700 });
     expect(await registerCashMovement({ companyId, userId: null, type: "sangria", amountCents: 1700, notes: null })).toEqual({ ok: true });
-    const session = { companyId, userId: null as unknown as string, role: "owner" as const, name: "Teste", ver: 1 };
+    const session = { companyId, userId: null as unknown as string, role: "owner" as const, permissions: null, name: "Teste", ver: 1 };
 
     await expect(cancelSale(session, sale.id, "teste")).rejects.toThrow(/Faltam R\$\s7,00 na gaveta/);
+    // Quem não vê o faturamento recebe a recusa sem nenhum valor.
+    const blind = { ...session, role: "staff" as const, permissions: ["vender", "cancelar_vendas"] };
+    const refusal = await cancelSale(blind, sale.id, "teste").catch((e: Error) => e.message);
+    expect(refusal).toMatch(/Não há dinheiro suficiente/);
+    expect(refusal).not.toMatch(/\d/);
     const [still] = await db.select({ status: schema.sales.status }).from(schema.sales).where(eq(schema.sales.id, sale.id));
     expect(still.status).toBe("completed");
     expect((await getCashSummary(companyId, cash.id)).expectedCashCents).toBe(0);
@@ -145,7 +150,7 @@ describe.skipIf(!hasDb)("cancelar venda depois da sangria", async () => {
       .values({ companyId, number: 2, cashRegisterId: cash.id, subtotalCents: 300, totalCents: 300 })
       .returning();
     await db.insert(schema.salePayments).values({ companyId, saleId: dinheiro.id, method: "dinheiro", amountCents: 300 });
-    const session = { companyId, userId: null as unknown as string, role: "owner" as const, name: "Teste", ver: 1 };
+    const session = { companyId, userId: null as unknown as string, role: "owner" as const, permissions: null, name: "Teste", ver: 1 };
 
     await cancelSale(session, pix.id, "teste");
     expect((await getCashSummary(companyId, cash.id)).expectedCashCents).toBe(-200);

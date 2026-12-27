@@ -32,7 +32,7 @@ describe.skipIf(!hasDb)("caixa sob concorrência", async () => {
       .values({ companyId, number: 1, cashRegisterId: cash.id, subtotalCents: 199, totalCents: 199 })
       .returning();
     await db.insert(schema.salePayments).values({ companyId, saleId: sale.id, method: "dinheiro", amountCents: 199 });
-    const session = { companyId, userId: null as unknown as string, role: "owner" as const, name: "Teste", ver: 1 };
+    const session = { companyId, userId: null as unknown as string, role: "owner" as const, permissions: null, name: "Teste", ver: 1 };
     return { companyId, cashId: cash.id, saleId: sale.id, session };
   }
 

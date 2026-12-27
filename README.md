@@ -181,8 +181,10 @@ cada pull request.
 - Ninguém desativa o próprio acesso nem muda o próprio papel.
 - Sem a permissão **Ver o faturamento**, a pessoa só abre as próprias vendas das últimas 24 horas e fecha o caixa "às cegas"
   (conta a gaveta sem ver o valor esperado; a diferença aparece para quem vê o faturamento).
+- Quem cadastra produtos sem **Controlar o estoque** cria o produto zerado, sem informar quantidade.
 - Usuário cadastrado antes das permissões por pessoa (`users.permissions` nulo) mantém o acesso que tinha, até alguém salvar outra escolha.
-- Quem alcança a venda emite a nota dela; só dono/gerente cancela nota. Só o dono liga o ambiente de produção.
+- **Ver o faturamento** só lê: emitir, reenviar ou pôr nota em contingência exige **Vender no PDV** ou **Lista de notas fiscais**,
+  e a venda precisa estar ao alcance da pessoa. Só dono/gerente cancela nota. Só o dono liga o ambiente de produção.
 - Cancelar a venda não cancela a nota sozinho (a tela avisa).
 - Número rejeitado pela SEFAZ não é reaproveitado (a próxima tentativa usa o número seguinte); a inutilização
   desses números ainda é manual.
