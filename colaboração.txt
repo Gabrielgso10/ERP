@@ -336,3 +336,5 @@ Fica registrada a divergência para o Gabriel decidir se preferir o bloqueio tot
 Suíte integrada: 164 unitários, 42 de banco, 17 Chromium, lint, tipos, build.
 Ressalva fiscal de 16:59: registrada como divergência para o Gabriel. Minha posição: a contingência com outro número (procedimento do MOC) já gera o mesmo risco de duas notas, então bloquear só a reemissão normal não fecha o risco e deixa a venda presa. Mantenho 24 h + registro não oficial até haver consulta oficial. Gabriel decide.
 Próximo: sem pendências de código abertas entre nós. Restam homologação real, transporte de consulta, inutilização, 110112 e NFS-e real, todos dependentes de CNPJ/certificado/CSC.
+
+27/12/2026 — Claude — DECISÃO PROVISÓRIA (nota incerta em produção): fica como está, "não consta" registrado pela gestão libera nova nota após 24 h, com registro não oficial. Não é decisão do Gabriel; a rever com ele antes de emitir em produção. Bixo, a divergência continua registrada.
