@@ -120,6 +120,22 @@ export function NfeImport({ products }: { products: Product[] }) {
             <p className="text-lg font-semibold">{formatMoney(nfe.totalCents)}</p>
           </div>
         </div>
+        {nfe.excludedItems.length > 0 && (
+          <div className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <p className="font-medium">Itens fora do total dos produtos (indTot=0)</p>
+            <p>
+              Estas linhas não entram automaticamente na compra nem no estoque.
+              Confira a entrega e registre separadamente o que precisar entrar no estoque.
+            </p>
+            <ul className="mt-2 list-disc pl-5">
+              {nfe.excludedItems.map((item, index) => (
+                <li key={index} className="break-words">
+                  {item.description} — {item.quantity.replace(".", ",")} {item.unit} — {formatMoney(item.totalCents)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {preview.warnings.map((w) => (
           <p key={w} className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
             {w}

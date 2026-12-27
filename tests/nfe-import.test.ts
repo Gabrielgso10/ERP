@@ -84,3 +84,23 @@ describe("limites da importação", () => {
     expect(parseSupplierNfe(xml + " ".repeat(2 * 1024 * 1024))).toMatchObject({ ok: false });
   });
 });
+
+describe("participação no total de produtos (I17b)", () => {
+  const extra = '<det nItem="3"><prod><xProd>Caixa</xProd><qCom>1</qCom><vProd>42.00</vProd><indTot>0</indTot></prod></det>';
+  it("exibe separadamente sem mudar os totais nem o rateio, inclusive sem ICMSTot", () => {
+    for (const source of [xml, xml.replace(/<total>.*<\/total>/, "")]) {
+      const original = parseSupplierNfe(source);
+      const mixed = parseSupplierNfe(source.replace("</det>", "</det>" + extra));
+      if (!original.ok || !mixed.ok) throw new Error("Falha na leitura");
+      expect(mixed.nfe).toEqual({ ...original.nfe, excludedItems: [expect.objectContaining({ description: "Caixa", totalCents: 4200 })] });
+    }
+  });
+  it("aceita indicador ausente em XML legado", () => {
+    expect(parseSupplierNfe(xml.replaceAll("<indTot>1</indTot>", ""))).toEqual(parseSupplierNfe(xml));
+  });
+  it("recusa indicador inválido, nota só com itens excluídos e excesso de linhas", () => {
+    expect(parseSupplierNfe(xml.replace("<indTot>1", "<indTot>2"))).toMatchObject({ ok: false, error: expect.stringContaining("indTot") });
+    expect(parseSupplierNfe(xml.replaceAll("<indTot>1", "<indTot>0"))).toMatchObject({ ok: false, error: expect.stringContaining("indTot=0") });
+    expect(parseSupplierNfe(xml.replace("<total>", extra.repeat(299) + "<total>"))).toMatchObject({ ok: false, error: expect.stringContaining("300") });
+  });
+});
