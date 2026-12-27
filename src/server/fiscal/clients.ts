@@ -5,6 +5,7 @@ import type { FiscalSettings } from "@/db/schema";
 import { AMBIENTE, type ClienteNfce, type ClienteNfse } from "@/lib/fiscal/emissor";
 import { decrypt, decryptText } from "./crypto";
 import { workDir } from "./workdir";
+import { validarTlsNfce } from "./tls-nfce.mjs";
 
 /**
  * Clientes reais da SEFAZ (NFC-e) e da Sefin Nacional (NFS-e), via NFeWizard (GPL-3.0, roda só
@@ -58,6 +59,7 @@ export async function nfceClient(s: FiscalSettings): Promise<ClienteNfce> {
     // A lib lê a configuração da NFC-e na chave `nfe` (o README dela diz `nfce`).
     config: { dfe, nfe: { ambiente, versaoDF: "4.00", idCSC: s.cscId, tokenCSC: decryptText(s.cscEnc)! }, lib },
   } as never);
+  validarTlsNfce(w.getEnvironment().getHttpAgent());
   return w as unknown as ClienteNfce;
 }
 

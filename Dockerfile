@@ -44,6 +44,10 @@ COPY --from=prod-deps --chown=app:app /app/node_modules ./node_modules
 COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/.next/static ./.next/static
 USER app
+# A CI constrói app. Exercita o agente instalado, sem incluir o ensaio na imagem.
+RUN --network=none --mount=type=bind,source=scripts/smoke-tls-nfce.mjs,target=/app/scripts/smoke-tls-nfce.mjs \
+    --mount=type=bind,source=src/server/fiscal/tls-nfce.mjs,target=/app/src/server/fiscal/tls-nfce.mjs \
+    node scripts/smoke-tls-nfce.mjs
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
