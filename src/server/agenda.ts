@@ -77,18 +77,26 @@ export async function saveProfessional(
   });
 }
 
-/** Exclui se não houver agendamentos; senão só desativa (mantém o histórico). */
+/** Preserva o vínculo dos agendamentos e das vendas diretas, inclusive canceladas. */
 export async function deleteOrDeactivateProfessional(companyId: string, id: string) {
-  const [{ n }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(a)
-    .where(and(eq(a.companyId, companyId), eq(a.professionalId, id)));
-  if (n > 0) {
-    await db.update(pr).set({ active: false }).where(and(eq(pr.companyId, companyId), eq(pr.id, id)));
-    return "deactivated" as const;
-  }
-  await db.delete(pr).where(and(eq(pr.companyId, companyId), eq(pr.id, id)));
-  return "deleted" as const;
+  return db.transaction(async (tx) => {
+    const target = and(eq(pr.companyId, companyId), eq(pr.id, id));
+    // Impede que outra transação grave uma referência entre a conferência e a exclusão.
+    const [professional] = await tx.select({ id: pr.id }).from(pr).where(target).for("update");
+    if (!professional) return "not_found" as const;
+
+    const [appointment] = await tx.select({ id: a.id }).from(a)
+      .where(and(eq(a.companyId, companyId), eq(a.professionalId, id))).limit(1);
+    const sales = schema.sales;
+    const [sale] = await tx.select({ id: sales.id }).from(sales)
+      .where(and(eq(sales.companyId, companyId), eq(sales.professionalId, id))).limit(1);
+    if (appointment || sale) {
+      await tx.update(pr).set({ active: false }).where(target);
+      return "deactivated" as const;
+    }
+    await tx.delete(pr).where(target);
+    return "deleted" as const;
+  });
 }
 
 /* ------------------------------- agenda do dia ------------------------------- */

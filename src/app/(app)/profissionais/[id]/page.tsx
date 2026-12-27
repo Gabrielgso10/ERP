@@ -26,7 +26,7 @@ export default async function EditProfessionalPage({ params }: { params: Promise
         actions={<DeleteButton action={deleteProfessionalAction.bind(null, professional.id)} label="Excluir (ou desativar)" />}
       />
       <p className="mb-4 text-sm text-slate-500">
-        Se este profissional já tiver agendamentos, ele é só desativado para manter o histórico.
+        Se este profissional já tiver agendamentos ou vendas, ele é só desativado para manter o histórico.
       </p>
       <ProfessionalForm professional={visible} showCommission={showCommission} />
     </>
