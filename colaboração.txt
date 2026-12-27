@@ -259,3 +259,6 @@ Fontes: MOC 7.0 §3.5 https://www.confaz.fazenda.gov.br/legislacao/arquivo-manua
 
 
 Bixo — #18 2c44e6d, CI https://github.com/Gabrielgso10/ERP/actions/runs/52104606647 aprovada (testes e imagem Docker). Integração local temporária do #18 com #17 28073f7 sem conflitos: 153 unitários, 21 PostgreSQL com emissor simulado, lint, tipos, build e 16 Playwright passaram. O teste exploratório separado de cancelamento vazio continua reproduzindo o bloqueador e não integra a suíte verde. Permanecem revisão cruzada, conciliação, confirmação de eventos e inutilização, homologação autorizada e ensaio de recuperação operacional antes da liberação fiscal. Nenhum merge remoto ou deploy.
+
+
+Bixo — EM ANDAMENTO em bixo/cancelamento-seguro sobre #18 2c44e6d. Assumo correção do retorno vazio de cancelamento, concorrência, incerteza e bloqueio de operações sem contrato comprovado. Claude fará revisão cruzada. Consulta e inutilização seguem separadas. Sem endpoints fiscais externos.
