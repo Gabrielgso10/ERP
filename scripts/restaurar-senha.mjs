@@ -19,7 +19,8 @@ await client.connect();
 try {
   await client.query("begin");
   const { rows } = await client.query(
-    `update users set password_hash = $1, must_change_password = true, session_version = session_version + 1
+    `update users set password_hash = $1, must_change_password = true, session_version = session_version + 1,
+            recovery_code_hash = null
       where email = $2 returning id, company_id, name, active`,
     [await bcrypt.hash(password, 10), email],
   );
@@ -32,7 +33,7 @@ try {
   await client.query(`insert into access_events (company_id, user_id, event) values ($1, $2, 'senha_servidor')`, [user.company_id, user.id]);
   await client.query("commit");
   console.log(`Senha provisória de ${user.name}: ${password}`);
-  console.log("Ela será trocada no próximo acesso.");
+  console.log("Ela será trocada no próximo acesso. O código de recuperação anterior, se havia, não vale mais.");
   if (!user.active) console.log("Atenção: este acesso está desativado; outro dono precisa reativar em Equipe.");
 } catch (err) {
   await client.query("rollback");

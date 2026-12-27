@@ -126,6 +126,9 @@ as chaves guardadas e o volume fiscal quando necessário.
    `docker compose -f docker-compose.prod.yml run --rm migrate node scripts/restaurar-senha.mjs EMAIL`.
    Mostra uma senha provisória, que será trocada no próximo acesso.
 
+Restaurar a senha (1 ou 3), mudar o papel ou desativar a pessoa cancela o código de recuperação dela. Trocar a própria
+senha não cancela: se a troca foi por suspeita de invasão, gere também um código novo.
+
 ## Segurança já ligada
 
 - Senhas com bcrypt; mínimo 8 caracteres com letras e números.

@@ -111,8 +111,8 @@ export async function updateMember(id: string, _prev: FormState, form: FormData)
       // Lida do banco a cada página: a mudança vale no próximo clique, sem derrubar a sessão.
       permissions,
       active: parsed.data.active,
-      // Mudou papel ou foi desativado: derruba as sessões abertas dessa pessoa.
-      ...(accessChanged ? { sessionVersion: sql`${u.sessionVersion} + 1` } : {}),
+      // Mudou papel ou foi desativado: derruba as sessões abertas e cancela o código de recuperação dessa pessoa.
+      ...(accessChanged ? { sessionVersion: sql`${u.sessionVersion} + 1`, recoveryCodeHash: null } : {}),
     })
     .where(and(eq(u.id, id), eq(u.companyId, session.companyId)));
   revalidatePath("/equipe");
@@ -136,7 +136,8 @@ export async function resetMemberPassword(id: string, _prev: FormState, form: Fo
   await db.transaction(async (tx) => {
     await tx
       .update(u)
-      .set({ passwordHash, mustChangePassword: true, sessionVersion: sql`${u.sessionVersion} + 1` })
+      // O código de recuperação cai junto: quem invadiu a conta pode ter gerado um para voltar.
+      .set({ passwordHash, recoveryCodeHash: null, mustChangePassword: true, sessionVersion: sql`${u.sessionVersion} + 1` })
       .where(and(eq(u.id, id), eq(u.companyId, session.companyId)));
     // Quem esqueceu a senha costuma chegar aqui já bloqueado.
     await unlockPerson(target, tx);

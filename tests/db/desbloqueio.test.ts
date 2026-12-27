@@ -29,7 +29,7 @@ describe.skipIf(!hasDb)("senha e bloqueio", async () => {
   const { eq, inArray, like } = await import("drizzle-orm");
   const { hashPassword, createSession, verifyPassword } = await import("@/server/auth");
   const { loginAction, recoverPasswordAction } = await import("@/app/(auth)/actions");
-  const { resetMemberPassword, unlockMember } = await import("@/app/(app)/equipe/actions");
+  const { resetMemberPassword, unlockMember, updateMember } = await import("@/app/(app)/equipe/actions");
   const { createRecoveryCode } = await import("@/app/(app)/conta/actions");
   const { lockedPeople } = await import("@/server/rate-limit");
   const { listAccessEvents } = await import("@/server/access-events");
@@ -192,6 +192,32 @@ describe.skipIf(!hasDb)("senha e bloqueio", async () => {
     expect(dona).toMatchObject({ recoveryCodeHash: null, sessionVersion: people.dona.sessionVersion + 1 });
     expect(await verifyPassword(PASSWORD, dona.passwordHash)).toBe(false);
     expect(await minutes(people.dona)).toBe(0);
+  });
+
+  it("restaurar a senha ou mudar o acesso cancela o código que já existia", async () => {
+    // Quem invadiu a conta pode ter gerado um código: ele não pode sobreviver à restauração.
+    const giveCode = () => db.update(u).set({ recoveryCodeHash: "codigo-antigo" }).where(eq(u.id, people.dona.id));
+    const current = async () => (await db.select().from(u).where(eq(u.id, people.dona.id)))[0].recoveryCodeHash;
+    const [socia] = await db
+      .insert(u)
+      .values({ companyId, name: "socia", email: `socia-${run}@teste.com`, passwordHash: hash, role: "owner" })
+      .returning();
+    await actAs(socia);
+
+    await giveCode();
+    const save = (role: string) => updateMember(people.dona.id, {}, form({ name: "dona", role, active: "on" }));
+    expect((await save("owner")).ok).toBe(true);
+    expect(await current()).toBe("codigo-antigo");
+    expect((await save("admin")).ok).toBe(true);
+    expect(await current()).toBeNull();
+
+    await giveCode();
+    expect((await resetMemberPassword(people.dona.id, {}, form({ password: "provisoria-11" }))).ok).toBe(true);
+    expect(await current()).toBeNull();
+
+    await giveCode();
+    execFileSync("node", ["scripts/restaurar-senha.mjs", people.dona.email], { stdio: "pipe" });
+    expect(await current()).toBeNull();
   });
 
   it("adivinhar o código tem limite por endereço", async () => {

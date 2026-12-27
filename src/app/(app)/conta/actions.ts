@@ -53,7 +53,9 @@ export async function changeOwnPassword(_prev: FormState, form: FormData): Promi
   await createSession(updated);
   await rememberDevice(updated);
   if (form.get("forced") === "1") redirect("/painel");
-  return { ok: true, message: "Senha alterada. Os outros aparelhos foram desconectados." };
+  // O código no papel continua valendo, para a pessoa não ficar sem saída sem perceber.
+  const codeHint = updated.recoveryCodeHash ? " Se trocou por desconfiar de alguém, gere também outro código de recuperação." : "";
+  return { ok: true, message: `Senha alterada. Os outros aparelhos foram desconectados.${codeHint}` };
 }
 
 /**
