@@ -14,6 +14,11 @@ export default async function EditProfessionalPage({ params }: { params: Promise
   const professional = isUuid(id) ? await getProfessional(session.companyId, id) : null;
   if (!professional) notFound();
 
+  // Ocultar os campos no JSX não remove as taxas dos dados enviados ao navegador.
+  const showCommission = isManager(session.role);
+  const { commissionBps, productCommissionBps, ...profile } = professional;
+  const visible = showCommission ? { ...profile, commissionBps, productCommissionBps } : profile;
+
   return (
     <>
       <PageHeader
@@ -23,7 +28,7 @@ export default async function EditProfessionalPage({ params }: { params: Promise
       <p className="mb-4 text-sm text-slate-500">
         Se este profissional já tiver agendamentos, ele é só desativado para manter o histórico.
       </p>
-      <ProfessionalForm professional={professional} showCommission={isManager(session.role)} />
+      <ProfessionalForm professional={visible} showCommission={showCommission} />
     </>
   );
 }

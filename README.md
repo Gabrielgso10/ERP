@@ -3,8 +3,7 @@
 Sistema de gestão (SaaS multi-empresa) para padarias, salões de beleza, barbearias e pequenos comércios.
 Nome provisório do produto: **Gestão Fácil** (troque em `src/lib/config.ts`).
 
-Versão **1.0**: pronta para uso, com a emissão fiscal pronta para homologação (falta só testar com um CNPJ e
-certificado A1 reais, veja `docs/nota-fiscal.md`).
+Versão **1.0** em revisão. Use simulação para testes. A emissão fiscal real ainda depende de revisão da contingência e homologação autorizada. Consulte `docs/nota-fiscal.md`.
 
 ## O que já tem
 
@@ -120,7 +119,7 @@ cada pull request.
 - `npm run dev` / `npm run build` / `npm start`
 - `npm test` — testes de regra de negócio (Vitest)
 - `npm run test:e2e` — testes de ponta a ponta no navegador (Playwright; rode `npm run build` antes e tenha o Postgres
-  no ar). Cobrem cadastro, caixa, venda, nota em simulação e homologação, cupom, equipe, sessão revogada e bloqueio de login
+  descartável migrado em `DATABASE_URL`). Cobrem cadastro, caixa, venda, nota em simulação, cupom, equipe, sessão revogada e bloqueio de login. O teste que tenta contato externo com a homologação exige autorização específica e `E2E_HOMOLOGACAO=1`. O ensaio do painel usa dados fictícios diretamente no mesmo banco da aplicação.
 - `npm run typecheck` / `npm run lint`
 - `npm run db:generate` — gera migração após mudar `src/db/schema.ts`
 - `npm run db:migrate` — aplica migrações

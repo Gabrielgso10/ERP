@@ -38,13 +38,14 @@ export async function cancelDocumentAction(docId: string, saleId: string, _prev:
   }
 }
 
-/** Transmite NFC-e em contingência (uma ou todas da empresa). Qualquer usuário que vende pode tentar. */
+/** Vendedores podem transmitir uma nota. O lote da empresa é exclusivo da gestão. */
 export async function transmitContingencyAction(docId?: string): Promise<FormState> {
-  const session = await requireSession();
-  if (docId && !isUuid(docId)) return { message: "Nota não encontrada" };
+  const session = docId === undefined ? await requireManager() : await requireSession();
+  if (docId !== undefined && !isUuid(docId)) return { message: "Nota não encontrada" };
   try {
     const r = await transmitContingency(session, docId);
     revalidatePath("/notas");
+    revalidatePath("/painel");
     revalidatePath("/vendas", "layout");
     const total = r.authorized + r.stillPending + r.rejected;
     if (!total) return { ok: true, message: "Nenhuma nota em contingência para transmitir." };

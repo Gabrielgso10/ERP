@@ -1,0 +1,58 @@
+import { expect, test } from "@playwright/test";
+import { openCashRegister, signup, uniqueEmail } from "./helpers";
+
+test("comissão de produtos é opcional, descontada e exclui cancelamentos", async ({ page }) => {
+  await signup(page, { company: "Salão Comissão", name: "Dono Teste", email: uniqueEmail("comissao"), segment: "salao" });
+  await page.goto("/profissionais");
+  await page.getByRole("link", { name: "Profissional exemplo" }).click();
+  await page.waitForURL("**/profissionais/*");
+  const rate = page.locator('[name="productCommission"]');
+  const save = page.getByRole("button", { name: "Salvar" });
+  await expect(rate).toHaveValue("");
+  await rate.fill("100,01");
+  await save.click();
+  await expect(page.getByText(/Use um percentual/)).toBeVisible();
+  await page.fill('[name="commission"]', "40");
+  await rate.fill("7,5");
+  await save.click();
+  await page.waitForURL("**/profissionais");
+  await openCashRegister(page);
+  await page.goto("/pdv");
+  await page.selectOption('[name="professionalId"]', { label: "Profissional exemplo" });
+  await page.getByRole("button", { name: /^Escova/ }).click();
+  await page.getByRole("button", { name: /^Esmalte/ }).click();
+  await page.fill('[name="discount"]', "5,99");
+  await page.getByRole("button", { name: "+ Pix" }).click();
+  await page.getByRole("button", { name: "Finalizar venda" }).click();
+  await page.getByRole("link", { name: "Ver venda" }).click();
+  await page.waitForURL("**/vendas/*");
+  const sale = page.url();
+
+  await page.goto("/relatorios?por=profissional");
+  const row = page.getByRole("row").filter({ hasText: "Profissional exemplo" });
+  // R$ 45,00 × 40% + R$ 8,91 × 7,5%, com arredondamento ao centavo.
+  await expect(row).toContainText(/45,00.*8,91.*53,91.*18,67/);
+  const csv = await page.request.get("/relatorios/exportar?por=profissional");
+  expect(await csv.text()).toContain(";18,67;");
+
+  await page.goto(sale);
+  await page.fill('[name="reason"]', "Cancelamento de teste");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Cancelar venda" }).click();
+  await expect(page.getByText(/Cancelada em/)).toBeVisible();
+  await page.goto("/relatorios?por=profissional");
+  await expect(row).toHaveCount(0);
+
+  // O arredondamento por linha perdia este desconto de um centavo.
+  await page.goto("/pdv");
+  await page.selectOption('[name="professionalId"]', { label: "Profissional exemplo" });
+  for (const item of ["Manicure", "Pedicure", "Esmalte"]) {
+    await page.getByRole("button", { name: new RegExp("^" + item) }).click();
+  }
+  await page.fill('[name="discount"]', "0,01");
+  await page.getByRole("button", { name: "+ Pix" }).click();
+  await page.getByRole("button", { name: "Finalizar venda" }).click();
+  await expect(page.getByText(/Venda nº .* registrada/)).toBeVisible();
+  await page.goto("/relatorios?por=profissional");
+  await expect(row).toContainText(/74,99.*9,90.*84,89.*30,74/);
+});

@@ -12,8 +12,8 @@ type Prof = {
   phone: string | null;
   color: string;
   active: boolean;
-  commissionBps: number;
-  productCommissionBps: number;
+  commissionBps?: number;
+  productCommissionBps?: number;
   hours: { weekday: number; startMin: number; endMin: number }[];
 };
 

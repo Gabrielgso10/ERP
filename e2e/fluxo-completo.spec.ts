@@ -61,6 +61,7 @@ test("padaria: cadastro, caixa, venda, nota em simulação e cupom", async ({ pa
 });
 
 test("homologação com certificado: carrega o emissor real e registra a resposta", async ({ page }) => {
+  test.skip(process.env.E2E_HOMOLOGACAO !== "1", "O envio ao serviço externo exige autorização explícita.");
   await login(page, owner);
   await page.waitForURL("**/painel");
   await page.goto("/configuracoes/fiscal");

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, count, countDistinct, eq } from "drizzle-orm";
+import { and, count, countDistinct, eq, min } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getCurrentCompany, requireSession } from "@/server/auth";
 import { Card, PageHeader, cx } from "@/components/ui";
@@ -12,7 +12,7 @@ import { countToday } from "@/server/agenda";
 import { revenueByDay, revenueByItem, revenueSummary } from "@/server/reports";
 import { cashFlow, openTotals } from "@/server/finance";
 import { lowStockProducts } from "@/server/stock";
-import { formatMoney, formatQuantity, todayISO } from "@/lib/format";
+import { formatDateTime, formatMoney, formatQuantity, todayISO } from "@/lib/format";
 import { onboardingPending, onboardingSteps } from "@/lib/onboarding";
 import { addMonths, daysInMonth, eachDay, monthEnd, monthStart, percentChange, sumBy } from "@/lib/finance";
 
@@ -84,7 +84,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const showSteps = onboardingPending(steps);
   // NFC-e em contingência tem prazo para transmitir: avisa no painel de quem vende.
   const [contingency] = await db
-    .select({ n: count() })
+    .select({ n: count(), oldest: min(schema.fiscalDocuments.createdAt) })
     .from(schema.fiscalDocuments)
     .where(and(eq(schema.fiscalDocuments.companyId, company.id), eq(schema.fiscalDocuments.status, "contingencia")));
 
@@ -118,9 +118,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </p>
       )}
 
-      {contingency.n > 0 && (
+      {contingency.n > 0 && contingency.oldest && (
         <p role="status" className="mb-6 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <strong>{contingency.n} NFC-e em contingência</strong> esperando transmissão à SEFAZ (prazo: fim do próximo dia útil).{" "}
+          <strong>{contingency.n} NFC-e em contingência</strong> aguardando envio à SEFAZ. A mais antiga é de {formatDateTime(contingency.oldest)}. Transmita assim que a conexão voltar, até o fim do primeiro dia útil após a emissão.{" "}
           {manager ? (
             <Link href="/notas" className="font-medium underline">
               Transmitir em Notas fiscais

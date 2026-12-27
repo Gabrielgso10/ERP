@@ -115,21 +115,35 @@ export type ProfessionalRevenue = {
 
 /** Faturamento por profissional (salão/barbearia). Vendas sem profissional aparecem numa linha própria. */
 export async function revenueByProfessional(companyId: string, from: string, to: string): Promise<ProfessionalRevenue[]> {
-  const rows = await db
+  // Uma divisão por venda. O restante fica nos serviços para que os centavos fechem.
+  const perSale = db
     .select({
       professionalId: s.professionalId,
-      name: sql<string | null>`max(${schema.professionals.name})`,
-      commissionBps: sql<number>`coalesce(max(${schema.professionals.commissionBps}), 0)::int`,
-      productCommissionBps: sql<number>`coalesce(max(${schema.professionals.productCommissionBps}), 0)::int`,
-      sales: sql<number>`count(distinct ${s.id})::int`,
-      services: sql<number>`coalesce(sum(round(${it.totalCents}::numeric * ${s.totalCents} / nullif(${s.subtotalCents}, 0))) filter (where ${it.kind} = 'service'), 0)::bigint`,
-      products: sql<number>`coalesce(sum(round(${it.totalCents}::numeric * ${s.totalCents} / nullif(${s.subtotalCents}, 0))) filter (where ${it.kind} = 'product'), 0)::bigint`,
+      total: s.totalCents,
+      products: sql<number>`coalesce(round(
+        sum(${it.totalCents}) filter (where ${it.kind} = 'product')::numeric
+        * ${s.totalCents} / nullif(${s.subtotalCents}, 0)
+      ), 0)`.as("net_products"),
     })
     .from(s)
-    .innerJoin(it, eq(it.saleId, s.id))
-    .leftJoin(schema.professionals, eq(schema.professionals.id, s.professionalId))
+    .innerJoin(it, and(eq(it.saleId, s.id), eq(it.companyId, s.companyId)))
     .where(salesWhere(companyId, from, to))
-    .groupBy(s.professionalId);
+    .groupBy(s.id)
+    .as("per_sale");
+  const pr = schema.professionals;
+  const rows = await db
+    .select({
+      professionalId: perSale.professionalId,
+      name: sql<string | null>`max(${pr.name})`,
+      commissionBps: sql<number>`coalesce(max(${pr.commissionBps}), 0)::int`,
+      productCommissionBps: sql<number>`coalesce(max(${pr.productCommissionBps}), 0)::int`,
+      sales: sql<number>`count(*)::int`,
+      services: sql<number>`sum(${perSale.total} - ${perSale.products})`,
+      products: sql<number>`sum(${perSale.products})`,
+    })
+    .from(perSale)
+    .leftJoin(pr, and(eq(pr.id, perSale.professionalId), eq(pr.companyId, companyId)))
+    .groupBy(perSale.professionalId);
   return rows
     .map((r) => {
       const servicesCents = Number(r.services);
