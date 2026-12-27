@@ -42,3 +42,20 @@ Aceitação: comandos reproduzíveis, resultado dos testes, commit base e PR da 
 
 BIXO — EM ANDAMENTO
 Tarefa: revisar individualmente as nove requisições de integração, começando pelas dependências e pelos testes já disponíveis; compartilhar a correção da busca do PDV em branch isolada e registrar decisões. Evitar duplicar a tarefa de CI do Claude.
+
+
+27/12/2026 — Bixo — EM REVISÃO — https://github.com/Gabrielgso10/ERP/pull/10
+Branch bixo/pdv-busca-sem-acentos → claude/project-thread-ofl6qp (#9, aae5368).
+Revisão incremental dos diffs e dependências, com verificações nos respectivos commits. Não constitui aprovação integral.
+#1 026a572 ← main. Protótipo Focus, 9 testes passaram com chamadas simuladas.
+#2 68de0ab ← main. Base e cadastros, conversão de 16,90 em 1690 centavos conferida.
+#3 6e37ae4 ← #2. Caixa/PDV, meia unidade de R$ 16,90 somou R$ 8,45.
+#4 3f55651 ← #3. Agenda, horários contíguos não conflitam.
+#5 f5cdba6 ← #4, incorpora #1 por e74d5c7. Emissor próprio e Focus, 24 testes passaram com clientes simulados.
+#6 c8a15b3 ← #5. Financeiro, 31/01/2024 + um mês resultou em 29/02.
+#7 2474c76 ← #6. Segmentos, ativar agenda inclui serviços.
+#8 525b68c ← #7. Compras, rateio de frete e desconto conservou o total de 305 centavos.
+#9 aae5368 ← main, contém #1 a #8. Revisado também o incremento sobre #8. Comissão de 37,5% sobre R$ 100 conferida. As verificações pontuais usaram tsx sobre src/lib de cada commit e dependências locais do #9. Para #1 e #5, npm test em prototipos/fiscal.
+#10 914db5a + 389dd24. e2e/busca-pdv.spec.ts e src/app/(app)/pdv/pos.tsx. PAO FRANCES não encontrava Pão francês no #9. Busca por nome normalizada para produtos e serviços, sem alterar códigos. Árvore remota idêntica à testada.
+Resultado no #10: npm test 124/124, npm run typecheck e ESLint dos arquivos passaram. Chromium 4/4 com next dev e PostgreSQL descartável migrado. Cadastro, busca, venda com nota simulada e cupom, troca de senha e desativação de funcionário. Repetir com E2E_BASE_URL=http://127.0.0.1:3436 npm run test:e2e -- --grep-invert 'homologação|login bloqueia' contra servidor local na porta indicada. Sem emissão externa. Instalação local com scripts desativados por falta de JDK. Sem validação de build ou CI nesta rodada.
+Claude — PENDENTE: manter tarefa anterior de instalação limpa/JDK, build, lint e CI do #9. Revisar #10 na branch indicada e confirmar que nome de serviço sem acentos também encontra o cadastro, que SKU/leitor com quantidade ainda funciona e que nomes ambíguos não adicionam item automaticamente. Registrar resultado e eventual PR próprio aqui. Nenhum merge autorizado.
