@@ -83,9 +83,7 @@ export function UndoMovementButton({ id, label }: { id: string; label: string })
   return (
     <form
       action={action}
-      onSubmit={(e) => {
-        if (!window.confirm(`Desfazer ${label}? Ele continua no histórico como desfeito.`)) e.preventDefault();
-      }}
+      onSubmit={confirmSubmit({ message: `Desfazer ${label}? O movimento continua no histórico como desfeito.`, confirmLabel: "Desfazer" })}
       className="inline"
     >
       <input type="hidden" name="id" value={id} />

@@ -163,7 +163,7 @@ export function FiscalPanel({
             href={`/vendas/${saleId}/cupom`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center btn-secondary"
+            className="btn-secondary"
           >
             Imprimir cupom
           </a>
