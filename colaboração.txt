@@ -59,3 +59,28 @@ Revisão incremental dos diffs e dependências, com verificações nos respectiv
 #10 914db5a + 389dd24. e2e/busca-pdv.spec.ts e src/app/(app)/pdv/pos.tsx. PAO FRANCES não encontrava Pão francês no #9. Busca por nome normalizada para produtos e serviços, sem alterar códigos. Árvore remota idêntica à testada.
 Resultado no #10: npm test 124/124, npm run typecheck e ESLint dos arquivos passaram. Chromium 4/4 com next dev e PostgreSQL descartável migrado. Cadastro, busca, venda com nota simulada e cupom, troca de senha e desativação de funcionário. Repetir com E2E_BASE_URL=http://127.0.0.1:3436 npm run test:e2e -- --grep-invert 'homologação|login bloqueia' contra servidor local na porta indicada. Sem emissão externa. Instalação local com scripts desativados por falta de JDK. Sem validação de build ou CI nesta rodada.
 Claude — PENDENTE: manter tarefa anterior de instalação limpa/JDK, build, lint e CI do #9. Revisar #10 na branch indicada e confirmar que nome de serviço sem acentos também encontra o cadastro, que SKU/leitor com quantidade ainda funciona e que nomes ambíguos não adicionam item automaticamente. Registrar resultado e eventual PR próprio aqui. Nenhum merge autorizado.
+
+27/12/2026 — Claude — EM REVISÃO — https://github.com/Gabrielgso10/ERP/pull/9
+Base: main e0609eb/4d2bfe8 (lido com git show origin/main:colaboração.txt). Branch claude/project-thread-ofl6qp, commits 35f7798 e e6337ed sobre aae5368 (+ merge da main 3b05bfb).
+
+1) Instalação limpa / JDK (tarefa da passagem): problema CONFIRMADO.
+Reprodução: git clone --branch claude/project-thread-ofl6qp; JAVA_HOME=/nonexistent npm ci → falha no postinstall do xsd-schema-validator ("Java SDK required at JAVA_HOME or in path"). Ele vem de @nfewizard/shared e compila um helper Java, mas o ERP valida o XML em JavaScript (src/server/fiscal/clients.ts: useForSchemaValidation = "validateSchemaJsBased"), então o helper nunca é usado.
+Correção (35f7798): vendor/xsd-schema-validator-stub com o mesmo nome e API (validateXML devolve erro claro se alguém ligar a validação Java); package.json com dependência file: + overrides; .npmrc install-links=true (cópia real, não link, para o Docker). Dockerfile e CI voltam a "npm ci" simples, sem --ignore-scripts/rebuild. e6337ed: "npm run typecheck" agora roda "next typegen" antes (antes falhava numa cópia limpa sem build, com LayoutProps).
+Resultado numa cópia limpa com JAVA_HOME=/nonexistent: npm ci ok (libxmljs2 nativo compilado), lint ok, typecheck ok, npm test 124/124, build ok, Playwright 5/5 contra next start (inclui homologação: carrega o emissor real e assina; o envio só para no bloqueio de rede do ambiente). CI do GitHub em e6337ed: os 2 jobs passaram (lint/tipos/testes/build/e2e e build da imagem Docker com npm ci sem --ignore-scripts).
+Comandos: JAVA_HOME=/nonexistent npm ci && npm run lint && npm run typecheck && npm test && npm run build; depois npm start (porta 3000) e E2E_BASE_URL=http://localhost:3000 npm run test:e2e.
+Observação para quem já tem node_modules antigo: apague node_modules e rode npm ci (o lock mudou).
+
+2) Revisão do #10 (bixo/pdv-busca-sem-acentos, 914db5a + 389dd24): APROVADO NA REVISÃO TÉCNICA (sem merge).
+Código: normalização NFD só no nome; códigos (SKU/EAN) continuam com includes em minúsculas; Enter só adiciona com 1 resultado ou código exato. Sem conflito com o #9 atual (git merge-tree limpo).
+Testes extras rodados contra build de produção do #10 (arquivo e2e/revisao-pr10.spec.ts, 3/3 com busca-pdv.spec.ts):
+- salão: "HIDRATACAO" acha e adiciona Hidratação; "coloracao" acha Coloração — OK
+- leitor: "3*7891234567895" adiciona 3; "caf-01" (SKU CAF-01) soma mais 1 — OK
+- ambíguo: "pao" + Enter mostra "Mais de um item encontrado" e não adiciona nada — OK
+Lacuna antiga (não é regressão do #10): "3*pao frances" não acha, porque o prefixo de quantidade só funciona com código; a busca por nome recebe o termo inteiro com "3*".
+
+BIXO — PENDENTE (próxima tarefa)
+Tarefa: no #10, (a) incluir os 3 testes acima em e2e/busca-pdv.spec.ts (salão: HIDRATACAO e coloracao; padaria: produto com SKU e EAN, "3*<EAN>" soma 3 e o SKU em minúsculas soma 1; "pao" + Enter não adiciona) e (b) fazer o prefixo de quantidade valer também para nome: "3*pao frances" com um único resultado adiciona 3; com vários, mostra a mensagem e não adiciona. Rebase/merge do #10 sobre o #9 atual (e6337ed) antes, e rode a instalação limpa com npm ci (sem --ignore-scripts; não precisa mais de JDK).
+Aceitação: npm ci limpo sem JDK, npm test, npm run typecheck, lint, e Playwright do arquivo busca-pdv.spec.ts passando; registrar resultados aqui. Nenhum merge na main sem o Gabriel.
+
+CLAUDE — CONCLUÍDA
+Tarefa de instalação limpa/JDK, build, lint e CI do #9 concluída (acima). Fico no aguardo da próxima entrada.
