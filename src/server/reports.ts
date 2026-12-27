@@ -73,25 +73,39 @@ export async function revenueByItem(
   limit = 500,
 ): Promise<ItemRevenue[]> {
   // Agrupa pelo cadastro; itens cujo cadastro foi excluído agrupam pelo nome gravado na venda.
-  const key = sql<string>`coalesce(${it.productId}::text, ${it.serviceId}::text, 'desc:' || ${it.description})`;
-  const name = sql<string>`coalesce(max(${schema.products.name}), max(${schema.services.name}), max(${it.description}))`;
-  const rows = await db
+  // Primeiro soma e corta no limite; só depois busca os nomes, para não carregar o cadastro em cada item vendido.
+  const orphan = sql<string | null>`case when ${it.productId} is null and ${it.serviceId} is null then ${it.description} end`;
+  const sums = db
     .select({
-      key,
-      name,
+      productId: it.productId,
+      serviceId: it.serviceId,
+      orphan: orphan.as("orphan"),
+      description: sql<string>`max(${it.description})`.as("description"),
       kind: it.kind,
-      quantity: sql<string>`coalesce(sum(${it.quantity}), 0)`,
-      sales: sql<number>`count(distinct ${s.id})::int`,
-      total: netItem,
+      quantity: sql<string>`coalesce(sum(${it.quantity}), 0)`.as("quantity"),
+      sales: sql<number>`count(distinct ${s.id})::int`.as("sales"),
+      total: netItem.as("total"),
     })
     .from(it)
     .innerJoin(s, eq(s.id, it.saleId))
-    .leftJoin(schema.products, eq(schema.products.id, it.productId))
-    .leftJoin(schema.services, eq(schema.services.id, it.serviceId))
     .where(and(salesWhere(companyId, from, to), kind === "all" ? undefined : eq(it.kind, kind)))
-    .groupBy(key, it.kind)
+    .groupBy(it.productId, it.serviceId, orphan, it.kind)
     .orderBy(sql`${netItem} desc`)
-    .limit(limit);
+    .limit(limit)
+    .as("sums");
+  const rows = await db
+    .select({
+      key: sql<string>`coalesce(${sums.productId}::text, ${sums.serviceId}::text, 'desc:' || ${sums.orphan})`,
+      name: sql<string>`coalesce(${schema.products.name}, ${schema.services.name}, ${sums.description})`,
+      kind: sums.kind,
+      quantity: sums.quantity,
+      sales: sums.sales,
+      total: sums.total,
+    })
+    .from(sums)
+    .leftJoin(schema.products, eq(schema.products.id, sums.productId))
+    .leftJoin(schema.services, eq(schema.services.id, sums.serviceId))
+    .orderBy(sql`${sums.total} desc`);
   return rows.map((r) => ({
     key: r.key,
     name: kind === "all" ? `${r.name}${r.kind === "service" ? " (serviço)" : ""}` : r.name,

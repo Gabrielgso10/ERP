@@ -74,6 +74,7 @@ test("PDV: cliente escolhido pela busca vai para a venda", async ({ page }) => {
   await openCashRegister(page);
   await page.goto("/pdv");
   await page.locator("[name=search]").fill("comprido 180");
+  await expect(page.locator("main button", { hasText: "comprido 180" })).toContainText(/est\. \d+ UN/);
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Quantidade de Produto de teste com nome comprido 180")).toHaveValue("1");
   await choose(page.getByRole("combobox", { name: /cliente/i }), "cliente 119");

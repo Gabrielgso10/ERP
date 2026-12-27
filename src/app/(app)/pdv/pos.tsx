@@ -6,11 +6,12 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, ty
 import { ScanBarcode, ShoppingBasket, X } from "lucide-react";
 import { Button, Card, FormMessage, Input, Select, cx } from "@/components/ui";
 import { Lookup, type LookupOption } from "@/components/combobox";
+import { Qty } from "@/components/quantity";
 import { getDeviceSettings } from "@/components/device-settings";
 import { useReceiptPrinter } from "@/components/receipt-printer";
 import { errorBeep, useScanner } from "@/components/use-scanner";
 import { normalizeText } from "@/lib/search";
-import { formatMoney, formatQuantity, parseMoneyToCents, parseQuantity } from "@/lib/format";
+import { formatMoney, parseMoneyToCents, parseQuantity } from "@/lib/format";
 import {
   PAYMENT_METHODS,
   computeTotals,
@@ -499,7 +500,7 @@ export function Pos({
                       <span className="rounded-full bg-amber-50 px-2 text-xs text-amber-800">serviço</span>
                     ) : (
                       <span className={cx("text-xs", (item.stockQty ?? 0) <= 0 ? "text-red-600" : "text-slate-500")}>
-                        est. {formatQuantity(item.stockQty ?? 0)}
+                        est. <Qty value={item.stockQty ?? 0} unit={item.unit} />
                       </span>
                     )}
                   </span>
@@ -542,7 +543,7 @@ export function Pos({
                       <p className="text-xs text-slate-500">
                         {formatMoney(l.priceCents)} / {l.unit}
                         {stock != null && q > stock && (
-                          <span className="ml-2 text-amber-700">estoque: {formatQuantity(stock)}</span>
+                          <span className="ml-2 text-amber-700">estoque: <Qty value={stock} unit={l.unit} /></span>
                         )}
                       </p>
                     </div>

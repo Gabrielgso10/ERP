@@ -44,7 +44,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const header = <PageHeader title={t.clientes} actions={<ButtonLink href="/clientes/novo">Novo {t.cliente.toLowerCase()}</ButtonLink>} />;
 
   if (birthdays) {
-    const rows = upcomingBirthdays(await customersWithBirthday(session.companyId), today, 30);
+    const rows = upcomingBirthdays(await customersWithBirthday(session.companyId, today, 30), today, 30);
     const from = company.tradeName ?? company.name;
     return (
       <>

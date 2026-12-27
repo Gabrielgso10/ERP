@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   ArrowDownToLine,
@@ -29,6 +30,7 @@ import { countToday } from "@/server/agenda";
 import { revenueByDay, revenueByItem, revenueSummary } from "@/server/reports";
 import { cashFlow, openTotals } from "@/server/finance";
 import { countLowStock, lowStockProducts } from "@/server/stock";
+import { RowLink } from "@/components/row-link";
 import { Qty } from "@/components/quantity";
 import { formatDateTime, formatMoney, formatQuantity, todayISO } from "@/lib/format";
 import { onboardingPending, onboardingSteps } from "@/lib/onboarding";
@@ -81,9 +83,9 @@ function Stat({
     </Card>
   );
   return href ? (
-    <Link href={href} className="group rounded-lg">
+    <RowLink href={href} className="group rounded-lg">
       {body}
-    </Link>
+    </RowLink>
   ) : (
     body
   );
@@ -111,7 +113,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const onlyForSale = !canSeeAllProducts(session);
   const agenda = has("agenda") && can(session, "agenda");
   const fd = schema.fiscalDocuments;
-  const [counts, lowStock, nLow, day, month, prevMonth, daily, top, receber, pagar, flow, withBirthday, agendaToday, [toCheck], [contingency]] = await Promise.all([
+  const [counts, lowStock, nLow, day, month, prevMonth, daily, receber, pagar, flow, withBirthday, agendaToday, [toCheck], [contingency]] = await Promise.all([
     Promise.all(
       [schema.customers, schema.products, schema.services].map((t) =>
         db.select({ n: count() }).from(t).where(eq(t.companyId, company.id)).then((r) => r[0].n),
@@ -123,11 +125,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     reports ? revenueSummary(company.id, mFrom, today) : null,
     reports ? revenueSummary(company.id, prevFrom, prevTo) : null,
     reports ? revenueByDay(company.id, mFrom, today) : [],
-    reports ? revenueByItem(company.id, mFrom, today, "all", 5) : [],
     finance ? openTotals(company.id, "receber", today) : null,
     finance ? openTotals(company.id, "pagar", today) : null,
     finance ? cashFlow(company.id, mFrom, monthEnd(today)) : [],
-    clients ? customersWithBirthday(company.id) : [],
+    clients ? customersWithBirthday(company.id, today, 7) : [],
     agenda ? countToday(company.id, today) : null,
     // NFC-e em contingência tem prazo para transmitir: avisa no painel de quem vende.
     db.select({ n: count() }).from(fd).where(and(eq(fd.companyId, company.id), eq(fd.needsCheck, true))),
@@ -318,11 +319,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </Card>
             <Card>
               <h3 className="mb-3 font-semibold">Mais vendidos no mês</h3>
-              {top.length === 0 ? (
-                <p className="text-sm text-slate-500">Nenhuma venda ainda este mês.</p>
-              ) : (
-                <BarList rows={top.map((t) => ({ label: t.name, value: t.totalCents }))} format={formatMoney} />
-              )}
+              {/* A conta mais demorada da tela: chega depois, sem segurar o resto do painel. */}
+              <Suspense fallback={<p className="min-h-40 text-sm text-slate-500">Somando as vendas...</p>}>
+                <TopItems companyId={company.id} from={mFrom} to={today} />
+              </Suspense>
             </Card>
           </div>
         </>
@@ -345,9 +345,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   const wa = whatsappLink(row.phone, birthdayMessage(row.name, from));
                   return (
                     <li key={row.id} className="flex items-center justify-between gap-2 py-2">
-                      <Link href={`/clientes/${row.id}`} className="hover:underline">
+                      <RowLink href={`/clientes/${row.id}`} className="hover:underline">
                         🎂 {row.name} <span className="text-slate-500">· {info.turning} anos</span>
-                      </Link>
+                      </RowLink>
                       <span className="flex items-center gap-3">
                         <span className={info.inDays === 0 ? "font-medium text-amber-700" : "text-slate-600"}>{birthdayLabel(info)}</span>
                         {wa && (
@@ -379,9 +379,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <ul className="divide-y divide-slate-100 text-sm">
                 {lowStock.map((item) => (
                   <li key={item.id} className="flex justify-between py-2">
-                    <Link href={`/produtos/${item.id}`} className="hover:underline">
+                    <RowLink href={`/produtos/${item.id}`} className="hover:underline">
                       {item.name}
-                    </Link>
+                    </RowLink>
                     <span className="text-red-600">
                       <Qty value={item.stockQty} unit={item.unit} /> ({Number(item.minStock) > 0 ? `mín. ${formatQuantity(item.minStock)} ${item.unit}` : "negativo, confira"})
                     </span>
@@ -394,6 +394,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </div>
     </>
   );
+}
+
+async function TopItems({ companyId, from, to }: { companyId: string; from: string; to: string }) {
+  const top = await revenueByItem(companyId, from, to, "all", 5);
+  if (top.length === 0) return <p className="text-sm text-slate-500">Nenhuma venda ainda este mês.</p>;
+  return <BarList rows={top.map((t) => ({ label: t.name, value: t.totalCents }))} format={formatMoney} />;
 }
 
 function MonthChange({ value }: { value: number | null }) {

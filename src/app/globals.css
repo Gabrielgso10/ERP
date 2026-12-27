@@ -440,7 +440,16 @@
   display: none;
 }
 
+/* Página só do cupom: sem margem, que na bobina comeria a largura. O tamanho do papel vem da impressora,
+   e as outras impressões (relatórios) seguem com a margem normal. */
+@page cupom {
+  margin: 0;
+}
+
 @media print {
+  .receipt-page {
+    page: cupom;
+  }
   .print-sheet {
     display: block;
   }

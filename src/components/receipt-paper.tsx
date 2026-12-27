@@ -24,12 +24,10 @@ export function ReceiptPaper({ data }: { data: ReceiptData }) {
     <div
       data-paper={paper}
       className={cx(
-        "mx-auto p-3 font-mono leading-tight text-black print:p-0 print:pt-[2mm]",
+        "receipt-page mx-auto p-3 font-mono leading-tight text-black print:p-0 print:pt-[2mm]",
         paper === 58 ? "w-[219px] text-[10px] print:w-[48mm]" : "w-[302px] text-[11px] print:w-[72mm]",
       )}
     >
-      {/* Sem margem de folha: na bobina ela comeria a largura do cupom. */}
-      <style>{"@page { margin: 0 }"}</style>
       <div className="text-center">
         {company.logoVersion && (
           // Tons de cinza: é assim que a impressora térmica imprime.

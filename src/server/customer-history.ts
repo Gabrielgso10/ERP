@@ -1,6 +1,7 @@
 import "server-only";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { addDaysISO, eachDay } from "@/lib/finance";
 import { TIME_ZONE } from "@/lib/format";
 
 /**
@@ -111,11 +112,14 @@ export async function customerOpenReceivables(companyId: string, customerId: str
 }
 
 /** Clientes ativos com data de nascimento (para a lista de aniversariantes). */
-export async function customersWithBirthday(companyId: string) {
+export async function customersWithBirthday(companyId: string, today: string, days: number) {
+  const dates = eachDay(today, addDaysISO(today, days)).map((d) => d.slice(5));
+  // Quem nasceu em 29/02 comemora em outro dia nos anos comuns: a conta exata fica com upcomingBirthdays.
+  if (dates.includes("02-28") || dates.includes("03-01")) dates.push("02-29");
   const c = schema.customers;
   return db
     .select({ id: c.id, name: c.name, phone: c.phone, birthDate: c.birthDate })
     .from(c)
-    .where(and(eq(c.companyId, companyId), eq(c.active, true), sql`${c.birthDate} is not null`))
+    .where(and(eq(c.companyId, companyId), eq(c.active, true), inArray(sql`to_char(${c.birthDate}, 'MM-DD')`, dates)))
     .limit(10000);
 }
