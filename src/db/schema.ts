@@ -275,6 +275,9 @@ export const cashMovements = pgTable(
     notes: text("notes"),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Movimento desfeito: continua no histórico, mas não entra no esperado da gaveta. */
+    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    canceledBy: uuid("canceled_by").references(() => users.id, { onDelete: "set null" }),
   },
   (t) => [index("cash_movements_register_idx").on(t.cashRegisterId)],
 );

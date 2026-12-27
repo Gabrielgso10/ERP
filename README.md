@@ -90,6 +90,8 @@ O projeto foi montado para rodar sem mensalidade de terceiros:
 ## Rodando localmente
 
 Pré-requisitos: Node 22+ e Docker (ou um Postgres próprio).
+Para emitir em Homologação ou Produção fora do Docker, o servidor também precisa do programa `openssl` no PATH
+(no Windows, vem com o Git for Windows em `C:\Program Files\Git\usr\bin`). A Simulação não precisa dele.
 
 ```bash
 cp .env.example .env          # ajuste AUTH_SECRET
@@ -116,10 +118,10 @@ cada pull request.
 
 ### Scripts
 
-- `npm run dev` / `npm run build` / `npm start`
+- `npm run dev` / `npm run build` / `npm start` (servidor local; a imagem Docker gera o modo standalone sozinha)
 - `npm test` — testes de regra de negócio (Vitest)
 - `npm run test:e2e` — testes de ponta a ponta no navegador (Playwright; rode `npm run build` antes e tenha o Postgres
-  descartável migrado em `DATABASE_URL`). Cobrem cadastro, caixa, venda, nota em simulação, cupom, equipe, sessão revogada e bloqueio de login. O teste que tenta contato externo com a homologação exige autorização específica e `E2E_HOMOLOGACAO=1`. O ensaio do painel usa dados fictícios diretamente no mesmo banco da aplicação.
+  descartável migrado em `DATABASE_URL`). Cobrem cadastro, caixa, venda, nota em simulação, cupom, equipe, sessão revogada e bloqueio de login. O teste que tenta contato externo com a homologação exige autorização específica e `E2E_HOMOLOGACAO=1`. O ensaio do painel usa dados fictícios diretamente no mesmo banco da aplicação. Use `E2E_BASE_URL=http://localhost:3000` (não `127.0.0.1`), com o app iniciado com `INSECURE_COOKIES=1`.
 - `npm run typecheck` / `npm run lint`
 - `npm run db:generate` — gera migração após mudar `src/db/schema.ts`
 - `npm run db:migrate` — aplica migrações

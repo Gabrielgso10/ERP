@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { confirmSubmit } from "@/components/confirm";
 import { Button, Field, FormMessage, Input, Select } from "@/components/ui";
-import { addCashMovement, closeCash, openCash } from "./actions";
+import { addCashMovement, closeCash, openCash, undoCashMovement } from "./actions";
 
 export function OpenCashForm() {
   const [state, action, pending] = useActionState(openCash, {});
@@ -74,6 +74,25 @@ export function CloseCashForm({ expected }: { expected: string }) {
       <div className="sm:col-span-3">
         <FormMessage message={state.message} ok={state.ok} />
       </div>
+    </form>
+  );
+}
+
+export function UndoMovementButton({ id, label }: { id: string; label: string }) {
+  const [state, action, pending] = useActionState(undoCashMovement, {});
+  return (
+    <form
+      action={action}
+      onSubmit={(e) => {
+        if (!window.confirm(`Desfazer ${label}? Ele continua no histórico como desfeito.`)) e.preventDefault();
+      }}
+      className="inline"
+    >
+      <input type="hidden" name="id" value={id} />
+      <button className="text-xs text-slate-500 underline hover:text-slate-800" disabled={pending} aria-label={`Desfazer ${label}`}>
+        {pending ? "Desfazendo..." : "Desfazer"}
+      </button>
+      {state.message && !state.ok && <span className="ml-2 text-xs text-red-600">{state.message}</span>}
     </form>
   );
 }

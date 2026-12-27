@@ -27,7 +27,7 @@ import {
   type FiscalSale,
 } from "@/lib/fiscal/venda";
 import { getFiscalSettings, toFiscalConfig } from "./settings";
-import { contingencyPayloadFromXml, nfceClient, nfseClient } from "./clients";
+import { contingencyPayloadFromXml, nfceClient, nfseClient, OPENSSL_MISSING } from "./clients";
 
 /** Erro que pode ser mostrado ao usuário. */
 export class FiscalError extends Error {}
@@ -291,6 +291,7 @@ async function reserveSend(companyId: string, docId: string, status: FiscalDocum
 /** Erro de rede vira uma mensagem que o dono entende. */
 function friendlySendError(err: unknown, who: string): string {
   const msg = (err as Error)?.message ?? String(err);
+  if (/find openssl/i.test(msg)) return `Não foi possível ler o certificado: ${OPENSSL_MISSING}`;
   if (erroDeComunicacao(msg)) {
     return `Sem comunicação com ${who} (${msg}). Confira a internet do servidor e tente de novo.`;
   }

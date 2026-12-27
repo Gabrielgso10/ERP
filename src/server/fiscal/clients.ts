@@ -1,4 +1,5 @@
 import "server-only";
+import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -16,9 +17,24 @@ function workDir(companyId: string) {
   return dir;
 }
 
+let openssl: boolean | undefined;
+
+/** A biblioteca fiscal lê o certificado A1 com o programa `openssl`. A imagem Docker já o inclui. */
+export function opensslAvailable(): boolean {
+  if (openssl === undefined) {
+    const r = spawnSync("openssl", ["version"], { timeout: 5000, windowsHide: true });
+    openssl = !r.error && r.status === 0;
+  }
+  return openssl;
+}
+
+export const OPENSSL_MISSING =
+  "o servidor não tem o programa openssl, que a emissão usa para ler o certificado A1. No Windows, instale o Git for Windows ou o OpenSSL e inclua a pasta do openssl.exe no PATH; a imagem Docker já o inclui.";
+
 function baseConfig(s: FiscalSettings) {
   if (!s.certEnc || !s.certPasswordEnc) throw new Error("Envie o certificado A1 em Configurações > Nota fiscal.");
   if (s.environment === "simulacao") throw new Error("Ambiente de simulação não envia notas.");
+  if (!opensslAvailable()) throw new Error(`Não foi possível ler o certificado: ${OPENSSL_MISSING}`);
   const pasta = workDir(s.companyId);
   const dfe = {
     pathCertificado: decrypt(s.certEnc),

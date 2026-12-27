@@ -1,5 +1,6 @@
 import { requireManager } from "@/server/auth";
 import { getFiscalSettings, toFiscalConfig } from "@/server/fiscal/settings";
+import { opensslAvailable } from "@/server/fiscal/clients";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { fiscalProblems, FISCAL_ENV_LABELS } from "@/lib/fiscal/venda";
 import { formatDocument } from "@/lib/format";
@@ -26,6 +27,9 @@ export default async function FiscalSettingsPage() {
         settings!.nfseEnabled ? ["NFS-e", fiscalProblems(config, "nfse")] : null,
       ].filter(Boolean) as [string, string[]][])
     : [];
+  // Só importa para envio real; a simulação não usa o certificado.
+  const missingOpenssl = !!settings && settings.environment !== "simulacao" && !opensslAvailable();
+  if (missingOpenssl) checks.push(["Servidor", ["o programa openssl (necessário para ler o certificado A1; no Windows, instale o Git for Windows ou o OpenSSL e inclua no PATH)"]]);
 
   return (
     <>
@@ -70,7 +74,7 @@ export default async function FiscalSettingsPage() {
               <li>NFC-e: gere o CSC de homologação no portal da SEFAZ e informe aqui.</li>
               <li>Confirme com o contador o CFOP, CSOSN, NCM dos produtos e o código dos serviços.</li>
               <li>Troque o ambiente para Homologação, faça uma venda e emita pela tela da venda.</li>
-              <li>Deu certo? O dono troca para Produção.</li>
+              <li>Antes de Produção, cumpra o portão fiscal com o contador (ver docs/nota-fiscal.md). Só então o dono troca para Produção.</li>
             </ol>
           </Card>
         </div>

@@ -37,14 +37,14 @@ executou.
    As migrações rodam sozinhas antes do app subir; o app só recebe tráfego depois do healthcheck (`/api/health`).
 5. **Smoke test** (2 minutos): `/api/health` responde `{"ok":true}`; entrar como dono; abrir Painel, PDV, Vendas,
    Notas fiscais e Caixa; fazer uma venda de teste numa empresa de demonstração em **Simulação** e cancelá-la.
-6. **Reversão:** volte o código para o SHA anterior e rode o mesmo `up -d --build`. As migrações 0012–0015 só
-   acrescentam colunas (`needs_check`, `sending_until`, `cancel_event`, `check_log`, comissão da venda), então o
+6. **Reversão:** volte o código para o SHA anterior e rode o mesmo `up -d --build`. As migrações 0012–0016 só
+   acrescentam colunas (`needs_check`, `sending_until`, `cancel_event`, `check_log`, comissão da venda, movimento de caixa desfeito), então o
    código anterior continua abrindo o banco. **Não** volte para uma versão anterior à 0012 se houver nota "a conferir"
    ou cancelamento pendente: essa versão ignora essas marcas e pode emitir outro número para a mesma venda.
    Restaurar o backup da etapa 2 só em último caso, numa base nova (veja "Recuperação"), porque apaga as vendas
    feitas depois dele.
 
-Migrações atuais: `drizzle/0000` a `drizzle/0015`. Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
+Migrações atuais: `drizzle/0000` a `drizzle/0016` (0016: desfazer sangria/suprimento, aditiva). Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
 
 ## Monitorar
 
