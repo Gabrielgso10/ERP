@@ -34,12 +34,40 @@ As migrações rodam sozinhas antes do app subir. O app só recebe tráfego depo
 
 O serviço `backup` grava um `pg_dump` por dia em `./backups` (guarda 14 dias). Copie a pasta para fora do servidor.
 
+### Ensaio local com dados fictícios
+
+Com Bash e Docker, execute na raiz do repositório:
+
 ```bash
-# restaurar um backup
-docker compose -f docker-compose.prod.yml exec -T db pg_restore -U erp -d erp --clean --if-exists < backups/erp-AAAAMMDD-HHMM.dump
+./scripts/testar-restauracao.sh
 ```
 
-Teste a restauração de vez em quando num servidor de teste: backup que nunca foi restaurado não é backup.
+O script inicia um PostgreSQL 16 descartável sem rede externa, portas publicadas ou volumes
+do projeto. Usa autenticação local de confiança apenas nesse contêiner isolado. Aplica os
+arquivos SQL de `drizzle/`, cria duas empresas com o mesmo SKU e preços e saldos diferentes,
+gera um arquivo no formato customizado e restaura em outra base. Compara as contagens de
+tabelas e restrições, os vínculos e os valores. Depois altera os saldos da cópia e repete a
+restauração. Por fim, exige que um arquivo truncado falhe sem perder os dados anteriores.
+Exija a mensagem de sucesso e código de saída zero. O contêiner é removido ao sair.
+O ensaio não acessa a pilha do Compose nem valida arquivos de backup existentes, o histórico
+do migrador, certificados, chaves ou o volume fiscal.
+
+### Recuperação de uma cópia autorizada
+
+Use uma instância de teste isolada e uma base de destino vazia, com o papel `erp` e versão
+compatível. Confirme o servidor e o destino antes de executar. Nunca aponte o ensaio para a
+base em uso. O arquivo precisa ser de origem confiável.
+
+```bash
+pg_restore --list backups/erp-AAAAMMDD-HHMM.dump
+pg_restore -h localhost -U erp -d erp_recuperacao --single-transaction --exit-on-error backups/erp-AAAAMMDD-HHMM.dump
+```
+
+Se houver erro, interrompa a recuperação e investigue o arquivo e os logs. Compare empresas,
+últimas vendas, saldos de estoque e valores do caixa com o fechamento de referência. Registre
+o horário do backup e o tempo de recuperação. Valide o acesso pelo aplicativo isolado antes
+de planejar a troca. Preserve a base anterior até a conferência. Recupere separadamente
+as chaves guardadas e o volume fiscal quando necessário.
 
 ## Segurança já ligada
 
