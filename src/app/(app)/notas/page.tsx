@@ -90,7 +90,7 @@ export default async function FiscalDocumentsPage({
       {rows.length === 0 ? (
         <EmptyState>Nenhuma nota no período. As notas são emitidas pela tela de cada venda ou sozinhas no PDV.</EmptyState>
       ) : (
-        <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="mt-4 table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>

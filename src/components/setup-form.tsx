@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { Check } from "lucide-react";
 import { Button, Card, FormMessage, Input, cx } from "@/components/ui";
 import {
   MODULES,
@@ -67,12 +68,17 @@ export function SetupForm({ action, initialSegment, initialModules, terms, onboa
             <label
               key={s}
               className={cx(
-                "cursor-pointer rounded-lg border bg-white p-4 text-sm shadow-sm transition",
-                segment === s ? "border-emerald-600 ring-2 ring-emerald-600/20" : "border-slate-200 hover:border-emerald-400",
+                "relative cursor-pointer rounded-lg border bg-white p-4 text-sm shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md has-focus-visible:ring-4 has-focus-visible:ring-emerald-600/30",
+                segment === s ? "border-emerald-600 ring-2 ring-emerald-600/25" : "border-slate-200 hover:border-emerald-400",
               )}
             >
               <input type="radio" name="segment" value={s} checked={segment === s} onChange={() => pickSegment(s)} className="sr-only" />
-              <span className="block font-medium text-slate-900">{SEGMENT_PROFILES[s].label}</span>
+              {segment === s && (
+                <span className="absolute top-3 right-3 grid size-5 animate-pop place-items-center rounded-full bg-emerald-600 text-white">
+                  <Check className="size-3" strokeWidth={3} aria-hidden />
+                </span>
+              )}
+              <span className="block pr-6 font-semibold text-slate-900">{SEGMENT_PROFILES[s].label}</span>
               <span className="text-slate-500">{SEGMENT_PROFILES[s].pitch}</span>
             </label>
           ))}
@@ -80,14 +86,14 @@ export function SetupForm({ action, initialSegment, initialModules, terms, onboa
       </section>
 
       {segment && (
-        <section>
+        <section className="animate-rise">
           <h2 className="mb-1 font-semibold">{onboarding ? "2. O que você vai usar?" : "Módulos"}</h2>
           <p className="mb-3 text-sm text-slate-500">
             Vendas, caixa e clientes estão sempre ligados. Desligar um módulo só esconde as telas: nenhum dado é apagado.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             {MODULES.map((m) => (
-              <label key={m.key} className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+              <label key={m.key} className="flex items-start gap-3 cursor-pointer rounded-lg border border-slate-200 bg-white p-3 text-sm transition hover:border-emerald-400 has-checked:border-emerald-300 has-checked:bg-emerald-50/50">
                 <input
                   type="checkbox"
                   name="modules"
@@ -99,7 +105,7 @@ export function SetupForm({ action, initialSegment, initialModules, terms, onboa
                 <span>
                   <span className="block font-medium">{m.label}</span>
                   <span className="text-slate-500">{m.description}</span>
-                  {m.requires && <span className="block text-xs text-slate-400">Liga junto: serviços</span>}
+                  {m.requires && <span className="block text-xs text-slate-400">Liga junto: {MODULES.filter((o) => m.requires?.includes(o.key)).map((o) => o.label.toLowerCase()).join(", ")}</span>}
                 </span>
               </label>
             ))}
@@ -108,9 +114,9 @@ export function SetupForm({ action, initialSegment, initialModules, terms, onboa
       )}
 
       {segment && onboarding && (
-        <section>
+        <section className="animate-rise">
           <h2 className="mb-1 font-semibold">3. Quer começar com exemplos?</h2>
-          <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+          <label className="flex items-start gap-3 cursor-pointer rounded-lg border border-slate-200 bg-white p-3 text-sm transition hover:border-emerald-400 has-checked:border-emerald-300 has-checked:bg-emerald-50/50">
             <input type="checkbox" name="sample" defaultChecked className="mt-1" />
             <span>
               <span className="block font-medium">Criar cadastros de exemplo de {SEGMENT_PROFILES[segment].label.toLowerCase()}</span>

@@ -69,7 +69,7 @@ export default async function CashFlowPage({
       </div>
 
       <div className="grid gap-6">
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="table-card">
           <table className="w-full text-right text-sm whitespace-nowrap tabular-nums">
             <thead className="bg-slate-50 text-slate-600">
               <tr>

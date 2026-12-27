@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { confirmSubmit } from "@/components/confirm";
 import { Button, FormMessage, Input } from "@/components/ui";
 import { formatQuantity, parseQuantity } from "@/lib/format";
 import { inventoryAction } from "../actions";
@@ -15,13 +16,11 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
   return (
     <form
       action={action}
-      onSubmit={(e) => {
-        if (!window.confirm(`Ajustar o estoque de ${filled} produto(s) para a quantidade contada?`)) e.preventDefault();
-      }}
+      onSubmit={confirmSubmit({ message: `Ajustar o estoque de ${filled} produto(s) para a quantidade contada?`, confirmLabel: "Ajustar estoque" })}
       className="space-y-4"
     >
       <FormMessage message={state.message} ok={state.ok} />
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <div className="table-card">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr>

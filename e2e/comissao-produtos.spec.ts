@@ -1,6 +1,6 @@
 import { Client } from "pg";
 import { expect, test } from "@playwright/test";
-import { openCashRegister, signup, uniqueEmail } from "./helpers";
+import { acceptConfirm, openCashRegister, signup, uniqueEmail } from "./helpers";
 
 test("comissão de produtos é opcional, descontada e exclui cancelamentos", async ({ page }) => {
   const email = uniqueEmail("comissao");
@@ -39,8 +39,8 @@ test("comissão de produtos é opcional, descontada e exclui cancelamentos", asy
 
   await page.goto(sale);
   await page.fill('[name="reason"]', "Cancelamento de teste");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Cancelar venda" }).click();
+  await acceptConfirm(page);
   await expect(page.getByText(/Cancelada em/)).toBeVisible();
   await page.goto("/relatorios?por=profissional");
   await expect(row).toHaveCount(0);
@@ -69,8 +69,8 @@ test("comissão de produtos é opcional, descontada e exclui cancelamentos", asy
   // Venda direta, sem agendamento. A desativação precisa manter o vínculo com a venda.
   await page.goto("/profissionais");
   await page.getByRole("link", { name: "Profissional exemplo" }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Excluir (ou desativar)" }).click();
+  await acceptConfirm(page);
   await page.waitForURL("**/profissionais");
   await expect(page.getByRole("row").filter({ hasText: "Profissional exemplo" })).toContainText(/Inativ/i);
   await page.goto("/relatorios?por=profissional");

@@ -1,9 +1,25 @@
 import Link from "next/link";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  CalendarDays,
+  ChartColumn,
+  Check,
+  PackageCheck,
+  PackageX,
+  Receipt,
+  Scale,
+  TrendingUp,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import { and, count, countDistinct, eq, min } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getCurrentCompany, requireSession } from "@/server/auth";
-import { Card, PageHeader, cx } from "@/components/ui";
+import { ButtonLink, Card, PageHeader, cx } from "@/components/ui";
 import { BarList } from "@/components/period-filter";
+import { RevenueChart } from "@/components/revenue-chart";
 import { canSeeFinance, segmentTip } from "@/lib/config";
 import { companyTerms, hasModule } from "@/lib/segments";
 import { birthdayLabel, birthdayMessage, upcomingBirthdays, whatsappLink } from "@/lib/customers";
@@ -24,23 +40,51 @@ function Stat({
   sub,
   href,
   tone,
+  icon: Icon,
+  highlight,
 }: {
   label: string;
   value: string;
   sub?: React.ReactNode;
   href?: string;
   tone?: "bad" | "good";
+  icon: LucideIcon;
+  /** O número principal do bloco, em destaque. */
+  highlight?: boolean;
 }) {
   const body = (
-    <Card className={cx("h-full", href && "transition hover:border-emerald-400")}>
-      <p className="text-sm text-slate-500">{label}</p>
-      <p className={cx("text-2xl font-semibold text-slate-900", tone === "bad" && "text-red-600", tone === "good" && "text-emerald-700")}>
+    <Card
+      className={cx(
+        "h-full",
+        highlight && "border-emerald-900! bg-emerald-900! text-white",
+        href && "transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-md",
+        href && !highlight && "group-hover:border-emerald-300",
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className={cx("text-sm", highlight ? "text-emerald-50/80" : "text-slate-500")}>{label}</p>
+        <Icon className={cx("size-5 shrink-0", highlight ? "text-honey" : "text-emerald-600")} aria-hidden />
+      </div>
+      <p
+        className={cx(
+          "mt-1 text-2xl font-bold tracking-tight tabular-nums",
+          !highlight && !tone && "text-slate-900",
+          tone === "bad" && "text-red-600",
+          tone === "good" && "text-emerald-700",
+        )}
+      >
         {value}
       </p>
-      {sub && <div className="mt-1 text-xs text-slate-500">{sub}</div>}
+      {sub && <div className={cx("mt-1 text-xs", highlight ? "text-emerald-50/70" : "text-slate-500")}>{sub}</div>}
     </Card>
   );
-  return href ? <Link href={href}>{body}</Link> : body;
+  return href ? (
+    <Link href={href} className="group rounded-lg">
+      {body}
+    </Link>
+  ) : (
+    body
+  );
 }
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ bemvindo?: string }> }) {
@@ -100,11 +144,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   const dailyMap = new Map(daily.map((d) => [d.date, d.totalCents]));
   const monthDays = eachDay(mFrom, today);
-  const maxDay = Math.max(1, ...monthDays.map((d) => dailyMap.get(d) ?? 0));
 
   return (
     <>
-      <PageHeader title={`Olá, ${session.name.split(" ")[0]}!`} />
+      <PageHeader
+        title={`Olá, ${session.name.split(" ")[0]}!`}
+        actions={<ButtonLink href="/pdv">{t.pdv}</ButtonLink>}
+      />
       {(isNew || bemvindo) && (
         <p className="mb-6 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           {bemvindo ? "Tudo pronto! " : ""}
@@ -149,6 +195,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       {showSteps && (
         <Card className="mb-6">
           <h2 className="font-semibold">Primeiros passos</h2>
+          <div aria-hidden className="mt-3 mb-2 h-2 rounded-full bg-slate-100">
+            <div
+              className="h-2 origin-left animate-grow-x rounded-full bg-honey"
+              style={{ width: `${(steps.filter((s) => s.done).length / steps.length) * 100}%` }}
+            />
+          </div>
           <p className="mb-3 text-sm text-slate-500">
             {steps.filter((s) => s.done).length} de {steps.length} feitos. Este guia some quando os passos principais estiverem prontos.
           </p>
@@ -158,12 +210,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <Link
                   href={s.href}
                   className={cx(
-                    "flex items-center gap-2 rounded-md border px-3 py-2 text-sm",
+                    "flex items-center gap-2 rounded-md border px-3 py-2 text-sm active:scale-[0.99]",
                     s.done ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-slate-200 hover:border-emerald-400",
                   )}
                 >
                   <span aria-hidden className={cx("grid size-5 shrink-0 place-items-center rounded-full text-xs", s.done ? "bg-emerald-600 text-white" : "border border-slate-300")}>
-                    {s.done ? "✓" : ""}
+                    {s.done && <Check className="size-3" strokeWidth={3} />}
                   </span>
                   <span className={cx(s.done && "line-through decoration-emerald-400")}>{s.label}</span>
                   {s.optional && !s.done && <span className="ml-auto text-xs text-slate-400">opcional</span>}
@@ -175,17 +227,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Card>
       )}
 
-      <h2 className="mb-2 text-sm font-semibold tracking-wide text-slate-500 uppercase">Hoje</h2>
+      <h2 className="mb-3 text-lg font-bold text-slate-900">Hoje</h2>
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
-          label="Faturamento de hoje"
+          label="Faturamento de hoje" icon={TrendingUp} highlight
           value={formatMoney(day.totalCents)}
           sub={`${day.count} venda(s) · ticket médio ${formatMoney(day.ticketCents)}`}
           href="/vendas"
         />
         {agendaToday && (
           <Stat
-            label={`${t.agenda} de hoje`}
+            label={`${t.agenda} de hoje`} icon={CalendarDays}
             value={`${agendaToday.pending} a atender`}
             sub={`${agendaToday.done} atendido(s) · ${agendaToday.noShow} falta(s)`}
             href="/agenda"
@@ -193,7 +245,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         )}
         {receber && (
           <Stat
-            label="A receber hoje"
+            label="A receber hoje" icon={ArrowDownToLine}
             value={formatMoney(receber.todayCents)}
             sub={receber.overdueCents > 0 ? <span className="text-red-600">{formatMoney(receber.overdueCents)} atrasado</span> : "Nada atrasado"}
             href="/financeiro?tipo=receber"
@@ -201,7 +253,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         )}
         {pagar && (
           <Stat
-            label="A pagar hoje"
+            label="A pagar hoje" icon={ArrowUpFromLine}
             value={formatMoney(pagar.todayCents)}
             tone={pagar.todayCents > 0 ? "bad" : undefined}
             sub={pagar.overdueCents > 0 ? <span className="text-red-600">{formatMoney(pagar.overdueCents)} atrasado</span> : "Nada atrasado"}
@@ -211,29 +263,30 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         {has("produtos") && (
           <Stat
             label="Estoque baixo"
+            icon={lowStock.length ? PackageX : PackageCheck}
             value={lowStock.length ? `${lowStock.length} produto(s)` : "Tudo em ordem"}
             tone={lowStock.length ? "bad" : undefined}
             sub={lowStock.length ? "No estoque mínimo ou abaixo" : "Nenhum produto no mínimo"}
             href={manager ? "/estoque?situacao=baixo" : "/produtos"}
           />
         )}
-        {!manager && <Stat label={t.clientes} value={String(nCustomers)} href="/clientes" />}
+        {!manager && <Stat label={t.clientes} icon={Users} value={String(nCustomers)} href="/clientes" />}
       </div>
 
       {month && prevMonth && (
         <>
-          <h2 className="mb-2 text-sm font-semibold tracking-wide text-slate-500 uppercase">Este mês</h2>
+          <h2 className="mb-3 text-lg font-bold text-slate-900">Este mês</h2>
           <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Stat
-              label="Faturamento do mês"
+              label="Faturamento do mês" icon={ChartColumn}
               value={formatMoney(month.totalCents)}
               sub={<MonthChange value={percentChange(month.totalCents, prevMonth.totalCents)} />}
               href={has("relatorios") ? "/relatorios?periodo=mes" : undefined}
             />
-            <Stat label="Vendas no mês" value={String(month.count)} sub={`ticket médio ${formatMoney(month.ticketCents)}`} href={has("relatorios") ? "/relatorios?periodo=mes" : undefined} />
-            {finance && <Stat label="Despesas pagas" value={formatMoney(monthPaid)} href="/financeiro?tipo=pagar&situacao=pagas" />}
+            <Stat label="Vendas no mês" icon={Receipt} value={String(month.count)} sub={`ticket médio ${formatMoney(month.ticketCents)}`} href={has("relatorios") ? "/relatorios?periodo=mes" : undefined} />
+            {finance && <Stat label="Despesas pagas" icon={Wallet} value={formatMoney(monthPaid)} href="/financeiro?tipo=pagar&situacao=pagas" />}
             {finance && <Stat
-              label="Resultado até hoje"
+              label="Resultado até hoje" icon={Scale}
               value={formatMoney(monthResult)}
               tone={monthResult < 0 ? "bad" : "good"}
               sub={`Previsto no fim do mês: ${formatMoney(monthProjected)}`}
@@ -243,20 +296,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <div className="mb-8 grid gap-6 lg:grid-cols-[1fr_22rem]">
             <Card>
               <h3 className="mb-3 font-semibold">Faturamento por dia</h3>
-              <div className="flex h-40 items-end gap-1" role="img" aria-label="Gráfico de faturamento por dia do mês">
-                {monthDays.map((d) => {
-                  const v = dailyMap.get(d) ?? 0;
-                  return (
-                    <div key={d} className="group relative flex h-full flex-1 flex-col justify-end" title={`${d.slice(8)}/${d.slice(5, 7)}: ${formatMoney(v)}`}>
-                      <div className={cx("rounded-t", d === today ? "bg-emerald-600" : "bg-emerald-300")} style={{ height: `${(v / maxDay) * 100}%`, minHeight: v ? 2 : 0 }} />
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="mt-1 flex justify-between text-xs text-slate-400">
-                <span>01</span>
-                <span>{today.slice(8)}</span>
-              </div>
+              <RevenueChart days={monthDays.map((d) => ({ date: d, cents: dailyMap.get(d) ?? 0 }))} today={today} />
             </Card>
             <Card>
               <h3 className="mb-3 font-semibold">Mais vendidos no mês</h3>

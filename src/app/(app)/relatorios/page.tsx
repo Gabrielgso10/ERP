@@ -67,7 +67,7 @@ export default async function ReportsPage({
       <PageHeader
         title="Relatórios de faturamento"
         actions={
-          <a href={csvHref} className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50">
+          <a href={csvHref} className="btn-secondary">
             Baixar planilha (CSV)
           </a>
         }
@@ -111,7 +111,7 @@ export default async function ReportsPage({
         <EmptyState>Nenhuma venda no período.</EmptyState>
       ) : (
         <div className={cx("grid gap-6", table.columns.length > 6 ? "2xl:grid-cols-[1fr_22rem]" : "xl:grid-cols-[1fr_22rem]")}>
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <div className="table-card">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>

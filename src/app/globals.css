@@ -1,7 +1,301 @@
 @import "tailwindcss";
+@import "@fontsource-variable/figtree/index.css";
+@import "@fontsource-variable/bricolage-grotesque/index.css";
 
-body {
-  background: #f8fafc;
-  color: #0f172a;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+/*
+ * Identidade visual.
+ * As telas usam as escalas `slate` (neutros) e `emerald` (marca) do Tailwind; aqui elas ganham os
+ * tons do produto. Para trocar a marca, basta mudar estes valores: nenhuma tela precisa ser editada.
+ */
+@theme {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-slate-50: #f5f8f6;
+  --color-slate-100: #ecf1ee;
+  --color-slate-200: #dce4df;
+  --color-slate-300: #c3cec8;
+  --color-slate-400: #7d8d85;
+  --color-slate-500: #5b6b64;
+  --color-slate-600: #45544e;
+  --color-slate-700: #32403a;
+  --color-slate-800: #1f2c27;
+  --color-slate-900: #12201b;
+  --color-slate-950: #0a1512;
+
+  --color-emerald-50: #ebf8f1;
+  --color-emerald-100: #d3f0e0;
+  --color-emerald-200: #a9e0c4;
+  --color-emerald-300: #74c9a2;
+  --color-emerald-400: #3fac7d;
+  --color-emerald-500: #1b9164;
+  --color-emerald-600: #0c7a52;
+  --color-emerald-700: #0a6344;
+  --color-emerald-800: #0b4f38;
+  --color-emerald-900: #0b3b2b;
+  --color-emerald-950: #08291f;
+
+  /* Mel: destaque único da marca (logo, item ativo do menu, sucesso da venda). */
+  --color-honey: #f4bd50;
+
+  --radius-md: 0.5rem;
+  --radius-lg: 0.875rem;
+
+  --shadow-sm: 0 1px 2px rgb(8 41 31 / 0.05), 0 1px 1px rgb(8 41 31 / 0.03);
+  --shadow-md: 0 2px 4px rgb(8 41 31 / 0.04), 0 8px 20px -6px rgb(8 41 31 / 0.14);
+  --shadow-xl: 0 8px 16px rgb(8 41 31 / 0.08), 0 32px 64px -16px rgb(8 41 31 / 0.35);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-rise: rise 0.38s var(--ease-out) backwards;
+  --animate-fade: fade 0.2s ease-out backwards;
+  --animate-pop: pop 0.28s var(--ease-spring) backwards;
+  --animate-bump: bump 0.25s var(--ease-out);
+  --animate-line: line-in 0.26s var(--ease-out) backwards;
+  --animate-grow-y: grow-y 0.6s var(--ease-out) backwards;
+  --animate-grow-x: grow-x 0.6s var(--ease-out) backwards;
+  --animate-print: print-out 0.8s var(--ease-out) backwards;
+  --animate-draw: draw 0.45s 0.15s var(--ease-out) backwards;
+  --animate-drawer: drawer-in 0.26s var(--ease-out);
+  --animate-drawer-out: drawer-in 0.18s ease-in reverse forwards;
+  --animate-fade-out: fade 0.18s ease-in reverse forwards;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 10px;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      scale: 0.6;
+    }
+  }
+  @keyframes bump {
+    40% {
+      scale: 1.06;
+    }
+  }
+  @keyframes line-in {
+    from {
+      opacity: 0;
+      translate: -8px 0;
+      background-color: var(--color-emerald-100);
+    }
+  }
+  @keyframes grow-y {
+    from {
+      scale: 1 0;
+    }
+  }
+  @keyframes grow-x {
+    from {
+      scale: 0 1;
+    }
+  }
+  /* O cupom "sai da impressora": é revelado de cima para baixo. */
+  @keyframes print-out {
+    from {
+      clip-path: inset(0 -20px 100% -20px);
+      translate: 0 -14px;
+    }
+    to {
+      clip-path: inset(0 -20px -40px -20px);
+    }
+  }
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  @keyframes drawer-in {
+    from {
+      translate: -100% 0;
+    }
+  }
+}
+
+@layer base {
+  body {
+    background: var(--color-slate-50);
+    color: var(--color-slate-900);
+    font-family: var(--font-sans);
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+  h1 {
+    letter-spacing: -0.015em;
+  }
+  ::selection {
+    background: var(--color-emerald-200);
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary {
+    transition-property: color, background-color, border-color, box-shadow, opacity, scale, translate;
+    transition-duration: 0.15s;
+    transition-timing-function: ease-out;
+  }
+  :where(a, button, summary):focus-visible {
+    outline: 2px solid var(--color-emerald-500);
+    outline-offset: 2px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-emerald-600);
+  }
+}
+
+@layer components {
+  /* Botão neutro usado fora do componente Button (filtros, links de ação). */
+  .btn-secondary {
+    @apply inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-50 active:scale-[0.98];
+  }
+
+  /* Moldura das listagens. */
+  .table-card {
+    @apply overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm;
+  }
+  .table-card table {
+    font-variant-numeric: tabular-nums;
+  }
+  .table-card thead th {
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--color-slate-200);
+  }
+  .table-card tbody tr {
+    transition: background-color 0.12s ease-out;
+  }
+
+  /* Borda serrilhada do cupom. */
+  .receipt-edge {
+    --tooth: 10px;
+    padding-bottom: calc(var(--tooth) + 1rem);
+    mask:
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / var(--tooth) calc(var(--tooth) / 2) repeat-x,
+      linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth) / 2) no-repeat;
+  }
+
+  .skeleton {
+    background: linear-gradient(100deg, var(--color-slate-200) 40%, var(--color-slate-100) 50%, var(--color-slate-200) 60%) 0 0 / 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 150% 0;
+    }
+    to {
+      background-position: -50% 0;
+    }
+  }
+
+  /*
+   * Entrada das telas: cada bloco sobe em sequência quando aparece.
+   * Só opacidade e deslocamento, e os cliques valem desde o primeiro instante.
+   */
+  .page-enter > * {
+    animation: var(--animate-rise);
+  }
+  .page-enter > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .page-enter > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .page-enter > :nth-child(n + 4) {
+    animation-delay: 120ms;
+  }
+
+  /* Aparece só se a navegação passar de 120 ms e desacelera sem nunca chegar ao fim. */
+  .nav-progress {
+    animation: progress 8s 0.12s cubic-bezier(0.05, 0.8, 0.1, 1) both;
+  }
+  @keyframes progress {
+    from {
+      scale: 0 1;
+    }
+    to {
+      scale: 0.95 1;
+    }
+  }
+
+  .confirm-dialog {
+    opacity: 0;
+    translate: 0 12px;
+    scale: 0.97;
+    transition:
+      opacity 0.18s ease-out,
+      translate 0.22s var(--ease-out),
+      scale 0.22s var(--ease-out),
+      overlay 0.22s allow-discrete,
+      display 0.22s allow-discrete;
+  }
+  .confirm-dialog[open] {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+  .confirm-dialog::backdrop {
+    background: rgb(8 41 31 / 0);
+    transition:
+      background-color 0.2s ease-out,
+      overlay 0.2s allow-discrete,
+      display 0.2s allow-discrete;
+  }
+  .confirm-dialog[open]::backdrop {
+    background: rgb(8 41 31 / 0.5);
+  }
+  @starting-style {
+    .confirm-dialog[open] {
+      opacity: 0;
+      translate: 0 12px;
+      scale: 0.97;
+    }
+    .confirm-dialog[open]::backdrop {
+      background: rgb(8 41 31 / 0);
+    }
+  }
+}
+
+/* Quem pede menos movimento no aparelho recebe as telas prontas, sem animação. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

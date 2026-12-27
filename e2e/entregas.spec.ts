@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { signup, uniqueEmail } from "./helpers";
+import { acceptConfirm, signup, uniqueEmail } from "./helpers";
 
 async function order(page: Page) {
   await signup(page, { company: "Padaria Entregas", name: "Dono Teste", email: uniqueEmail("entrega"), segment: "padaria" });
@@ -16,8 +16,8 @@ async function order(page: Page) {
 
 async function receive(page: Page, quantity: string) {
   await page.getByLabel(/Receber Coxinha/).fill(quantity);
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Dar entrada no estoque" }).click();
+  await acceptConfirm(page);
 }
 
 async function balances(id: string) {
@@ -55,13 +55,13 @@ test("encerrar saldo não lança o restante e o estorno só devolve o recebido",
   const id = await order(page);
   await receive(page, "1");
   await expect(page.getByText("Recebida em parte")).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Encerrar saldo sem receber" }).click();
+  await acceptConfirm(page);
   await expect(page.getByText("Saldo encerrado", { exact: true })).toBeVisible();
   expect(await balances(id)).toEqual({ qty: 1, cents: 333 });
   await page.fill('[name="reason"]', "Devolução de teste");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Estornar compra" }).click();
+  await acceptConfirm(page);
   await expect(page.getByText("Cancelada", { exact: true })).toBeVisible();
   expect(await balances(id)).toEqual({ qty: 0, cents: 0 });
 });
@@ -74,8 +74,8 @@ test("entrega paga impede estorno parcial e não permite receber além do saldo"
   await page.getByLabel(/Receber Coxinha/).fill("2,001");
   await expect(page.getByRole("button", { name: "Dar entrada no estoque" })).toBeDisabled();
   await page.fill('[name="reason"]', "Tentativa de devolução");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Estornar compra" }).click();
+  await acceptConfirm(page);
   await expect(page.getByText(/Esta compra tem parcela paga/)).toBeVisible();
   expect(await balances(id)).toEqual({ qty: 1, cents: 333 });
 });

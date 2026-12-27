@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState, useTransition } from "react";
+import { ScanBarcode, ShoppingBasket, X } from "lucide-react";
 import { Button, Card, FormMessage, Input, Select, cx } from "@/components/ui";
 import { formatMoney, formatQuantity, parseMoneyToCents, parseQuantity } from "@/lib/format";
 import {
@@ -200,45 +201,59 @@ export function Pos({
 
   if (done) {
     return (
-      <Card className="mx-auto max-w-md text-center">
-        <p className="text-sm text-slate-500">Venda nº {done.number} registrada</p>
-        <p className="my-2 text-3xl font-semibold text-slate-900">{formatMoney(done.totalCents)}</p>
-        {done.changeCents > 0 && (
-          <p className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-lg font-medium text-amber-900">
-            Troco: {formatMoney(done.changeCents)}
-          </p>
-        )}
-        {linked && <p className="mb-4 text-sm text-emerald-700">Agendamento marcado como atendido.</p>}
-        {done.fiscal.map((f) => (
-          <p
-            key={f.kind}
-            className={`mb-3 rounded-md px-3 py-2 text-sm ${f.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}
-          >
-            {f.kind === "nfce" ? "NFC-e" : "NFS-e"}: {f.ok ? "emitida" : f.message}
-          </p>
-        ))}
-        <div className="flex justify-center gap-2">
-          {linked && (
-            <Link href="/agenda" className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">
-              Voltar à agenda
-            </Link>
+      <div className="mx-auto max-w-md drop-shadow-xl">
+        <div className="receipt-edge animate-print rounded-t-lg bg-white px-6 pt-8 text-center">
+          <svg viewBox="0 0 48 48" aria-hidden className="mx-auto mb-4 size-14 animate-pop">
+            <circle cx="24" cy="24" r="24" className="fill-emerald-600" />
+            <path
+              d="m14.5 24.5 6.5 6.5 12.5-13"
+              pathLength={1}
+              strokeDasharray={1}
+              className="animate-draw fill-none stroke-white"
+              strokeWidth="4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <p className="text-sm text-slate-500">Venda nº {done.number} registrada</p>
+          <p className="my-2 font-display text-4xl font-bold text-slate-900 tabular-nums">{formatMoney(done.totalCents)}</p>
+          {done.changeCents > 0 && (
+            <p className="mb-4 rounded-md bg-amber-50 px-3 py-3 text-2xl font-bold text-amber-900 tabular-nums">
+              Troco: {formatMoney(done.changeCents)}
+            </p>
           )}
-          <Button onClick={reset} autoFocus>
-            Nova venda
-          </Button>
-          <Link href={`/vendas/${done.id}`} className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">
-            Ver venda
-          </Link>
-          <a
-            href={`/vendas/${done.id}/cupom`}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50"
-          >
-            Imprimir cupom
-          </a>
+          {linked && <p className="mb-4 text-sm text-emerald-700">Agendamento marcado como atendido.</p>}
+          {done.fiscal.map((f) => (
+            <p
+              key={f.kind}
+              className={`mb-3 rounded-md px-3 py-2 text-sm ${f.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}
+            >
+              {f.kind === "nfce" ? "NFC-e" : "NFS-e"}: {f.ok ? "emitida" : f.message}
+            </p>
+          ))}
+          <div className="flex flex-wrap justify-center gap-2 pt-2 pb-4">
+            {linked && (
+              <Link href="/agenda" className="btn-secondary">
+                Voltar à agenda
+              </Link>
+            )}
+            <Button onClick={reset} autoFocus>
+              Nova venda
+            </Button>
+            <Link href={`/vendas/${done.id}`} className="btn-secondary">
+              Ver venda
+            </Link>
+            <a
+              href={`/vendas/${done.id}/cupom`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-secondary"
+            >
+              Imprimir cupom
+            </a>
+          </div>
         </div>
-      </Card>
+      </div>
     );
   }
 
@@ -248,10 +263,12 @@ export function Pos({
     <div className={cx("grid gap-4 lg:grid-cols-5", cart.length > 0 && "pb-20 lg:pb-0")}>
       {/* No celular o carrinho fica abaixo do catálogo: esta barra mostra o total e leva até o pagamento. */}
       {cart.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] lg:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_16px_rgb(8_41_31/0.1)] lg:hidden">
           <span className="text-sm">
             {cart.length} {cart.length === 1 ? "item" : "itens"}
-            <strong className="block text-lg">{formatMoney(totals.totalCents)}</strong>
+            <strong key={totals.totalCents} className="block origin-left animate-bump text-xl tabular-nums">
+              {formatMoney(totals.totalCents)}
+            </strong>
           </span>
           <Button type="button" onClick={() => document.getElementById("pdv-carrinho")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
             Ver itens e pagar
@@ -263,49 +280,67 @@ export function Pos({
       )}
       {/* Catálogo */}
       <div className="lg:col-span-3">
-        <Input
-          ref={searchRef}
-          name="search"
-          autoFocus
-          autoComplete="off"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              onSearchEnter();
-            }
-          }}
-          placeholder="Buscar produto ou serviço, ou ler código de barras (ex.: 3*pão ou 3*7891234567890)"
-          className="mb-3 w-full"
-        />
+        <div className="relative mb-4">
+          <ScanBarcode className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
+          <Input
+            ref={searchRef}
+            name="search"
+            autoFocus
+            autoComplete="off"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onSearchEnter();
+              }
+            }}
+            placeholder="Buscar produto ou serviço, ou ler código de barras (ex.: 3*pão ou 3*7891234567890)"
+            className="w-full py-3 pl-11 text-base"
+          />
+        </div>
         {results.length === 0 ? (
           <p className="text-sm text-slate-500">Nenhum item encontrado.</p>
         ) : (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {results.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => add(item, searchQty)}
-                className="rounded-lg border border-slate-200 bg-white p-3 text-left text-sm shadow-sm transition hover:border-emerald-400"
-              >
-                <span className="line-clamp-2 font-medium text-slate-900">{item.name}</span>
-                <span className="mt-1 flex items-center justify-between">
-                  <span className="text-emerald-700">
-                    {formatMoney(item.priceCents)}
-                    {item.unit !== "UN" && <span className="text-xs text-slate-500">/{item.unit}</span>}
-                  </span>
-                  {item.kind === "service" ? (
-                    <span className="rounded bg-indigo-50 px-1.5 text-xs text-indigo-700">serviço</span>
-                  ) : (
-                    <span className={cx("text-xs", (item.stockQty ?? 0) <= 0 ? "text-red-600" : "text-slate-500")}>
-                      est. {formatQuantity(item.stockQty ?? 0)}
+            {results.map((item) => {
+              const inCart = cart.find((l) => l.key === item.key);
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => add(item, searchQty)}
+                  className={cx(
+                    "relative flex min-h-20 flex-col justify-between rounded-lg border bg-white p-3 text-left text-sm shadow-sm hover:border-emerald-400 hover:shadow-md active:scale-[0.97]",
+                    inCart ? "border-emerald-500 ring-1 ring-emerald-500" : "border-slate-200",
+                  )}
+                >
+                  {inCart && (
+                    <span
+                      key={inCart.qty}
+                      aria-hidden
+                      className="absolute -top-2 -right-1.5 grid h-6 min-w-6 animate-pop place-items-center rounded-full bg-honey px-1.5 text-xs font-bold text-emerald-950 tabular-nums"
+                    >
+                      {inCart.qty}
                     </span>
                   )}
-                </span>
-              </button>
-            ))}
+                  <span className="line-clamp-2 font-medium text-slate-900">{item.name}</span>
+                  <span className="mt-1 flex w-full items-center justify-between">
+                    <span className="font-semibold text-emerald-700 tabular-nums">
+                      {formatMoney(item.priceCents)}
+                      {item.unit !== "UN" && <span className="text-xs text-slate-500">/{item.unit}</span>}
+                    </span>
+                    {item.kind === "service" ? (
+                      <span className="rounded-full bg-amber-50 px-2 text-xs text-amber-800">serviço</span>
+                    ) : (
+                      <span className={cx("text-xs", (item.stockQty ?? 0) <= 0 ? "text-red-600" : "text-slate-500")}>
+                        est. {formatQuantity(item.stockQty ?? 0)}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -326,14 +361,17 @@ export function Pos({
         <div>
           <h2 className="mb-2 font-semibold">Itens</h2>
           {cart.length === 0 ? (
-            <p className="text-sm text-slate-500">Nenhum item. Busque ou clique em um produto/serviço.</p>
+            <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+              <ShoppingBasket className="size-6 text-slate-400" aria-hidden />
+              Nenhum item. Busque ou clique em um produto/serviço.
+            </div>
           ) : (
             <ul className="divide-y divide-slate-100 text-sm">
               {cart.map((l) => {
                 const q = qtyToNumber(l.qty);
                 const stock = l.kind === "product" ? stockOf(l) : undefined;
                 return (
-                  <li key={l.key} className="flex items-center gap-2 py-2">
+                  <li key={l.key} className="flex animate-line items-center gap-2 py-2">
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{l.name}</p>
                       <p className="text-xs text-slate-500">
@@ -349,18 +387,18 @@ export function Pos({
                       value={l.qty}
                       onChange={(e) => setCart((prev) => prev.map((x) => (x.key === l.key ? { ...x, qty: e.target.value } : x)))}
                       className={cx(
-                        "w-16 rounded-md border px-2 py-1 text-right",
+                        "w-16 rounded-md border px-2 py-1 text-right tabular-nums outline-none focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/15",
                         parseQuantity(l.qty) == null || q <= 0 ? "border-red-400" : "border-slate-300",
                       )}
                     />
-                    <span className="w-20 text-right">{formatMoney(lineTotalCents(parseQuantity(l.qty) ?? "0", l.priceCents))}</span>
+                    <span className="w-20 text-right font-medium tabular-nums">{formatMoney(lineTotalCents(parseQuantity(l.qty) ?? "0", l.priceCents))}</span>
                     <button
                       type="button"
                       aria-label={`Remover ${l.name}`}
                       onClick={() => setCart((prev) => prev.filter((x) => x.key !== l.key))}
-                      className="px-1 text-slate-400 hover:text-red-600"
+                      className="rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
                     >
-                      ✕
+                      <X className="size-4" aria-hidden />
                     </button>
                   </li>
                 );
@@ -415,9 +453,11 @@ export function Pos({
               <dd>- {formatMoney(totals.discountCents)}</dd>
             </div>
           )}
-          <div className="flex justify-between text-lg font-semibold">
-            <dt>Total</dt>
-            <dd>{formatMoney(totals.totalCents)}</dd>
+          <div className="mt-2 flex items-baseline justify-between rounded-md bg-emerald-950 px-4 py-3 text-white">
+            <dt className="font-medium">Total</dt>
+            <dd key={totals.totalCents} className="origin-right animate-bump font-display text-3xl font-bold tabular-nums">
+              {formatMoney(totals.totalCents)}
+            </dd>
           </div>
         </dl>
 
@@ -430,14 +470,14 @@ export function Pos({
                 type="button"
                 disabled={cart.length === 0}
                 onClick={() => quickPay(m.value)}
-                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs hover:border-emerald-500 disabled:opacity-50"
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm hover:border-emerald-500 hover:bg-emerald-50 active:scale-95 disabled:opacity-50"
               >
                 + {m.label}
               </button>
             ))}
           </div>
           {payments.map((p, i) => (
-            <div key={i} className="mb-1 flex gap-2">
+            <div key={i} className="mb-1 flex animate-line gap-2">
               <Select
                 aria-label="Forma de pagamento"
                 value={p.method}
@@ -463,9 +503,9 @@ export function Pos({
                 type="button"
                 aria-label="Remover pagamento"
                 onClick={() => setPayments((prev) => prev.filter((_, j) => j !== i))}
-                className="px-1 text-slate-400 hover:text-red-600"
+                className="rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
               >
-                ✕
+                <X className="size-4" aria-hidden />
               </button>
             </div>
           ))}

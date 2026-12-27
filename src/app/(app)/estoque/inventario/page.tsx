@@ -32,7 +32,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             ))}
           </Select>
         </label>
-        <button className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50">Mostrar</button>
+        <button className="btn-secondary">Mostrar</button>
       </form>
       <InventoryForm key={sp.categoria ?? ""} rows={rows.map((r) => ({ id: r.id, name: r.name, unit: r.unit, category: r.category, stockQty: r.stockQty }))} />
     </>

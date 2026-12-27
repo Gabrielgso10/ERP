@@ -88,12 +88,12 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             <option value="zerado">Zerados</option>
           </Select>
         </label>
-        <button className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50">Filtrar</button>
+        <button className="btn-secondary">Filtrar</button>
       </form>
       {rows.length === 0 ? (
         <EmptyState>Nenhum produto com esse filtro.</EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>

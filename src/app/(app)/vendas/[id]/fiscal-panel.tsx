@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
+import { askConfirm } from "@/components/confirm";
 import { Button, Card, Field, FormMessage, Input, cx } from "@/components/ui";
 import type { FormState } from "@/lib/validators";
 import {
@@ -162,7 +163,7 @@ export function FiscalPanel({
             href={`/vendas/${saleId}/cupom`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center btn-secondary"
           >
             Imprimir cupom
           </a>
@@ -209,8 +210,14 @@ export function FiscalPanel({
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() => {
-                        if (confirm("Emitir em contingência com outro número? Esta nota continua a conferir na SEFAZ.")) {
+                      onClick={async () => {
+                        if (
+                          await askConfirm({
+                            message: "Emitir em contingência com outro número? Esta nota continua a conferir na SEFAZ.",
+                            confirmLabel: "Emitir em contingência",
+                            danger: true,
+                          })
+                        ) {
                           start(async () => setResult(await contingencyNewNumberAction(doc.id)));
                         }
                       }}

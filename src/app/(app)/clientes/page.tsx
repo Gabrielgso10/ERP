@@ -50,7 +50,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         {rows.length === 0 ? (
           <EmptyState>Ninguém faz aniversário nos próximos 30 dias. Cadastre a data de nascimento para aparecer aqui.</EmptyState>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <div className="table-card">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
@@ -103,7 +103,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       {rows.length === 0 ? (
         <EmptyState>{q ? `Nenhum ${t.cliente.toLowerCase()} encontrado.` : `Nenhum ${t.cliente.toLowerCase()} cadastrado ainda.`}</EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>

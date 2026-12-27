@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { confirmSubmit } from "@/components/confirm";
 import { Button, Field, FormMessage, Input } from "@/components/ui";
 import { cancelPurchaseAction } from "../actions";
 
@@ -12,9 +13,7 @@ export function CancelPurchaseForm({ id, received }: { id: string; received: boo
   return (
     <form
       action={action}
-      onSubmit={(e) => {
-        if (!window.confirm(confirmText)) e.preventDefault();
-      }}
+      onSubmit={confirmSubmit({ message: confirmText, confirmLabel: received ? "Estornar compra" : "Cancelar pedido", danger: true })}
       className="flex flex-wrap items-end gap-2"
     >
       <Field label="Motivo" name="reason" error={state.errors?.reason} className="min-w-64 flex-1">

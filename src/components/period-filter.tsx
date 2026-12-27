@@ -32,8 +32,8 @@ export function PeriodFilter({
             key={p.value}
             href={href(p.value)}
             className={cx(
-              "rounded-full border px-3 py-1 text-sm",
-              preset === p.value ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
+              "rounded-full border px-3 py-1 text-sm active:scale-95",
+              preset === p.value ? "border-emerald-700 bg-emerald-700 font-medium text-white shadow-sm" : "border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50",
             )}
           >
             {p.label}
@@ -53,7 +53,7 @@ export function PeriodFilter({
           <Input type="date" name="ate" defaultValue={to} />
         </label>
         {children}
-        <button className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50">Filtrar</button>
+        <button className="btn-secondary">Filtrar</button>
       </form>
     </div>
   );
@@ -69,7 +69,7 @@ export function Tabs({ items, active }: { items: { href: string; label: string; 
           href={t.href}
           className={cx(
             "-mb-px border-b-2 px-4 py-2 text-sm whitespace-nowrap",
-            active === t.key ? "border-emerald-600 font-medium text-emerald-800" : "border-transparent text-slate-600 hover:text-slate-900",
+            active === t.key ? "border-emerald-600 font-semibold text-emerald-800" : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900",
           )}
         >
           {t.label}
@@ -94,7 +94,10 @@ export function BarList({ rows, format }: { rows: { label: string; value: number
             </span>
           </div>
           <div className="mt-1 h-2 rounded-full bg-slate-100">
-            <div className="h-2 rounded-full bg-emerald-500" style={{ width: `${Math.max(1, (r.value / max) * 100)}%` }} />
+            <div
+              className="h-2 origin-left animate-grow-x rounded-full bg-emerald-500"
+              style={{ width: `${Math.max(1, (r.value / max) * 100)}%`, animationDelay: `${150 + i * 50}ms` }}
+            />
           </div>
         </li>
       ))}

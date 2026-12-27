@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { confirmSubmit } from "@/components/confirm";
 import { Button, Field, FormMessage, Input } from "@/components/ui";
 import { cancelSaleAction } from "../actions";
 
@@ -9,9 +10,7 @@ export function CancelSaleForm({ id }: { id: string }) {
   return (
     <form
       action={action}
-      onSubmit={(e) => {
-        if (!window.confirm("Cancelar esta venda? Os produtos voltam para o estoque.")) e.preventDefault();
-      }}
+      onSubmit={confirmSubmit({ message: "Cancelar esta venda? Os produtos voltam para o estoque.", confirmLabel: "Cancelar venda", danger: true })}
       className="flex flex-wrap items-end gap-2"
     >
       <Field label="Motivo do cancelamento" name="reason" error={state.errors?.reason} className="min-w-64 flex-1">

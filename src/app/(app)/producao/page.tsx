@@ -31,7 +31,7 @@ export default async function ProductionPage() {
           )}
         </EmptyState>
       ) : (
-        <div className="mb-8 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="mb-8 table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>
@@ -97,7 +97,7 @@ export default async function ProductionPage() {
           <p className="text-sm text-slate-500">Nenhuma produção registrada.</p>
         </Card>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>
