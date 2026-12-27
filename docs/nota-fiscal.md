@@ -206,6 +206,36 @@ sintéticas. Os elementos internos consSitNFe e retConsSitNFe foram conferidos
 offline com os respectivos XSD v4.00 de @nfewizard/shared/resources/schemas.
 Isso não valida a comunicação com o autorizador.
 
+#### Ensaio local de TLS mútuo
+
+Execute `npm test -- tests/consulta-mtls.test.ts` com a porta de loopback disponível.
+O servidor temporário escuta somente em 127.0.0.1, em porta atribuída pelo sistema.
+A autoridade de teste e as identidades de cliente e servidor são geradas em memória.
+Não informe certificado A1, senha, CNPJ ou URL. O teste não precisa de banco.
+
+O transporte em `tests/support/consulta-mtls.ts` usa HTTPS nativo com TLS 1.2 ou
+superior. O cliente valida a CA local e o nome localhost no certificado, sem resolver
+DNS. O servidor exige certificado de cliente aceito pela CA. O destino vem do
+servidor do ensaio, o caminho é fixo e redirecionamentos são recusados. A resposta
+precisa ser SOAP com status 200, sem compressão, em UTF-8, até 64 KiB inclusive
+durante a leitura. O limite de cinco segundos do adaptador cancela a requisição.
+Nenhum código de transporte do teste é importado pela aplicação.
+
+A versão instalada de @nfewizard/nfce não expõe consulta por chave.
+Em @nfewizard/shared 1.3.0, createHttpsAgent pode desabilitar a verificação do
+servidor em homologação se não carregar CAs adicionais. Antes de usar qualquer
+cliente real, verificar a cadeia carregada na imagem de destino e exigir que
+CA não confiável e nome divergente sejam recusados também em homologação.
+Não transportar para a aplicação as CAs ou identidades do ensaio.
+
+O teste não cobre a cadeia ICP-Brasil, a leitura do A1, o WSDL do autorizador,
+a assinatura de eventos ou o acesso externo. Para homologar, confirmar a UF,
+o credenciamento e a autorização do emitente. Disponibilizar o certificado
+somente no ambiente autorizado pelo mecanismo de segredos. Validar mensagens
+reais autorizadas contra o XSD aplicável antes de normalizar os campos e
+comparar o resultado com o portal. Não guardar XML real no repositório nem
+em logs. Uma consulta inconclusiva não serve como prova de ausência.
+
 #### Critérios antes de conectar
 
 1. Selecionar um transporte compatível com NFC-e por UF e ambiente. Confirmar
