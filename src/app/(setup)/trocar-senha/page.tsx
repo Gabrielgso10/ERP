@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
-import { requireSession } from "@/server/auth";
+import { requireSignedIn } from "@/server/auth";
 import { ChangePasswordForm } from "../../(app)/conta/account-forms";
 
 export const metadata = { title: "Crie sua senha" };
 
 /** Primeiro acesso com senha provisória: a pessoa cria a própria senha antes de usar o sistema. */
 export default async function ForcedPasswordPage() {
-  const session = await requireSession();
+  const session = await requireSignedIn();
   if (!session.mustChangePassword) redirect("/painel");
   return (
     <div className="max-w-md">

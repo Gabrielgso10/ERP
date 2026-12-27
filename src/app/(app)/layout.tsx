@@ -16,7 +16,6 @@ import { AppNav } from "./nav-links";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
   const company = await getCurrentCompany();
-  if (session.mustChangePassword) redirect("/trocar-senha");
   // Conta nova: o dono passa pelo cadastro inicial (tipo de negócio e módulos) antes de usar.
   if (!company.onboardedAt && session.role !== "staff") redirect("/configurar");
   const groups = groupNav(navFor(company, session));

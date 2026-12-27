@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { Button, Field, FormMessage, Input } from "@/components/ui";
+import { PASSWORD_RULES } from "@/lib/permissions";
 import { signupAction } from "../actions";
 
 export function SignupForm() {
@@ -19,7 +20,7 @@ export function SignupForm() {
       <Field label="E-mail" name="email" error={state.errors?.email}>
         <Input name="email" defaultValue={v("email")} type="email" autoComplete="email" required />
       </Field>
-      <Field label="Senha" name="password" error={state.errors?.password} hint="Mínimo de 8 caracteres">
+      <Field label="Senha" name="password" error={state.errors?.password} hint={PASSWORD_RULES}>
         <Input name="password" type="password" autoComplete="new-password" minLength={8} required />
       </Field>
       <Button disabled={pending}>{pending ? "Criando..." : "Criar conta"}</Button>

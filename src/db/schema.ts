@@ -101,9 +101,30 @@ export const users = pgTable(
     /** Precisa trocar a senha no próximo acesso (senha provisória criada pelo dono). */
     mustChangePassword: boolean("must_change_password").notNull().default(false),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    /** SHA-256 do código de recuperação do dono (uso único). O código em si só aparece quando é gerado. */
+    recoveryCodeHash: text("recovery_code_hash"),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_uq").on(t.email), index("users_company_idx").on(t.companyId)],
+);
+
+/** Quem restaurou senha ou desbloqueou quem, e quando (ver src/server/access-events.ts). */
+export const accessEvents = pgTable(
+  "access_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Quem fez. Nulo = pelo servidor (scripts/restaurar-senha.mjs). */
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    event: text("event").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("access_events_user_idx").on(t.companyId, t.userId, t.createdAt)],
 );
 
 /**

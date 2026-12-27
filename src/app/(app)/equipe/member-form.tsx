@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { Button, ButtonLink, Field, FormMessage, Input, cx } from "@/components/ui";
 import {
+  PASSWORD_RULES,
   PERMISSIONS,
   PROFILES,
   ROLE_LABELS,
@@ -12,7 +13,7 @@ import {
   type ProfileKey,
   type Role,
 } from "@/lib/permissions";
-import { createMember, resetMemberPassword, updateMember } from "./actions";
+import { createMember, resetMemberPassword, unlockMember, updateMember } from "./actions";
 
 type Choice = "owner" | "admin" | ProfileKey | "personalizado";
 
@@ -148,7 +149,7 @@ export function NewMemberForm({ canOwner }: { canOwner: boolean }) {
         label="Senha provisória *"
         name="password"
         error={e.password}
-        hint="Mínimo 8 caracteres, com letras e números. A pessoa troca no primeiro acesso."
+        hint={`${PASSWORD_RULES} A pessoa troca no primeiro acesso.`}
       >
         <Input name="password" type="text" autoComplete="new-password" required />
       </Field>
@@ -192,12 +193,27 @@ export function EditMemberForm({
   );
 }
 
+/** Fica na tela depois de desbloquear, para mostrar o resultado. Sem bloqueio, não aparece. */
+export function UnlockForm({ id, minutes }: { id: string; minutes: number }) {
+  const [state, action, pending] = useActionState(unlockMember.bind(null, id), {});
+  if (state.message) return <FormMessage message={state.message} ok={state.ok} />;
+  if (minutes === 0) return null;
+  return (
+    <form action={action} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4">
+      <p className="text-sm text-amber-900">
+        <strong>Bloqueado por errar a senha.</strong> Libera sozinho em {minutes} minuto{minutes > 1 ? "s" : ""}.
+      </p>
+      <Button disabled={pending}>{pending ? "Desbloqueando..." : "Desbloquear agora"}</Button>
+    </form>
+  );
+}
+
 export function ResetPasswordForm({ id }: { id: string }) {
   const [state, action, pending] = useActionState(resetMemberPassword.bind(null, id), {});
   return (
     <form action={action} className="grid max-w-2xl gap-3">
       <FormMessage message={state.message} ok={state.ok} />
-      <Field label="Nova senha provisória" name="password" error={state.errors?.password}>
+      <Field label="Nova senha provisória" name="password" error={state.errors?.password} hint={PASSWORD_RULES}>
         <Input name="password" type="text" autoComplete="new-password" required />
       </Field>
       <div>

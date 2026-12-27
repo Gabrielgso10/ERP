@@ -25,6 +25,8 @@ export default defineConfig({
     : {
         command: `npx next start -p ${PORT}`,
         url: `http://localhost:${PORT}/api/health`,
+        // Os testes criam muitas empresas a partir do mesmo endereço.
+        env: { SIGNUP_LIMIT_PER_HOUR: "1000" },
         reuseExistingServer: true,
         timeout: 60_000,
       },

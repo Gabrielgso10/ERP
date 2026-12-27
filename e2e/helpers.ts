@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import forge from "node-forge";
+// Também usado pelos testes unitários, que não podem importar de e2e/ (a pasta fica fora da imagem Docker).
+export { selfSignedPfx } from "../tests/support/certificado";
 
-export const PASSWORD = "senha12345";
+export const PASSWORD = "balcao-7421";
 
 export function uniqueEmail(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@teste.com`;
@@ -36,22 +37,6 @@ export async function openCashRegister(page: Page) {
   await page.fill("[name=opening]", "100,00");
   await page.getByRole("button", { name: "Abrir caixa" }).click();
   await expect(page.getByText(/caixa aberto/i).first()).toBeVisible();
-}
-
-/** Certificado A1 autoassinado (só para testar o envio; a SEFAZ recusaria). */
-export function selfSignedPfx(cnpj: string, password: string): Buffer {
-  const keys = forge.pki.rsa.generateKeyPair(1024);
-  const cert = forge.pki.createCertificate();
-  cert.publicKey = keys.publicKey;
-  cert.serialNumber = "01";
-  cert.validity.notBefore = new Date();
-  cert.validity.notAfter = new Date(Date.now() + 365 * 86400_000);
-  const attrs = [{ name: "commonName", value: `EMPRESA TESTE LTDA:${cnpj}` }];
-  cert.setSubject(attrs);
-  cert.setIssuer(attrs);
-  cert.sign(keys.privateKey, forge.md.sha256.create());
-  const p12 = forge.pkcs12.toPkcs12Asn1(keys.privateKey, [cert], password, { algorithm: "3des" });
-  return Buffer.from(forge.asn1.toDer(p12).getBytes(), "binary");
 }
 
 /** Responde "sim" na janela de confirmação do sistema. */

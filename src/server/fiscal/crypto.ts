@@ -1,4 +1,5 @@
 import "server-only";
+import { secretProblem } from "@/lib/secrets";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 /**
@@ -8,7 +9,8 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
  */
 function key(): Buffer {
   const secret = process.env.FISCAL_SECRET || process.env.AUTH_SECRET;
-  if (!secret || secret.length < 16) throw new Error("Defina FISCAL_SECRET (ou AUTH_SECRET) com 16+ caracteres.");
+  const problem = secretProblem(process.env.FISCAL_SECRET ? "FISCAL_SECRET" : "AUTH_SECRET", secret);
+  if (problem) throw new Error(problem);
   return createHash("sha256").update(`fiscal:${secret}`).digest();
 }
 

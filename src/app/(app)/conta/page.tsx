@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
 import { Button, ButtonLink, Card, PageHeader } from "@/components/ui";
 import { accessLabel } from "@/lib/permissions";
-import { ChangePasswordForm, ProfileForm } from "./account-forms";
+import { ChangePasswordForm, ProfileForm, RecoveryCodeForm } from "./account-forms";
 import { logoutEverywhere } from "./actions";
 
 export const metadata = { title: "Minha conta" };
@@ -11,7 +11,7 @@ export const metadata = { title: "Minha conta" };
 export default async function AccountPage() {
   const session = await requireSession();
   const [user] = await db
-    .select({ email: schema.users.email })
+    .select({ email: schema.users.email, recoveryCodeHash: schema.users.recoveryCodeHash })
     .from(schema.users)
     .where(eq(schema.users.id, session.userId))
     .limit(1);
@@ -31,6 +31,15 @@ export default async function AccountPage() {
           <h2 className="mb-4 font-semibold">Trocar senha</h2>
           <ChangePasswordForm />
         </Card>
+        {session.role === "owner" && (
+          <Card id="recuperacao" className="lg:col-span-2">
+            <h2 className="mb-1 font-semibold">Código de recuperação</h2>
+            <p className="mb-3 text-sm text-slate-500">
+              Se você esquecer a senha, este código permite criar outra na tela de entrada, sem depender de ninguém.
+            </p>
+            <RecoveryCodeForm exists={Boolean(user?.recoveryCodeHash)} />
+          </Card>
+        )}
         <Card className="lg:col-span-2">
           <h2 className="mb-1 font-semibold">Impressora, leitor e teclado</h2>
           <p className="mb-3 text-sm text-slate-500">Conecte e teste os aparelhos ligados a este computador ou celular.</p>

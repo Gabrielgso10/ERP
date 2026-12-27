@@ -23,7 +23,7 @@ const NO_FISCAL = "Seu acesso permite ver a nota, mas não emitir nem reenviar."
 export async function emitDocumentAction(saleId: string, kind: "nfce" | "nfse"): Promise<FormState> {
   const session = await requireSession();
   if (!canOperateFiscal(session)) return { message: NO_FISCAL };
-  if (!isUuid(saleId) || !(await canReachSale(session, { saleId }))) return { message: "Venda não encontrada" };
+  if ((kind !== "nfce" && kind !== "nfse") || !isUuid(saleId) || !(await canReachSale(session, { saleId }))) return { message: "Venda não encontrada" };
   try {
     const doc = await emitForSale(session, saleId, kind);
     revalidatePath(`/vendas/${saleId}`);
