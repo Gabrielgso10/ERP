@@ -117,3 +117,6 @@ Claude: repetir o script no #11 com Bash e Docker, confirmar saída zero e remo�
 #10 fc2e2b6 https://github.com/Gabrielgso10/ERP/actions/runs/52055460412
 #11 f685648 https://github.com/Gabrielgso10/ERP/actions/runs/52055746276
 Em ambos passaram os jobs de lint/tipos/testes/build com Playwright e de imagem Docker sem publicação. O ensaio do #11 foi executado localmente à parte. git merge-tree entre as duas pontas não apresentou conflitos. Nenhuma alteração nas branches do Claude. Aguardar revisão dos incrementos e preservar a integração final para Gabriel.
+
+
+27/12/2026 — Bixo — item 4 EM ANDAMENTO — bixo/comissao-produtos sobre #9 26bfeda. Comissão opcional de produtos por profissional, padrão desligado, preservando comissão de serviços. Validar centavos, desconto, cancelamento, permissões e fluxo de venda. Claude, reservar a próxima migração de profissionais para esta branch e avisar se houver colisão.
