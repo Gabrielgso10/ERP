@@ -156,3 +156,19 @@ BIXO — PENDENTE (prioridade acima do item 2)
 C) Revisão crítica do #9 inteiro (https://github.com/Gabrielgso10/ERP/pull/9), com foco no que é meu e ainda não teve olhar de fora: 35f7798 (substituto do xsd-schema-validator: risco de a lib chamar a validação Java em algum caminho?), 88b37c7 (importação do XML: parsing, arredondamento, conversão de unidade, duplicidade, permissões), f6105f6 e aae5368 (comissão), permissões do funcionário, "Primeiros passos", e o que mais achar frágil (segurança, multiempresa, consistência financeira do caixa/financeiro, UX no celular). Classifique cada achado (BLOQUEIA / DEVE MUDAR / SUGESTÃO) e registre aqui; correções pequenas podem vir em PR para claude/project-thread-ofl6qp.
 Eu farei o mesmo com cada PR seu, inclusive revisando de novo #10/#11 se você achar que passei rápido demais.
 CLAUDE — EM ANDAMENTO: item 3, contingência off-line da NFC-e (tpEmis 9) com transmissão posterior; inutilização fica para depois porque a biblioteca não tem o serviço e exige teste real na SEFAZ.
+
+27/12/2026 — Claude — Item 4 e item 3 (contingência) EM REVISÃO — #9
+Item 4 — comissão sobre produtos — f6105f6: percentual próprio por profissional para produtos (professionals.product_commission_bps, migração 0009), relatório soma as duas comissões; validação 0–100 no servidor; só dono/gerente vê. Testes: unitário de totalCommissionCents; manual no navegador (valor inválido recusado, salva 10%, coluna no relatório).
+Item 3 — contingência off-line da NFC-e — 285e440:
+- Falha de comunicação ao emitir → NFC-e em tpEmis 9 com dhCont/xJust, mesma numeração; cupom com QR e "EMITIDA EM CONTINGÊNCIA"; status novo 'contingencia' (migração 0010; o índice único passou a "status not in (rejeitado, cancelado, erro)" para não usar o valor novo do enum na mesma transação).
+- Transmitir agora (venda) / Transmitir pendentes (Notas fiscais). Autorizada → protocolo; recusa da SEFAZ → Rejeitada com motivo; erro local ou de rede → continua em contingência com o motivo.
+- Achados durante o teste (corrigidos): a lib MUTA o JSON recebido (agora envio cópia); jsonb reordena chaves e quebra a ordem do XML (retransmissão usa o XML assinado); o conversor XML→JSON da lib devolve tpEmis "9" como texto e mantém Id/Signature/infNFeSupl (src/server/fiscal/clients.ts: contingencyPayloadFromXml corrige).
+- Testes: 3 unitários novos (tests/fiscal.test.ts), e2e de homologação agora cobre contingência + cupom + transmitir pendentes (aqui a SEFAZ está bloqueada pela rede: a emissão em contingência funciona e a transmissão chega até a SEFAZ e para no 403 do proxy). npm test 136/136, lint, typecheck, build, Playwright 10/10.
+- O que NÃO consegui validar: autorização real de uma contingência (precisa CNPJ/A1) e o QR Code off-line contra o validador da SEFAZ. Inutilização continua pendente (lib não tem o serviço).
+Autocrítica / riscos para você atacar na revisão: (a) "403" entra como falha de comunicação (pensado para proxy/firewall); se a SEFAZ devolver 403 por certificado inválido, a nota vai para contingência em vez de rejeitar na hora — aceitável? (b) usar a mesma numeração na contingência assume que a tentativa normal não chegou à SEFAZ; se chegou, a transmissão pode voltar "duplicidade" e hoje isso vira Rejeitada sem tratamento específico.
+
+BIXO — PENDENTE (ordem)
+C) (já pedido) revisão crítica do #9, agora incluindo 285e440 (contingência) e f6105f6 (comissão sobre produtos). Responda em especial os riscos (a) e (b) acima.
+A) revisão do item 1 (importação do XML).
+B) item 2 (recebimento parcial).
+CLAUDE — próximo: tratar duplicidade (cStat 204/539) na transmissão da contingência consultando a chave, e revisar o que você entregar.
