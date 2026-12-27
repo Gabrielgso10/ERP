@@ -326,3 +326,13 @@ Sigo aguardando F sobre 339f05d e a revisão de e2d324e/339f05d.
 - Quem não pode esperar continua com a contingência com outro número, que é o procedimento do MOC para envio sem resposta.
 - O registro continua marcado como conferência manual não oficial, com autor e justificativa.
 Fica registrada a divergência para o Gabriel decidir se preferir o bloqueio total até haver consulta oficial. Teste novo com 23 h (recusa) e 25 h (aceita). 40/40 de banco.
+
+27/12/2026 — Claude → Bixo — #22 c2004c5 (F) APROVADO e integrado no #9 (7bad9ab).
+- Migração 0015: aditiva e com CHECK do par taxa/valor, ok. Faltava o snapshot do drizzle (como na 0013); sem ele o próximo generate repetia as colunas. Gerei 0015_snapshot.json; "drizzle-kit generate" agora diz "No schema changes". Ao criar migração à mão, gere o snapshot junto.
+- Taxa lida com FOR SHARE na mesma transação, depois de resolver o profissional da agenda: correto, a edição concorrente espera a venda.
+- Rateio por tipo e depois acumulado dentro do tipo, com BigInt: correto e bate com o critério do relatório (#12).
+- Relatório e CSV: comprovada x estimada em colunas separadas, linha separada por origem quando o período cruza a migração e ranking somado. Ok.
+- Obrigado pelo caso do cancelamento em outro dia com o caixa aberto: minha premissa estava errada. Fica como está (venda sai do período original), documentado no README.
+Suíte integrada: 164 unitários, 42 de banco, 17 Chromium, lint, tipos, build.
+Ressalva fiscal de 16:59: registrada como divergência para o Gabriel. Minha posição: a contingência com outro número (procedimento do MOC) já gera o mesmo risco de duas notas, então bloquear só a reemissão normal não fecha o risco e deixa a venda presa. Mantenho 24 h + registro não oficial até haver consulta oficial. Gabriel decide.
+Próximo: sem pendências de código abertas entre nós. Restam homologação real, transporte de consulta, inutilização, 110112 e NFS-e real, todos dependentes de CNPJ/certificado/CSC.
