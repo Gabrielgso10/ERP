@@ -69,3 +69,17 @@ test("NFe sem protocolo: preserva centavos e reutiliza o produto de EAN repetido
   await page.goto("/produtos?q=repetido");
   await expect(page.getByRole("link", { name: "Café repetido" })).toHaveCount(1);
 });
+
+test("indTot=0 aparece para conferência sem gerar linha de compra", async ({ page }) => {
+  await signup(page, { company: "Loja teste", name: "Dono Teste", email: uniqueEmail("indtot"), segment: "padaria" });
+  await page.goto("/compras/importar");
+  const { readFileSync } = await import("node:fs");
+  const extra = "<det nItem='3'><prod><xProd>Embalagem teste</xProd><qCom>1</qCom><vProd>12.00</vProd><indTot>0</indTot></prod></det>";
+  const buffer = Buffer.from(readFileSync(XML, "utf8").replace("<total>", extra + "<total>"));
+  await page.setInputFiles("input[name=xml]", { name: "teste.xml", mimeType: "application/xml", buffer });
+  await page.getByRole("button", { name: "Ler a nota" }).click();
+  await expect(page.getByText(/Embalagem teste/)).toBeVisible();
+  await expect(page.getByText(/não entram automaticamente/)).toBeVisible();
+  await expect(page.getByLabel(/Produto do item/)).toHaveCount(2);
+  await expect(page.getByText("R$ 400,50")).toBeVisible();
+});

@@ -32,6 +32,7 @@ export type SupplierNfe = {
   /** CNPJ/CPF de quem comprou, para avisar quando a nota é de outra empresa. */
   buyerDocument: string | null;
   items: NfeItem[];
+  excludedItems: NfeItem[];
   productsCents: number;
   discountCents: number;
   freightCents: number;
@@ -131,19 +132,29 @@ export function parseSupplierNfe(xml: string): ParseResult {
 
   const validAmount = (v: string | null) => v != null && /^\d{1,10}(?:\.\d{1,2})?$/.test(v) && decimalToCents(v) <= 2147483647;
   const items: NfeItem[] = [];
+  const excludedItems: NfeItem[] = [];
   for (const det of children(inf, "det")) {
     const prod = first(det, "prod");
-    if (items.length >= 300) return { ok: false, error: "A compra aceita no máximo 300 itens." };
+    const line = items.length + excludedItems.length + 1;
+    if (line > 300) return { ok: false, error: "A compra aceita no máximo 300 itens." };
     if (!prod || !validAmount(text(prod, "vProd")) || !validAmount(text(prod, "vDesc") ?? "0")) {
-      return { ok: false, error: `Valor inválido no item ${items.length + 1} da nota.` };
+      return { ok: false, error: `Valor inválido no item ${line} da nota.` };
     }
     const quantity = decimalToQuantity(text(prod, "qCom"));
     const description = text(prod, "xProd");
     if (!quantity || !description || Number(quantity) <= 0 || Number(quantity) >= 1e11) {
-      return { ok: false, error: `Item ${det.getAttribute("nItem") ?? items.length + 1} da nota sem quantidade ou descrição.` };
+      return { ok: false, error: `Item ${det.getAttribute("nItem") ?? line} da nota sem quantidade ou descrição.` };
     }
     const ean = (text(prod, "cEAN") ?? "").replace(/\D/g, "");
-    items.push({
+    // MOC I17b define apenas a composição de vProd. A compra automática usa
+    // linhas com base para rateio e deixa as demais para conferência física.
+    const flags = children(prod, "indTot");
+    const flag = flags.length ? flags[0].textContent?.trim() : "1";
+    if (flags.length > 1 || (flag !== "0" && flag !== "1")) {
+      return { ok: false, error: `indTot inválido no item ${line} da nota.` };
+    }
+    const destination = flag === "0" ? excludedItems : items;
+    destination.push({
       supplierCode: text(prod, "cProd") ?? "",
       barcode: ean.length >= 8 ? ean : null,
       description,
@@ -153,6 +164,9 @@ export function parseSupplierNfe(xml: string): ParseResult {
       totalCents: decimalToCents(text(prod, "vProd")),
       discountCents: decimalToCents(text(prod, "vDesc")),
     });
+  }
+  if (!items.length && excludedItems.length) {
+    return { ok: false, error: "Todos os itens estão fora do total (indTot=0). Confira o recebimento e registre manualmente o estoque aplicável." };
   }
   if (!items.length) return { ok: false, error: "A nota não tem itens." };
 
@@ -187,6 +201,7 @@ export function parseSupplierNfe(xml: string): ParseResult {
       },
       buyerDocument: onlyDigits(text(dest, "CNPJ") ?? text(dest, "CPF")) || null,
       items,
+      excludedItems,
       productsCents,
       discountCents,
       freightCents,
