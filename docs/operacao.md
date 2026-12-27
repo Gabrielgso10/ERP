@@ -14,14 +14,37 @@ Guia rápido para quem cuida do servidor. A instalação do zero está em `docs/
 Guarde as três chaves num gerenciador de senhas. Sem o `FISCAL_SECRET`, um backup restaurado não abre os certificados
 (cada cliente teria que enviar de novo).
 
-## Atualizar
+## Atualizar (checklist de release)
 
-```bash
-cd ERP && git pull
-docker compose -f docker-compose.prod.yml up -d --build
-```
+Cada atualização é feita a partir de um commit identificado (SHA) cuja CI passou. Registre o SHA, a data e quem
+executou.
 
-As migrações rodam sozinhas antes do app subir. O app só recebe tráfego depois do healthcheck (`/api/health`) responder.
+1. **Antes:** confira se a CI do SHA está verde (lint, tipos, testes, testes de banco, e2e e imagem Docker).
+2. **Backup imediato**, além do diário:
+   ```bash
+   docker compose -f docker-compose.prod.yml exec -T db pg_dump -U erp -d erp -Fc > backups/antes-SHA.dump
+   docker run --rm -v erp_fiscal-data:/d -v "$PWD/backups":/b alpine tar czf /b/fiscal-antes-SHA.tgz -C /d .
+   ```
+   Confirme que as três chaves do `.env` (`POSTGRES_PASSWORD`, `AUTH_SECRET`, `FISCAL_SECRET`) estão no gerenciador
+   de senhas. O nome do volume pode variar com o nome da pasta (`docker volume ls`).
+3. **Notas pendentes:** em **Notas fiscais**, não atualize com nota "a conferir", envio em andamento ou cancelamento
+   aguardando resposta. Resolva ou espere antes.
+4. **Atualizar:**
+   ```bash
+   cd ERP && git fetch && git checkout SHA
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+   As migrações rodam sozinhas antes do app subir; o app só recebe tráfego depois do healthcheck (`/api/health`).
+5. **Smoke test** (2 minutos): `/api/health` responde `{"ok":true}`; entrar como dono; abrir Painel, PDV, Vendas,
+   Notas fiscais e Caixa; fazer uma venda de teste numa empresa de demonstração em **Simulação** e cancelá-la.
+6. **Reversão:** volte o código para o SHA anterior e rode o mesmo `up -d --build`. As migrações 0012–0015 só
+   acrescentam colunas (`needs_check`, `sending_until`, `cancel_event`, `check_log`, comissão da venda), então o
+   código anterior continua abrindo o banco. **Não** volte para uma versão anterior à 0012 se houver nota "a conferir"
+   ou cancelamento pendente: essa versão ignora essas marcas e pode emitir outro número para a mesma venda.
+   Restaurar o backup da etapa 2 só em último caso, numa base nova (veja "Recuperação"), porque apaga as vendas
+   feitas depois dele.
+
+Migrações atuais: `drizzle/0000` a `drizzle/0015`. Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
 
 ## Monitorar
 

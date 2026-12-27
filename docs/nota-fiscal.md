@@ -32,7 +32,29 @@ em `src/server/fiscal/`. O protótipo original, com validação contra os XSD of
    "Emitir sozinho ao finalizar a venda").
 6. Resultado aparece na venda e em **Notas fiscais**: autorizada (com chave, protocolo, XML e QR Code no cupom) ou
    rejeitada com o motivo da SEFAZ. Rejeitada pode ser emitida de novo depois de corrigir.
-7. Funcionou em homologação? O dono troca para **Produção** (e informa o CSC de produção).
+7. **Não troque para Produção só porque uma nota passou em homologação.** Antes, cumpra o
+   portão fiscal abaixo. Depois o dono troca para **Produção** e informa o CSC de produção.
+
+### Portão fiscal antes de Produção
+
+Produção só é liberada quando todos os itens estiverem cumpridos e registrados (data, versão por SHA e quem conferiu):
+
+- [ ] Homologação real com o CNPJ e o A1 da empresa: autorização, rejeição corrigida e reenviada, cancelamento
+      (110111) e uma NFC-e de contingência transmitida e autorizada.
+- [ ] Falha de envio provocada em homologação (rede cortada depois do envio) termina em "a conferir", sem segunda
+      nota com outro número para a mesma venda.
+- [ ] Decisão do Gabriel sobre a liberação manual "não consta" em produção (hoje: só após 24 h, registro não oficial;
+      decisão provisória do coordenador, a rever).
+- [ ] Consulta oficial por chave ligada e testada **ou** procedimento escrito de conferência no portal da SEFAZ,
+      aceito pelo contador.
+- [ ] Inutilização de numeração: implementada e testada, **ou** rotina combinada com o contador para inutilizar pelo
+      portal os números pulados.
+- [ ] Cadeia de certificados da SEFAZ do estado conferida dentro da imagem Docker de produção (a biblioteca desliga a
+      validação do servidor em homologação quando não encontra CA adicional; ver tarefa G no colaboração.txt).
+- [ ] NFS-e: só ligar emissão real depois de homologar na Sefin Nacional; até lá, serviços ficam sem NFS-e real.
+- [ ] CFOP, CSOSN, NCM e código de serviço conferidos pelo contador.
+
+Se qualquer item estiver aberto, a empresa continua em Simulação ou Homologação.
 
 ## Regras implementadas
 
