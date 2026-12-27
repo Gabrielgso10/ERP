@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireSession } from "@/server/auth";
-import { listSales } from "@/server/sales";
+import { can, canOpenSales } from "@/lib/permissions";
+import { listSales, saleScope } from "@/server/sales";
 import { ButtonLink, Card, EmptyState, Input, PageHeader } from "@/components/ui";
 import { dayRange, formatDateTime, formatMoney, todayISO } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
@@ -14,51 +16,60 @@ export default async function SalesPage({
   searchParams: Promise<{ de?: string; ate?: string; caixa?: string }>;
 }) {
   const session = await requireSession();
+  if (!canOpenSales(session)) redirect("/painel");
+  const money = can(session, "faturamento");
   const sp = await searchParams;
-  const caixa = sp.caixa && isUuid(sp.caixa) ? sp.caixa : undefined;
+  const caixa = money && sp.caixa && isUuid(sp.caixa) ? sp.caixa : undefined;
   // Sem filtro de caixa, mostra o dia de hoje por padrão.
-  const de = sp.de ?? (caixa ? undefined : todayISO());
-  const ate = sp.ate ?? de;
+  // Quem não vê o faturamento recebe só as próprias vendas das últimas 24 horas, sem filtros nem totais.
+  const de = money ? (sp.de ?? (caixa ? undefined : todayISO())) : undefined;
+  const ate = money ? (sp.ate ?? de) : undefined;
   const from = de ? dayRange(de)?.from : undefined;
   const to = ate ? dayRange(ate)?.to : undefined;
 
-  const rows = await listSales(session.companyId, { from, to, cashRegisterId: caixa });
+  const rows = await listSales(session.companyId, { from, to, cashRegisterId: caixa, scope: saleScope(session) });
   const completed = rows.filter((r) => r.status === "completed");
   const total = completed.reduce((s, r) => s + r.totalCents, 0);
 
   return (
     <>
-      <PageHeader title="Vendas" actions={<ButtonLink href="/pdv">Nova venda</ButtonLink>} />
-      <form className="mb-4 flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-slate-600">De</span>
-          <Input type="date" name="de" defaultValue={de} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-slate-600">Até</span>
-          <Input type="date" name="ate" defaultValue={ate} />
-        </label>
-        <button className="btn-secondary">Filtrar</button>
-        {caixa && <span className="text-sm text-slate-500">Filtrando por um caixa · <Link href="/vendas" className="underline">limpar</Link></span>}
-      </form>
+      <PageHeader title={money ? "Vendas" : "Minhas vendas"} actions={can(session, "vender") && <ButtonLink href="/pdv">Nova venda</ButtonLink>} />
+      {money ? (
+        <>
+          <form className="mb-4 flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-slate-600">De</span>
+              <Input type="date" name="de" defaultValue={de} />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-slate-600">Até</span>
+              <Input type="date" name="ate" defaultValue={ate} />
+            </label>
+            <button className="btn-secondary">Filtrar</button>
+            {caixa && <span className="text-sm text-slate-500">Filtrando por um caixa · <Link href="/vendas" className="underline">limpar</Link></span>}
+          </form>
 
-      <div className="mb-4 grid gap-4 sm:grid-cols-3">
-        <Card>
-          <p className="text-sm text-slate-500">Vendas</p>
-          <p className="text-2xl font-semibold">{completed.length}</p>
-        </Card>
-        <Card>
-          <p className="text-sm text-slate-500">Total</p>
-          <p className="text-2xl font-semibold">{formatMoney(total)}</p>
-        </Card>
-        <Card>
-          <p className="text-sm text-slate-500">Ticket médio</p>
-          <p className="text-2xl font-semibold">{formatMoney(completed.length ? Math.round(total / completed.length) : 0)}</p>
-        </Card>
-      </div>
+          <div className="mb-4 grid gap-4 sm:grid-cols-3">
+            <Card>
+              <p className="text-sm text-slate-500">Vendas</p>
+              <p className="text-2xl font-semibold">{completed.length}</p>
+            </Card>
+            <Card>
+              <p className="text-sm text-slate-500">Total</p>
+              <p className="text-2xl font-semibold">{formatMoney(total)}</p>
+            </Card>
+            <Card>
+              <p className="text-sm text-slate-500">Ticket médio</p>
+              <p className="text-2xl font-semibold">{formatMoney(completed.length ? Math.round(total / completed.length) : 0)}</p>
+            </Card>
+          </div>
+        </>
+      ) : (
+        <p className="mb-4 text-sm text-slate-500">As vendas que você registrou nas últimas 24 horas, para reimprimir o cupom ou emitir a nota.</p>
+      )}
 
       {rows.length === 0 ? (
-        <EmptyState>Nenhuma venda no período.</EmptyState>
+        <EmptyState>{money ? "Nenhuma venda no período." : "Você não registrou vendas nas últimas 24 horas."}</EmptyState>
       ) : (
         <div className="table-card">
           <table className="w-full text-left text-sm">

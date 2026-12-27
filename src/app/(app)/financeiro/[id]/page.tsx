@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { getEntry, listCategories, listGroup } from "@/server/finance";
 import { Card, PageHeader } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
@@ -16,7 +16,7 @@ import { StatusPill } from "../tabs";
 export const metadata = { title: "Conta" };
 
 export default async function EntryPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await requireManager();
+  const session = await requirePermission("financeiro");
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const entry = await getEntry(session.companyId, id);

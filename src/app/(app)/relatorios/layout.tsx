@@ -1,7 +1,7 @@
-import { requireManagerModule } from "@/server/modules";
+import { requireModule } from "@/server/modules";
 
-/** Módulo "relatorios": some do menu e da URL quando a empresa o desliga em Configurações. */
+/** Módulo "relatorios": some do menu e da URL de quem não tem a permissão ou quando a empresa o desliga. */
 export default async function Layout({ children }: { children: React.ReactNode }) {
-  await requireManagerModule("relatorios");
+  await requireModule("relatorios", "relatorios");
   return children;
 }

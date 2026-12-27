@@ -87,6 +87,11 @@ export const users = pgTable(
     email: text("email").notNull(),
     passwordHash: text("password_hash").notNull(),
     role: roleEnum("role").notNull().default("staff"),
+    /**
+     * O que o funcionário pode fazer (ver src/lib/permissions.ts). Só vale para role = staff.
+     * Nulo = cadastrado antes das permissões por pessoa: mantém o acesso que já tinha.
+     */
+    permissions: text("permissions").array(),
     active: boolean("active").notNull().default(true),
     /**
      * Versão da sessão: sobe quando a senha muda, o papel muda ou o usuário é desativado.

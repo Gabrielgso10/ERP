@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/server/auth";
 import { createSale, SaleError } from "@/server/sales";
 import { autoEmitForSale } from "@/server/fiscal/emit";
+import { can } from "@/lib/permissions";
 import type { SaleInput } from "@/lib/sales";
 
 export type FinalizeResult =
@@ -20,6 +21,7 @@ export type FinalizeResult =
 
 export async function finalizeSale(input: SaleInput): Promise<FinalizeResult> {
   const session = await requireSession();
+  if (!can(session, "vender")) return { ok: false, message: "Seu acesso não permite vender." };
   try {
     const sale = await createSale(session, input);
     revalidatePath("/vendas");

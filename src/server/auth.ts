@@ -12,7 +12,7 @@ import {
   verifySession,
   type SessionPayload,
 } from "@/lib/session";
-import { isManager } from "@/lib/permissions";
+import { can, isManager, type Permission } from "@/lib/permissions";
 import type { User } from "@/db/schema";
 
 export async function hashPassword(password: string) {
@@ -47,11 +47,11 @@ export async function destroySession() {
   store.delete(SESSION_COOKIE);
 }
 
-export type CurrentSession = SessionPayload & { mustChangePassword: boolean };
+export type CurrentSession = SessionPayload & { mustChangePassword: boolean; permissions: string[] | null };
 
 /**
  * Sessão atual (ou null). Confere no banco a cada requisição: usuário ativo, mesma empresa e
- * mesma versão de sessão. Papel e nome vêm do banco, então trocar o papel de alguém vale na hora.
+ * mesma versão de sessão. Papel, permissões e nome vêm do banco, então trocar o acesso de alguém vale na hora.
  */
 export const getSession = cache(async (): Promise<CurrentSession | null> => {
   const store = await cookies();
@@ -61,6 +61,7 @@ export const getSession = cache(async (): Promise<CurrentSession | null> => {
     .select({
       id: schema.users.id,
       role: schema.users.role,
+      permissions: schema.users.permissions,
       name: schema.users.name,
       sessionVersion: schema.users.sessionVersion,
       mustChangePassword: schema.users.mustChangePassword,
@@ -75,7 +76,7 @@ export const getSession = cache(async (): Promise<CurrentSession | null> => {
     )
     .limit(1);
   if (!user || user.sessionVersion !== session.ver) return null;
-  return { ...session, role: user.role, name: user.name, mustChangePassword: user.mustChangePassword };
+  return { ...session, role: user.role, permissions: user.permissions, name: user.name, mustChangePassword: user.mustChangePassword };
 });
 
 /** Use em toda página/ação autenticada: redireciona para /login se não houver sessão. */
@@ -96,7 +97,14 @@ export const getCurrentCompany = cache(async () => {
   return company;
 });
 
-/** Financeiro, relatórios, equipe e configurações: só dono e administrador. Funcionário volta para o painel. */
+/** Página ou ação que exige uma permissão: quem não tem volta para o painel (que é aberto a todos). */
+export async function requirePermission(permission: Permission): Promise<CurrentSession> {
+  const session = await requireSession();
+  if (!can(session, permission)) redirect("/painel");
+  return session;
+}
+
+/** Equipe, configurações e o que mais for sempre do dono ou do gerente. Funcionário volta para o painel. */
 export async function requireManager(): Promise<CurrentSession> {
   const session = await requireSession();
   if (!isManager(session.role)) redirect("/painel");

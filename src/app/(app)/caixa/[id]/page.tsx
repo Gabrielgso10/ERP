@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireSession } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { getCashRegister, getCashSummary, listCashMovements } from "@/server/cash";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { formatDateTime, formatMoney } from "@/lib/format";
@@ -11,7 +11,7 @@ export const metadata = { title: "Fechamento de caixa" };
 
 export default async function CashReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await requireSession();
+  const session = await requirePermission("faturamento");
   const register = isUuid(id) ? await getCashRegister(session.companyId, id) : null;
   if (!register) notFound();
   const [summary, movements] = await Promise.all([

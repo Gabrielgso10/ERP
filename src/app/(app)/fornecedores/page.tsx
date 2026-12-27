@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { SearchBox } from "@/components/search-box";
 import { formatMoney, formatPhone } from "@/lib/format";
@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/finance";
 export const metadata = { title: "Fornecedores" };
 
 export default async function SuppliersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const session = await requireManager();
+  const session = await requirePermission("compras");
   const { q } = await searchParams;
   const t = schema.suppliers;
   const term = q?.trim();

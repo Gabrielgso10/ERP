@@ -60,10 +60,10 @@ describe("menu", () => {
     expect(hrefs(navFor({ segment: "salao" })).slice(0, 2)).toEqual(["/painel", "/agenda"]);
   });
   it("funcionário não vê financeiro, relatórios nem configurações", () => {
-    const staff = hrefs(navFor({ segment: "salao" }, "staff"));
+    const staff = hrefs(navFor({ segment: "salao" }, { role: "staff" }));
     expect(staff).not.toContain("/financeiro");
     expect(staff).not.toContain("/configuracoes");
-    expect(hrefs(navFor({ segment: "salao" }, "owner"))).toContain("/configuracoes");
+    expect(hrefs(navFor({ segment: "salao" }, { role: "owner" }))).toContain("/configuracoes");
   });
   it("módulo desligado some do menu e o termo aparece no menu", () => {
     const nav = navFor({ segment: "barbearia", modules: ["servicos", "agenda"], terms: { agenda: "Horários" } });
@@ -75,7 +75,7 @@ describe("menu", () => {
   it("compras e estoque só para dono/admin; produção some sem o módulo", () => {
     const owner = hrefs(navFor({ segment: "padaria" }));
     expect(owner).toEqual(expect.arrayContaining(["/estoque", "/compras", "/fornecedores", "/producao"]));
-    const staff = hrefs(navFor({ segment: "padaria" }, "staff"));
+    const staff = hrefs(navFor({ segment: "padaria" }, { role: "staff" }));
     expect(staff).toContain("/producao");
     expect(staff).not.toContain("/compras");
     expect(staff).not.toContain("/estoque");

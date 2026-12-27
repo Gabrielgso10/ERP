@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
 import { Button, Card, PageHeader } from "@/components/ui";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { accessLabel } from "@/lib/permissions";
 import { ChangePasswordForm, ProfileForm } from "./account-forms";
 import { logoutEverywhere } from "./actions";
 
@@ -20,7 +20,7 @@ export default async function AccountPage() {
     <>
       <PageHeader title="Minha conta" />
       <p className="mb-6 text-sm text-slate-500">
-        {user?.email} · {ROLE_LABELS[session.role]}
+        {user?.email} · {accessLabel(session)}
       </p>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { listPurchases } from "@/server/purchases";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
@@ -15,7 +15,7 @@ import { PurchaseStatusPill } from "../../compras/status";
 
 export default async function EditSupplierPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await requireManager();
+  const session = await requirePermission("compras");
   if (!isUuid(id)) notFound();
   const t = schema.suppliers;
   const [supplier] = await db.select().from(t).where(and(eq(t.companyId, session.companyId), eq(t.id, id)));

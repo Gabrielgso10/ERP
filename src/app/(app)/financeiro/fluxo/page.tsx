@@ -1,4 +1,4 @@
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { cashFlow, paidByCategory } from "@/server/finance";
 import { Card, PageHeader, cx } from "@/components/ui";
 import { BarList, PeriodFilter } from "@/components/period-filter";
@@ -13,7 +13,7 @@ export default async function CashFlowPage({
 }: {
   searchParams: Promise<{ periodo?: string; de?: string; ate?: string; vazios?: string }>;
 }) {
-  const session = await requireManager();
+  const session = await requirePermission("financeiro");
   const sp = await searchParams;
   const period = resolvePeriod(sp, "mes");
   const { from, preset } = period;

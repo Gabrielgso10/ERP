@@ -9,14 +9,14 @@ import { requireSession } from "@/server/auth";
 import { buildInstallments, financeEntrySchema, settleSchema } from "@/lib/finance";
 import { formToObject, zodErrors, type FormState } from "@/lib/validators";
 import { isUuid } from "@/lib/ids";
+import { can } from "@/lib/permissions";
 import { todayISO } from "@/lib/format";
 
 const f = schema.financeEntries;
 
-async function requireManagerAction() {
+async function financeSession() {
   const session = await requireSession();
-  if (session.role === "staff") return null;
-  return session;
+  return can(session, "financeiro") ? session : null;
 }
 
 function refresh() {
@@ -35,7 +35,7 @@ async function validCustomer(companyId: string, id: string | null) {
 
 /** Cria (com parcelas/recorrência) ou edita uma conta. */
 export async function saveEntry(id: string | null, _prev: FormState, form: FormData): Promise<FormState> {
-  const session = await requireManagerAction();
+  const session = await financeSession();
   if (!session) return { message: "Só o dono ou um administrador pode mexer no financeiro." };
   const values = formToObject(form);
   const parsed = financeEntrySchema.safeParse(values);
@@ -94,7 +94,7 @@ export async function saveEntry(id: string | null, _prev: FormState, form: FormD
 
 /** Dar baixa: marca como paga/recebida. */
 export async function settleEntry(id: string, _prev: FormState, form: FormData): Promise<FormState> {
-  const session = await requireManagerAction();
+  const session = await financeSession();
   if (!session) return { message: "Só o dono ou um administrador pode mexer no financeiro." };
   const values = formToObject(form);
   const parsed = settleSchema.safeParse(values);
@@ -112,7 +112,7 @@ export async function settleEntry(id: string, _prev: FormState, form: FormData):
 
 /** Desfaz a baixa (lançou por engano). */
 export async function reopenEntry(id: string) {
-  const session = await requireManagerAction();
+  const session = await financeSession();
   if (!session || !isUuid(id)) return;
   await db
     .update(f)
@@ -123,7 +123,7 @@ export async function reopenEntry(id: string) {
 
 /** Exclui a conta; com `scope = "seguintes"`, também as próximas parcelas em aberto do mesmo grupo. */
 export async function deleteEntry(id: string, scope: "esta" | "seguintes" = "esta") {
-  const session = await requireManagerAction();
+  const session = await financeSession();
   if (!session || !isUuid(id)) redirect("/financeiro");
   const [entry] = await db
     .select({ id: f.id, type: f.type, groupId: f.groupId, dueDate: f.dueDate })

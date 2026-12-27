@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireManager, requireSession } from "@/server/auth";
+import { requireManager, requirePermission, requireSession } from "@/server/auth";
 import {
   cancelDocument,
   contingencyWithNewNumber,
@@ -12,13 +12,14 @@ import {
   type ManualCheck,
   transmitContingency,
 } from "@/server/fiscal/emit";
+import { canReachSale } from "@/server/sales";
 import { isUuid } from "@/lib/ids";
 import type { FormState } from "@/lib/validators";
 
-/** Qualquer usuário que vende pode emitir a nota da venda. */
+/** Quem alcança a venda (ver saleScope) pode emitir a nota dela. */
 export async function emitDocumentAction(saleId: string, kind: "nfce" | "nfse"): Promise<FormState> {
   const session = await requireSession();
-  if (!isUuid(saleId)) return { message: "Venda não encontrada" };
+  if (!isUuid(saleId) || !(await canReachSale(session, { saleId }))) return { message: "Venda não encontrada" };
   try {
     const doc = await emitForSale(session, saleId, kind);
     revalidatePath(`/vendas/${saleId}`);
@@ -50,10 +51,10 @@ export async function cancelDocumentAction(docId: string, saleId: string, _prev:
   }
 }
 
-/** Vendedores podem transmitir uma nota. O lote da empresa é exclusivo da gestão. */
+/** Quem vende transmite uma nota que alcança. O lote da empresa exige a permissão de notas fiscais. */
 export async function transmitContingencyAction(docId?: string): Promise<FormState> {
-  const session = docId === undefined ? await requireManager() : await requireSession();
-  if (docId !== undefined && !isUuid(docId)) return { message: "Nota não encontrada" };
+  const session = docId === undefined ? await requirePermission("notas") : await requireSession();
+  if (docId !== undefined && (!isUuid(docId) || !(await canReachSale(session, { docId })))) return { message: "Nota não encontrada" };
   try {
     const r = await transmitContingency(session, docId);
     revalidatePath("/notas");
@@ -95,14 +96,14 @@ async function run(fn: () => Promise<{ status: string; message: string | null }>
 /** Nota sem resposta da SEFAZ: reenviar com a mesma chave (qualquer usuário que vende). */
 export async function retryUncertainAction(docId: string): Promise<FormState> {
   const session = await requireSession();
-  if (!isUuid(docId)) return { message: "Nota não encontrada" };
+  if (!isUuid(docId) || !(await canReachSale(session, { docId }))) return { message: "Nota não encontrada" };
   return run(() => retryUncertain(session, docId));
 }
 
 /** Cliente não pode esperar: contingência com número novo (qualquer usuário que vende). */
 export async function contingencyNewNumberAction(docId: string): Promise<FormState> {
   const session = await requireSession();
-  if (!isUuid(docId)) return { message: "Nota não encontrada" };
+  if (!isUuid(docId) || !(await canReachSale(session, { docId }))) return { message: "Nota não encontrada" };
   return run(() => contingencyWithNewNumber(session, docId));
 }
 

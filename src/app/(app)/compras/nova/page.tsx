@@ -1,4 +1,4 @@
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { lowStockProducts } from "@/server/stock";
 import { PageHeader } from "@/components/ui";
 import { todayISO } from "@/lib/format";
@@ -10,7 +10,7 @@ import { purchaseFormData } from "../form-data";
 export const metadata = { title: "Novo pedido de compra" };
 
 export default async function NewPurchasePage({ searchParams }: { searchParams: Promise<{ sugestao?: string; fornecedor?: string; produto?: string }> }) {
-  const session = await requireManager();
+  const session = await requirePermission("compras");
   const sp = await searchParams;
   const { suppliers, products, costs } = await purchaseFormData(session.companyId);
   const productMap = new Map(products.map((p) => [p.id, p]));

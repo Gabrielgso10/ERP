@@ -126,7 +126,7 @@ test("equipe: funcionário com senha provisória, troca no 1º acesso e não vê
   await page.goto("/equipe/novo");
   await page.fill("[name=name]", "Caixa Teste");
   await page.fill("[name=email]", staff);
-  await page.selectOption("[name=role]", "staff");
+  await page.check("[name=profile][value=atendente]");
   await page.fill("[name=password]", "provisoria1");
   await page.getByRole("button", { name: "Cadastrar" }).click();
   await expect(page.getByText("Acesso criado.")).toBeVisible();
@@ -155,7 +155,7 @@ test("equipe: funcionário com senha provisória, troca no 1º acesso e não vê
   await page.goto("/produtos");
   await expect(page.getByRole("link", { name: "Novo produto" })).toHaveCount(0);
   await page.locator("table a").first().click();
-  await expect(page.getByText("Só o dono ou o gerente altera este cadastro.")).toBeVisible();
+  await expect(page.getByText("Seu acesso é só de consulta a este cadastro.")).toBeVisible();
   await expect(page.getByRole("button", { name: /Excluir/ })).toHaveCount(0);
 });
 

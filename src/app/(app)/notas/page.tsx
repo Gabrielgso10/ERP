@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
+import { isManager } from "@/lib/permissions";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";
 import { PeriodFilter } from "@/components/period-filter";
@@ -17,7 +18,7 @@ export default async function FiscalDocumentsPage({
 }: {
   searchParams: Promise<{ periodo?: string; de?: string; ate?: string }>;
 }) {
-  const session = await requireManager();
+  const session = await requirePermission("notas");
   const sp = await searchParams;
   const { from: fromIso, to: toIso, preset } = resolvePeriod(sp, "mes");
   const from = dayRange(fromIso)!.from;
@@ -60,9 +61,11 @@ export default async function FiscalDocumentsPage({
       <PageHeader
         title="Notas fiscais"
         actions={
-          <ButtonLink href="/configuracoes/fiscal" variant="secondary">
-            Configurar
-          </ButtonLink>
+          isManager(session.role) && (
+            <ButtonLink href="/configuracoes/fiscal" variant="secondary">
+              Configurar
+            </ButtonLink>
+          )
         }
       />
       <p className="mb-4 text-sm text-slate-500">

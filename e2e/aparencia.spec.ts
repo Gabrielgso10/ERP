@@ -100,7 +100,7 @@ test("funcionário vê a logo, mas não tem como trocar", async ({ page }) => {
   await page.goto("/equipe/novo");
   await page.fill("[name=name]", "Caixa Marca");
   await page.fill("[name=email]", staff);
-  await page.selectOption("[name=role]", "staff");
+  await page.check("[name=profile][value=atendente]");
   await page.fill("[name=password]", "provisoria1");
   await page.getByRole("button", { name: "Cadastrar" }).click();
   await expect(page.getByText("Acesso criado.")).toBeVisible();

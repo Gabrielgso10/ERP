@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { listPurchases } from "@/server/purchases";
 import { countLowStock } from "@/server/stock";
 import { ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";
@@ -19,7 +19,7 @@ const FILTERS = [
 ] as const;
 
 export default async function PurchasesPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
-  const session = await requireManager();
+  const session = await requirePermission("compras");
   const sp = await searchParams;
   const status = (FILTERS.find((f) => f.value === sp.status)?.value ?? "todas") as PurchaseStatus | "todas";
   const [rows, low] = await Promise.all([

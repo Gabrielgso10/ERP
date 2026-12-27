@@ -1,4 +1,4 @@
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { PageHeader } from "@/components/ui";
 import { purchaseFormData } from "../form-data";
 import { NfeImport } from "./nfe-import";
@@ -6,7 +6,7 @@ import { NfeImport } from "./nfe-import";
 export const metadata = { title: "Importar XML da nota do fornecedor" };
 
 export default async function ImportNfePage() {
-  const session = await requireManager();
+  const session = await requirePermission("compras");
   const { products } = await purchaseFormData(session.companyId);
   return (
     <>

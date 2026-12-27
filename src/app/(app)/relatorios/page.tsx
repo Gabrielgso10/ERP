@@ -1,4 +1,4 @@
-import { getCurrentCompany, requireManager } from "@/server/auth";
+import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { revenueSummary } from "@/server/reports";
 import { buildReport, REPORT_VIEWS, type ColumnKind, type ReportView } from "@/server/report-tables";
 import { Card, EmptyState, PageHeader, cx } from "@/components/ui";
@@ -39,7 +39,7 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<{ periodo?: string; de?: string; ate?: string; por?: string }>;
 }) {
-  const session = await requireManager();
+  const session = await requirePermission("relatorios");
   const company = await getCurrentCompany();
   const sp = await searchParams;
   const views = REPORT_VIEWS.filter((v) => v.value !== "profissional" || hasModule(company, "agenda"));

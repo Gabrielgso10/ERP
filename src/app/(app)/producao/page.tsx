@@ -1,16 +1,17 @@
 import Link from "next/link";
-import { requireSession } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { listProductions, listRecipes } from "@/server/production";
 import { ButtonLink, Card, EmptyState, PageHeader } from "@/components/ui";
-import { canSeeFinance } from "@/lib/config";
+import { can, isManager } from "@/lib/permissions";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { formatPct, margin } from "@/lib/stock";
 
 export const metadata = { title: "Produção" };
 
 export default async function ProductionPage() {
-  const session = await requireSession();
-  const manager = canSeeFinance(session.role);
+  const session = await requirePermission("producao");
+  const manager = isManager(session.role);
+  const costs = can(session, "custos");
   const [recipes, productions] = await Promise.all([listRecipes(session.companyId), listProductions(session.companyId, 30)]);
 
   return (
@@ -38,7 +39,7 @@ export default async function ProductionPage() {
                 <th className="px-4 py-2">Produto</th>
                 <th className="px-4 py-2 text-right">Rende por receita</th>
                 <th className="px-4 py-2 text-right">Em estoque</th>
-                {manager && (
+                {costs && (
                   <>
                     <th className="px-4 py-2 text-right">Custo pela receita</th>
                     <th className="px-4 py-2 text-right">Preço</th>
@@ -69,7 +70,7 @@ export default async function ProductionPage() {
                     <td className="px-4 py-2 text-right">
                       {formatQuantity(r.stockQty)} {r.unit}
                     </td>
-                    {manager && (
+                    {costs && (
                       <>
                         <td className="px-4 py-2 text-right">
                           {formatMoney(r.unitCostCents)}/{r.unit}
@@ -106,7 +107,7 @@ export default async function ProductionPage() {
                 <th className="px-4 py-2">Produto</th>
                 <th className="px-4 py-2 text-right">Receitas</th>
                 <th className="px-4 py-2 text-right">Produzido</th>
-                {manager && <th className="px-4 py-2 text-right">Custo total</th>}
+                {costs && <th className="px-4 py-2 text-right">Custo total</th>}
                 <th className="px-4 py-2">Quem</th>
               </tr>
             </thead>
@@ -124,7 +125,7 @@ export default async function ProductionPage() {
                   <td className="px-4 py-2 text-right">
                     {formatQuantity(p.quantity)} {p.unit}
                   </td>
-                  {manager && <td className="px-4 py-2 text-right">{formatMoney(p.totalCostCents)}</td>}
+                  {costs && <td className="px-4 py-2 text-right">{formatMoney(p.totalCostCents)}</td>}
                   <td className="px-4 py-2 text-slate-600">{p.userName}</td>
                 </tr>
               ))}

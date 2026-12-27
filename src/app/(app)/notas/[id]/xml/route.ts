@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getSession } from "@/server/auth";
+import { canReachSale } from "@/server/sales";
 import { originalNfce } from "@/lib/fiscal/original";
 import { isUuid } from "@/lib/ids";
 
@@ -9,7 +10,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const session = await getSession();
   if (!session) return new Response("Não autorizado", { status: 401 });
   const { id } = await ctx.params;
-  if (!isUuid(id)) return new Response("Não encontrado", { status: 404 });
+  if (!isUuid(id) || !(await canReachSale(session, { docId: id }))) return new Response("Não encontrado", { status: 404 });
   const d = schema.fiscalDocuments;
   const [doc] = await db
     .select()

@@ -8,7 +8,7 @@ import { ConfirmHost } from "@/components/confirm";
 import { NavProgress } from "@/components/nav-progress";
 import { CompanyLogo } from "@/components/company-logo";
 import { APP_NAME, groupNav, navFor } from "@/lib/config";
-import { isManager, ROLE_LABELS } from "@/lib/permissions";
+import { accessLabel, isManager } from "@/lib/permissions";
 import { themeOf } from "@/lib/themes";
 import { logoutAction } from "../(auth)/actions";
 import { AppNav } from "./nav-links";
@@ -19,7 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (session.mustChangePassword) redirect("/trocar-senha");
   // Conta nova: o dono passa pelo cadastro inicial (tipo de negócio e módulos) antes de usar.
   if (!company.onboardedAt && session.role !== "staff") redirect("/configurar");
-  const groups = groupNav(navFor(company, session.role));
+  const groups = groupNav(navFor(company, session));
 
   const companyName = company.tradeName ?? company.name;
   const header = company.logoVersion ? (
@@ -67,7 +67,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </span>
         <span className="min-w-0">
           <span className="block truncate font-medium group-hover:underline">{session.name}</span>
-          <span className="block text-xs text-emerald-100/60">{ROLE_LABELS[session.role]} · Minha conta</span>
+          <span className="block text-xs text-emerald-100/60">{accessLabel(session)} · Minha conta</span>
         </span>
       </Link>
       <form action={logoutAction}>

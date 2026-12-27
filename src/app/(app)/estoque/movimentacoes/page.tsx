@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { listMovements } from "@/server/stock";
 import { PeriodFilter } from "@/components/period-filter";
 import { EmptyState, PageHeader, Select } from "@/components/ui";
 import { dayRange, formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { resolvePeriod } from "@/lib/finance";
 import { STOCK_REASON_LABEL, type StockReasonValue } from "@/lib/stock";
+import { can } from "@/lib/permissions";
 import { isUuid } from "@/lib/ids";
 import { SignedQty, StockTabs } from "../tabs";
 
@@ -18,8 +19,9 @@ export default async function MovementsPage({
 }: {
   searchParams: Promise<{ produto?: string; motivo?: string; periodo?: string; de?: string; ate?: string }>;
 }) {
-  const session = await requireManager();
+  const session = await requirePermission("estoque");
   const sp = await searchParams;
+  const costs = can(session, "custos");
   const { from, to, preset } = resolvePeriod(sp, "mes");
   const productId = sp.produto && isUuid(sp.produto) ? sp.produto : undefined;
   const reason = sp.motivo && sp.motivo in STOCK_REASON_LABEL ? (sp.motivo as StockReasonValue) : undefined;
@@ -70,7 +72,7 @@ export default async function MovementsPage({
                 <th className="px-4 py-2">Motivo</th>
                 <th className="px-4 py-2 text-right">Quantidade</th>
                 <th className="px-4 py-2 text-right">Saldo depois</th>
-                <th className="px-4 py-2 text-right">Custo unit.</th>
+                {costs && <th className="px-4 py-2 text-right">Custo unit.</th>}
                 <th className="px-4 py-2">Origem / observação</th>
                 <th className="px-4 py-2">Quem</th>
               </tr>
@@ -89,22 +91,22 @@ export default async function MovementsPage({
                     <SignedQty value={r.quantity} unit={r.unit} />
                   </td>
                   <td className="px-4 py-2 text-right whitespace-nowrap">{r.balanceAfter != null ? `${formatQuantity(r.balanceAfter)} ${r.unit}` : "—"}</td>
-                  <td className="px-4 py-2 text-right">{r.unitCostCents != null ? formatMoney(r.unitCostCents) : "—"}</td>
+                  {costs && <td className="px-4 py-2 text-right">{r.unitCostCents != null ? formatMoney(r.unitCostCents) : "—"}</td>}
                   <td className="px-4 py-2 text-slate-600">
                     {r.saleId && (
-                      <Link href={`/vendas/${r.saleId}`} className="text-emerald-700 hover:underline">
+                      <MaybeLink on={can(session, "faturamento")} href={`/vendas/${r.saleId}`}>
                         Venda nº {r.saleNumber}
-                      </Link>
+                      </MaybeLink>
                     )}
                     {r.purchaseId && (
-                      <Link href={`/compras/${r.purchaseId}`} className="text-emerald-700 hover:underline">
+                      <MaybeLink on={can(session, "compras")} href={`/compras/${r.purchaseId}`}>
                         Compra nº {r.purchaseNumber}
-                      </Link>
+                      </MaybeLink>
                     )}
                     {r.productionId && (
-                      <Link href={`/producao/${r.productionId}`} className="text-emerald-700 hover:underline">
+                      <MaybeLink on={can(session, "producao")} href={`/producao/${r.productionId}`}>
                         Produção nº {r.productionNumber}
-                      </Link>
+                      </MaybeLink>
                     )}
                     {r.notes && <span className="block text-xs">{r.notes}</span>}
                   </td>
@@ -116,5 +118,15 @@ export default async function MovementsPage({
         </div>
       )}
     </>
+  );
+}
+
+/** Origem da movimentação: vira link só para quem pode abrir a tela. */
+function MaybeLink({ on, href, children }: { on: boolean; href: string; children: React.ReactNode }) {
+  if (!on) return <span>{children}</span>;
+  return (
+    <Link href={href} className="text-emerald-700 hover:underline">
+      {children}
+    </Link>
   );
 }

@@ -127,6 +127,13 @@
       "when": 1798399261277,
       "tag": "0017_tema_logo_empresa",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798399527525,
+      "tag": "0018_permissoes_por_usuario",
+      "breakpoints": true
     }
   ]
 }

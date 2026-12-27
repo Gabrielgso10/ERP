@@ -1,7 +1,7 @@
-import { requireManagerModule } from "@/server/modules";
+import { requireModule } from "@/server/modules";
 
-/** Módulo "compras": fornecedores só para dono/administrador e com o módulo ligado. */
+/** Módulo "compras": fornecedores exigem a permissão de compras e o módulo ligado. */
 export default async function Layout({ children }: { children: React.ReactNode }) {
-  await requireManagerModule("compras");
+  await requireModule("compras", "compras");
   return children;
 }

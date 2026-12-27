@@ -4,6 +4,7 @@ import { getDay } from "@/server/agenda";
 import { ButtonLink, Card, EmptyState, PageHeader, cx } from "@/components/ui";
 import { formatMoney, todayISO } from "@/lib/format";
 import { addDays, dayWindow, formatLongDate, formatTime, statusInfo, toLocal } from "@/lib/agenda";
+import { can } from "@/lib/permissions";
 import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "Agenda" };
@@ -84,9 +85,11 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         <span>
           <strong className="text-slate-900">{active.length}</strong> agendamento(s)
         </span>
-        <span>
-          Previsto: <strong className="text-slate-900">{formatMoney(expected)}</strong>
-        </span>
+        {can(session, "faturamento") && (
+          <span>
+            Previsto: <strong className="text-slate-900">{formatMoney(expected)}</strong>
+          </span>
+        )}
       </div>
 
       {day.professionals.length === 0 ? (

@@ -8,10 +8,11 @@ import { StockError } from "@/server/stock";
 import { hasModule } from "@/lib/segments";
 import { formToObject, type FormState } from "@/lib/validators";
 import { isUuid } from "@/lib/ids";
+import { can } from "@/lib/permissions";
 
-async function managerOnly() {
+async function buyer() {
   const session = await requireSession();
-  return session.role === "staff" || !hasModule(await getCurrentCompany(), "compras") ? null : session;
+  return can(session, "compras") && hasModule(await getCurrentCompany(), "compras") ? session : null;
 }
 
 function refresh() {
@@ -24,8 +25,8 @@ function refresh() {
 
 /** O formulário manda o pedido inteiro em JSON no campo "payload". */
 export async function savePurchaseAction(id: string | null, _prev: FormState, form: FormData): Promise<FormState> {
-  const session = await managerOnly();
-  if (!session) return { message: "Só o dono ou um administrador pode lançar compras." };
+  const session = await buyer();
+  if (!session) return { message: "Seu acesso não permite lançar compras." };
   let payload: unknown;
   try {
     payload = JSON.parse(String(form.get("payload") ?? ""));
@@ -50,9 +51,9 @@ export async function savePurchaseAction(id: string | null, _prev: FormState, fo
 }
 
 export async function receivePurchaseAction(id: string, _prev: FormState, form: FormData): Promise<FormState> {
-  const session = await managerOnly();
+  const session = await buyer();
   const values = formToObject(form);
-  if (!session) return { message: "Só o dono ou um administrador pode dar entrada em compras.", values };
+  if (!session) return { message: "Seu acesso não permite dar entrada em compras.", values };
   if (!isUuid(id)) return { message: "Compra não encontrada.", values };
   const company = await getCurrentCompany();
   try {
@@ -66,8 +67,8 @@ export async function receivePurchaseAction(id: string, _prev: FormState, form: 
 }
 
 export async function cancelPurchaseAction(id: string, _prev: FormState, form: FormData): Promise<FormState> {
-  const session = await managerOnly();
-  if (!session) return { message: "Só o dono ou um administrador pode cancelar compras." };
+  const session = await buyer();
+  if (!session) return { message: "Seu acesso não permite cancelar compras." };
   const reason = String(form.get("reason") ?? "").trim();
   if (reason.length < 3) return { errors: { reason: "Explique o motivo" } };
   if (!isUuid(id)) return { message: "Compra não encontrada." };

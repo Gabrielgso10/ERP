@@ -1,7 +1,8 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import QRCode from "qrcode";
 import { getCurrentCompany, requireSession } from "@/server/auth";
-import { getSale } from "@/server/sales";
+import { canOpenSales } from "@/lib/permissions";
+import { getSale, saleScope } from "@/server/sales";
 import { listSaleDocuments } from "@/server/fiscal/emit";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { formatDateTime, formatDocument, formatMoney, formatQuantity } from "@/lib/format";
@@ -27,8 +28,9 @@ export default async function ReceiptPage({
   const { id } = await params;
   const { imprimir } = await searchParams;
   const session = await requireSession();
+  if (!canOpenSales(session)) redirect("/painel");
   const company = await getCurrentCompany();
-  const data = isUuid(id) ? await getSale(session.companyId, id) : null;
+  const data = isUuid(id) ? await getSale(session.companyId, id, saleScope(session)) : null;
   if (!data) notFound();
   const { sale, items, payments } = data;
   const [fiscal, docs] = await Promise.all([getFiscalSettings(session.companyId), listSaleDocuments(session.companyId, id)]);

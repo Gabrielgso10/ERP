@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { canManageMember, isManager, passwordProblem, validateMemberChange, type TeamMember } from "@/lib/permissions";
+import {
+  accessLabel,
+  can,
+  canManageMember,
+  isManager,
+  LEGACY_STAFF_PERMISSIONS,
+  normalizePermissions,
+  passwordProblem,
+  PERMISSIONS,
+  PROFILES,
+  togglePermission,
+  validateMemberChange,
+  type TeamMember,
+} from "@/lib/permissions";
+import { navFor } from "@/lib/config";
 import { lockedFor } from "@/lib/rate-limit";
 
 const owner = { id: "o1", role: "owner" as const, active: true };
@@ -35,6 +49,46 @@ describe("permissões da equipe", () => {
     expect(passwordProblem("curta1")).toMatch(/8/);
     expect(passwordProblem("somenteletras")).toMatch(/letras e números/);
     expect(passwordProblem("senha1234")).toBeNull();
+  });
+});
+
+describe("acessos por pessoa", () => {
+  const preset = (key: string) => ({ role: "staff" as const, permissions: PROFILES.find((p) => p.key === key)!.permissions });
+  const menu = (who: Parameters<typeof navFor>[1]) => navFor({ segment: "padaria" }, who).map((i) => i.href);
+
+  it("dono e gerente podem tudo, mesmo com lista gravada", () => {
+    for (const role of ["owner", "admin"] as const) {
+      expect(PERMISSIONS.every((p) => can({ role, permissions: [] }, p.key))).toBe(true);
+    }
+  });
+  it("caixa vende e consulta, sem faturamento, estoque nem cadastros", () => {
+    expect(menu(preset("caixa"))).toEqual(["/painel", "/pdv", "/vendas", "/caixa", "/produtos"]);
+    expect(can(preset("caixa"), "faturamento")).toBe(false);
+  });
+  it("estoquista cadastra e controla estoque, sem vender nem ver custos", () => {
+    expect(menu(preset("estoquista"))).toEqual(["/painel", "/produtos", "/estoque"]);
+    expect(can(preset("estoquista"), "custos")).toBe(false);
+  });
+  it("quem já existia (sem lista) mantém o acesso antigo; lista vazia não libera nada", () => {
+    const old = { role: "staff" as const, permissions: null };
+    expect(PERMISSIONS.map((p) => p.key).filter((k) => can(old, k))).toEqual(normalizePermissions(LEGACY_STAFF_PERMISSIONS));
+    expect(accessLabel(old)).toBe("Atendente");
+    expect(PERMISSIONS.some((p) => can({ role: "staff", permissions: [] }, p.key))).toBe(false);
+  });
+  it("descarta permissão inventada e completa dependências", () => {
+    expect(normalizePermissions(["compras", "equipe", "owner"])).toEqual(["consulta", "custos", "compras"]);
+    expect(can({ role: "staff", permissions: ["equipe"] }, "consulta")).toBe(false);
+  });
+  it("desmarcar tira quem dependia", () => {
+    expect(togglePermission(["faturamento", "relatorios", "vender"], "faturamento", false)).toEqual(["vender"]);
+    expect(togglePermission([], "estoque", true)).toEqual(["consulta", "estoque"]);
+  });
+  it("tipos prontos já vêm completos e o rótulo reconhece a combinação", () => {
+    for (const p of PROFILES) {
+      expect(normalizePermissions(p.permissions)).toHaveLength(p.permissions.length);
+      expect(accessLabel(preset(p.key))).toBe(p.label);
+    }
+    expect(accessLabel({ role: "staff", permissions: ["vender"] })).toBe("Personalizado");
   });
 });
 

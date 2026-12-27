@@ -9,6 +9,7 @@ import { adjustSchema } from "@/lib/stock";
 import { parseQuantity } from "@/lib/format";
 import { formToObject, zodErrors, type FormState } from "@/lib/validators";
 import { isUuid } from "@/lib/ids";
+import { can } from "@/lib/permissions";
 
 function refresh() {
   revalidatePath("/estoque", "layout");
@@ -20,7 +21,7 @@ function refresh() {
 export async function adjustStockAction(productId: string, _prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
   const values = formToObject(form);
-  if (session.role === "staff") return { message: "Só o dono ou um administrador pode ajustar o estoque.", values };
+  if (!can(session, "estoque")) return { message: "Seu acesso não permite ajustar o estoque.", values };
   if (!isUuid(productId)) return { message: "Produto não encontrado.", values };
   const parsed = adjustSchema.safeParse(values);
   if (!parsed.success) return { errors: zodErrors(parsed.error), values };
@@ -49,7 +50,7 @@ export async function adjustStockAction(productId: string, _prev: FormState, for
  */
 export async function inventoryAction(_prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
-  if (session.role === "staff") return { message: "Só o dono ou um administrador pode lançar inventário." };
+  if (!can(session, "estoque")) return { message: "Seu acesso não permite lançar inventário." };
   const values = formToObject(form);
   const notes = values.notes?.trim() || null;
   const counts: { id: string; qty: string }[] = [];

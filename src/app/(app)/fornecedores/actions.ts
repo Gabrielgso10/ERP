@@ -8,13 +8,14 @@ import { requireSession } from "@/server/auth";
 import { supplierSchema } from "@/lib/stock";
 import { formToObject, zodErrors, type FormState } from "@/lib/validators";
 import { isUuid } from "@/lib/ids";
+import { can } from "@/lib/permissions";
 
 const t = schema.suppliers;
 
 export async function saveSupplier(id: string | null, _prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
   const values = formToObject(form);
-  if (session.role === "staff") return { message: "Só o dono ou um administrador pode cadastrar fornecedores.", values };
+  if (!can(session, "compras")) return { message: "Seu acesso não permite cadastrar fornecedores.", values };
   const parsed = supplierSchema.safeParse(values);
   if (!parsed.success) return { errors: zodErrors(parsed.error), values };
   if (id) {
@@ -35,7 +36,7 @@ export async function saveSupplier(id: string | null, _prev: FormState, form: Fo
 /** Apaga o fornecedor; as compras dele ficam, só sem o vínculo. */
 export async function deleteSupplier(id: string) {
   const session = await requireSession();
-  if (session.role !== "staff" && isUuid(id)) {
+  if (can(session, "compras") && isUuid(id)) {
     await db.delete(t).where(and(eq(t.id, id), eq(t.companyId, session.companyId)));
   }
   revalidatePath("/fornecedores");

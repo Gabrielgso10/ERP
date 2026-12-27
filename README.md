@@ -8,11 +8,14 @@ Versão **1.0** em revisão. Use simulação para testes. A emissão fiscal real
 ## O que já tem
 
 - Cadastro de empresa + login (cada empresa só enxerga os próprios dados)
-- **Equipe e acessos** (`/equipe`): dono cadastra gerentes e funcionários com senha provisória (a pessoa cria a
-  dela no 1º acesso), muda papel, desativa e redefine senha. Desativar ou trocar o papel derruba a sessão na hora.
+- **Equipe e acessos** (`/equipe`): o administrador (dono) ou o gerente cadastra os usuários com senha provisória (a pessoa
+  cria a dela no 1º acesso), escolhe o tipo de acesso, desativa e redefine senha. Mudar os acessos vale no próximo
+  clique; desativar ou trocar o papel derruba a sessão na hora.
   **Minha conta** (`/conta`): trocar nome e senha e sair de todos os aparelhos
-- **Papéis**: dono (tudo), gerente (tudo menos mexer em donos) e funcionário (vende, agenda e atende; não vê
-  custos, financeiro, relatórios, notas, equipe nem configurações). Regras em `src/lib/permissions.ts`
+- **Tipos de acesso**: administrador (tudo), gerente (tudo menos mexer em donos), **caixa** (bipa, consulta preços,
+  vende, abre e fecha o caixa; não vê faturamento), **estoquista** (cadastra produtos, ajusta estoque e faz
+  inventário), **atendente** (vende, agenda e atende) ou personalizado, marcando item por item o que a pessoa acessa.
+  Regras em `src/lib/permissions.ts`; cada tela e cada ação confere no servidor
 - **Nota fiscal com emissor próprio** (sem tarifa por nota): NFC-e direto na SEFAZ e NFS-e nacional, configurada em
   Configurações > Nota fiscal (dados da empresa, certificado A1 cifrado, CSC, CFOP/CSOSN/NCM padrão e código do
   serviço). Emite pela tela da venda ou sozinho no PDV, cancela com justificativa, baixa o XML e lista as notas do
@@ -156,13 +159,13 @@ cada pull request.
 - Sangria/suprimento não entram no fluxo (só mudam o dinheiro de lugar).
 - Faturamento por item divide o desconto da venda proporcionalmente entre os itens.
 - Faturamento por profissional usa `sales.professional_id`: vem do agendamento ao cobrar pela agenda ou é escolhido no PDV.
-- Funcionário (`staff`) não vê Financeiro nem Relatórios; no painel vê só os números do dia.
+- Financeiro, Relatórios e valores vendidos dependem das permissões de cada funcionário (`users.permissions`).
 
 ### Regras de estoque e compras (decisões provisórias)
 
 - Custo do produto = custo médio ponderado, atualizado na entrada da compra e na produção. Estornar a compra não volta o custo anterior.
 - Estoque pode ficar negativo (venda e produção não são bloqueadas; a tela avisa).
-- Estoque, compras e fornecedores só para dono/admin; produção qualquer usuário registra, mas custos e estorno só dono/admin.
+- Estoque, compras, produção e custos dependem da permissão da pessoa; estornar produção, ficha técnica e excluir cadastros são só de dono/gerente.
 - Em **Compras**, abra o pedido e informe a quantidade entregue de cada produto (zero para o que faltou). O valor
   desta entrega inclui frete e desconto proporcionais. A primeira entrada bloqueia edição do pedido. Para terminar,
   lance o saldo numa nova entrega ou escolha **Encerrar saldo sem receber**, que mantém o histórico e as contas já criadas.
@@ -176,7 +179,10 @@ cada pull request.
 
 - Gerente faz tudo que o dono faz, menos criar, alterar ou desativar donos. A empresa nunca fica sem um dono ativo.
 - Ninguém desativa o próprio acesso nem muda o próprio papel.
-- Qualquer usuário emite a nota da venda; só dono/gerente cancela nota. Só o dono liga o ambiente de produção.
+- Sem a permissão **Ver o faturamento**, a pessoa só abre as próprias vendas das últimas 24 horas e fecha o caixa "às cegas"
+  (conta a gaveta sem ver o valor esperado; a diferença aparece para quem vê o faturamento).
+- Usuário cadastrado antes das permissões por pessoa (`users.permissions` nulo) mantém o acesso que tinha, até alguém salvar outra escolha.
+- Quem alcança a venda emite a nota dela; só dono/gerente cancela nota. Só o dono liga o ambiente de produção.
 - Cancelar a venda não cancela a nota sozinho (a tela avisa).
 - Número rejeitado pela SEFAZ não é reaproveitado (a próxima tentativa usa o número seguinte); a inutilização
   desses números ainda é manual.
