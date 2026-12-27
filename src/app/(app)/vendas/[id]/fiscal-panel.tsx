@@ -8,7 +8,6 @@ import {
   cancelDocumentAction,
   contingencyNewNumberAction,
   emitDocumentAction,
-  markNotAuthorizedAction,
   retryUncertainAction,
   transmitContingencyAction,
 } from "./fiscal-actions";
@@ -135,7 +134,7 @@ export function FiscalPanel({
               {doc.accessKey && <p className="font-mono text-xs break-all text-slate-600">Chave: {doc.accessKey}</p>}
               {doc.message && <p className={cx("text-xs", doc.status === "rejeitado" ? "text-red-700" : "text-slate-600")}>{doc.message}</p>}
               {doc.cancelReason && <p className="text-xs text-slate-600">Motivo do cancelamento: {doc.cancelReason}</p>}
-              <div className="mt-1 flex gap-3">
+              <div className="mt-1 flex flex-wrap gap-3">
                 <Link href={`/notas/${doc.id}/xml`} prefetch={false} className="text-xs text-emerald-700 hover:underline">
                   Baixar {["autorizado", "cancelado", "contingencia"].includes(doc.status) ? "XML" : "dados (JSON)"}
                 </Link>
@@ -165,18 +164,7 @@ export function FiscalPanel({
                   </>
                 )}
                 {doc.needsCheck && ["processando", "erro"].includes(doc.status) && canCancel && (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => {
-                      if (confirm("Confirma que a chave desta nota NÃO consta na consulta pública da SEFAZ?")) {
-                        start(async () => setResult(await markNotAuthorizedAction(doc.id)));
-                      }
-                    }}
-                    className="text-xs text-slate-700 underline disabled:opacity-50"
-                  >
-                    Não consta na SEFAZ
-                  </button>
+                  <span>A ausência na consulta não libera o número. Mantenha a nota em conferência.</span>
                 )}
                 {doc.needsCheck && doc.status === "erro" && canCancel && (
                   <span>Cancelamento por substituição indisponível. Confira as duas chaves com a gestão.</span>

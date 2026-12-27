@@ -84,6 +84,8 @@ test("gestão vê cancelamento pendente sem botão de reenvio nem cancelamento c
   }
   await page.reload();
   await expect(page.getByText("Cancelamento sem confirmação.")).toBeVisible();
+  await expect(page.getByText(/A ausência na consulta não libera/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Não consta na SEFAZ" })).toHaveCount(0);
   await expect(page.getByText(/Cancelamento por substituição indisponível/)).toBeVisible();
   await expect(page.getByText(/Cancelamento de NFS-e indisponível/)).toBeVisible();
   await expect(page.getByRole("button", { name: /Cancelar nota|Está autorizada: cancelar/ })).toHaveCount(0);

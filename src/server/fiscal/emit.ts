@@ -473,30 +473,6 @@ export async function contingencyWithNewNumber(session: { companyId: string; use
   return emitForSale(session, old.saleId, "nfce", { offlineOnly: true });
 }
 
-/** Conferido na SEFAZ que a nota não consta: sai da lista e o número fica para inutilizar. */
-export async function markNotAuthorized(session: { companyId: string }, docId: string) {
-  const [doc] = await db
-    .update(d)
-    .set({
-      status: "erro",
-      needsCheck: false,
-      sendingUntil: null,
-      message: sql`'Conferida: não consta na SEFAZ. O número ' || ${d.number} || ' da série ' || ${d.series} || ' deve ser inutilizado.'`,
-    })
-    .where(
-      and(
-        eq(d.companyId, session.companyId),
-        eq(d.id, docId),
-        eq(d.needsCheck, true),
-        inArray(d.status, ["processando", "erro"]),
-        or(isNull(d.sendingUntil), lt(d.sendingUntil, sql`now()`)),
-      ),
-    )
-    .returning();
-  if (!doc) throw new FiscalError("Esta nota não está mais a conferir ou está sendo enviada agora.");
-  return doc;
-}
-
 /**
  * Transmite as NFC-e emitidas em contingência (todas da empresa, ou só uma).
  * Sem comunicação, a nota continua pendente; autorizada, ganha protocolo; recusada, fica rejeitada com o motivo.

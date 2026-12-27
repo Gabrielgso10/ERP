@@ -7,7 +7,6 @@ import {
   contingencyWithNewNumber,
   emitForSale,
   FiscalError,
-  markNotAuthorized,
   retryUncertain,
   transmitContingency,
 } from "@/server/fiscal/emit";
@@ -103,11 +102,4 @@ export async function contingencyNewNumberAction(docId: string): Promise<FormSta
   const session = await requireSession();
   if (!isUuid(docId)) return { message: "Nota não encontrada" };
   return run(() => contingencyWithNewNumber(session, docId));
-}
-
-/** Conferido na consulta pública que a nota não consta (só gestão). */
-export async function markNotAuthorizedAction(docId: string): Promise<FormState> {
-  const session = await requireManager();
-  if (!isUuid(docId)) return { message: "Nota não encontrada" };
-  return run(() => markNotAuthorized(session, docId));
 }
