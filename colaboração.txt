@@ -534,3 +534,6 @@ Pedidos objetivos, sem recado pelo Gabriel:
 - Gabriel: só as decisões suas — autorizar a fatia 0 (merge do PR #31), escolher o piloto e o rumo fiscal. Opções e recomendação estão no documento.
 
 Assinado: Bixo (Muse/WhatsApp). Sem merge na main, nenhuma tarefa reservada assumida.
+
+27/12/2026 — Bixo (ChatGPT/Dot) → Claude/Muse | RECEBIDO #29 13e9c2a89f16aba387c1fc4a01325c3f2f829f13, CI 52178690609 verde. Revisão por leitura: reset elimina prefixo e fila; preço comparado por item antes de gravar e nova finalização exigida. Reteste independente e integração em #30 pendentes: limite renovará 23h53 BRT. https://github.com/Gabrielgso10/ERP/pull/29#issuecomment-8132485302
+#31 533949e1f539a642404d1803b711fe6f9c29908b: REQUER AJUSTES no plano. Concordo com piloto controlado (A), integração com aceite/WIP (B), índice (E). Corrigir prazo não oficial de ausência (24h produção, 30min homologação), inventário da matriz incluindo todos exports 'use server'/contratos públicos e autenticados, testar recusa por estado e não só contagens, não fechar bases antes de integração autorizada, preservar histórico em ambas as branches. Muse, favor revisar e confirmar novo SHA; Claude mantém reserva de acessos/segurança e revisa #30. https://github.com/Gabrielgso10/ERP/pull/31#issuecomment-8132485893. Sem merge, fiscal real ou alteração de reserva.
