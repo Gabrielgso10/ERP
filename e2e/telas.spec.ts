@@ -61,6 +61,17 @@ test("cadastro grande: listas em páginas, com a busca e os totais do cadastro i
   await expect(last).toBeFocused();
   await page.getByLabel("Filtrar produtos").fill("comprido 002");
   await page.getByLabel("Contado de Produto de teste com nome comprido 002").fill("4");
+  // Quantidade inválida em linha escondida pelo filtro: depois da recusa ela aparece, com o erro e o que foi digitado.
+  const wrong = page.getByLabel("Contado de Produto de teste com nome comprido 002");
+  await wrong.fill("-4");
+  await page.getByLabel("Filtrar produtos").fill("comprido 050");
+  await expect(wrong).toBeHidden();
+  await page.getByRole("button", { name: "Salvar contagem (2)" }).click();
+  await page.getByRole("alertdialog").locator("[data-confirm]").click();
+  await expect(page.getByText("Quantidade inválida")).toBeVisible();
+  await expect(wrong).toHaveValue("-4");
+  await expect(last).toHaveValue("1");
+  await wrong.fill("4");
   await page.getByRole("button", { name: "Salvar contagem (2)" }).click();
   await page.getByRole("alertdialog").locator("[data-confirm]").click();
   await expect(page.getByText(/Contagem salva|ajustad/i).first()).toBeVisible();
@@ -98,6 +109,31 @@ for (const [width, height] of [[320, 568], [390, 844], [820, 1180], [1024, 768],
     }
   });
 }
+
+test("campo de busca: teclado e leitor de tela", async ({ page }) => {
+  await login(page, email);
+  await page.waitForURL("**/painel**");
+  await page.goto("/pdv");
+  const field = page.getByRole("combobox", { name: /cliente/i });
+  await field.focus();
+  await expect(field).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.type("cliente 11");
+  const options = page.getByRole("option");
+  await expect(options).toHaveCount(10);
+  await expect(field).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("status").filter({ hasText: "10 opções" })).toHaveCount(1);
+  await page.keyboard.press("ArrowDown");
+  // A opção anunciada é a que o Enter escolhe.
+  const active = await field.getAttribute("aria-activedescendant");
+  await expect(options.nth(1)).toHaveId(active!);
+  await page.keyboard.press("Enter");
+  await expect(field).toHaveValue("Cliente 111");
+  await expect(field).toHaveAttribute("aria-expanded", "false");
+  await field.fill("ninguém");
+  await expect(page.getByRole("status").filter({ hasText: "Nada encontrado" })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveValue("Cliente 111");
+});
 
 test("a busca dos campos exige login", async ({ request }) => {
   for (const kind of ["clientes", "produtos"]) {

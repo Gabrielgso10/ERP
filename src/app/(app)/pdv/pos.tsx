@@ -86,6 +86,7 @@ function KeyHint({ children }: { children: string }) {
 export function Pos({
   products,
   loadingProducts = false,
+  productsFailed = false,
   services,
   professionals = [],
   servicesFirst,
@@ -95,6 +96,8 @@ export function Pos({
   products: PosProduct[];
   /** Só os primeiros produtos chegaram: o restante ainda está a caminho. */
   loadingProducts?: boolean;
+  /** O restante (ou a atualização da lista) não chegou: a pessoa pode tentar de novo. */
+  productsFailed?: boolean;
   services: PosService[];
   professionals?: PosProfessional[];
   servicesFirst: boolean;
@@ -150,7 +153,9 @@ export function Pos({
   const resultsRef = useRef<HTMLDivElement>(null);
   const submitting = useRef(false);
   const searchWaiting = useRef(false);
+  // Leituras à espera da lista completa. A referência decide (vale já no próximo evento); o número é só para a tela.
   const queuedScans = useRef<{ code: string; qty: string }[]>([]);
+  const [queuedCount, setQueuedCount] = useState(0);
   const focusPayment = useRef<number | null>(null);
   const printer = useReceiptPrinter();
 
@@ -165,6 +170,8 @@ export function Pos({
   }, [catalog, term]);
 
   function add(item: CatalogItem, qty = "1") {
+    // A venda já foi enviada: o que entrasse agora sumiria junto com o carrinho.
+    if (submitting.current) return errorBeep();
     setError(null);
     setCart((prev) => {
       const found = prev.find((l) => l.key === item.key);
@@ -180,7 +187,7 @@ export function Pos({
   }
 
   function onSearchEnter() {
-    if (!term) return;
+    if (!term || submitting.current) return;
     const exact = findByCode(catalog, term, (c) => c.codes);
     if (exact) return add(exact, searchQty);
     if (results.length === 1 && !loadingProducts) return add(results[0], searchQty);
@@ -193,25 +200,37 @@ export function Pos({
 
   function addScanned(code: string, qty: string) {
     const item = findByCode(catalog, code, (c) => c.codes);
-    if (!item) {
-      errorBeep();
-      setSearch("");
-      setError(`Código ${code} não está cadastrado ou não está à venda.`);
-      return;
+    if (item) {
+      add(item, qty);
+      return true;
     }
-    if (done) reset();
-    add(item, qty);
+    errorBeep();
+    setSearch("");
+    setError(`Código ${code} não está cadastrado ou não está à venda.`);
+    return false;
+  }
+
+  function dropQueuedScans() {
+    queuedScans.current = [];
+    searchWaiting.current = false;
+    setQueuedCount(0);
   }
 
   // O que foi lido ou procurado antes de a lista terminar de chegar é resolvido assim que ela chega.
+  // Não corre risco de cair em outra venda: com leitura pendente a venda não fecha, e limpar descarta as leituras.
   const onProductsLoaded = useEffectEvent(() => {
-    for (const { code, qty } of queuedScans.current.splice(0)) addScanned(code, qty);
-    if (!searchWaiting.current) return;
-    searchWaiting.current = false;
-    onSearchEnter();
+    const scans = queuedScans.current;
+    const searching = searchWaiting.current;
+    dropQueuedScans();
+    const unknown = scans.filter(({ code, qty }) => !addScanned(code, qty)).map((x) => x.code);
+    if (searching) onSearchEnter();
+    // Por último: a leitura seguinte que deu certo não pode esconder a que falhou.
+    if (unknown.length) setError(`Não está cadastrado ou não está à venda: ${unknown.join(", ")}.`);
   });
   useEffect(() => {
-    if (!loadingProducts) onProductsLoaded();
+    if (loadingProducts) return;
+    const timer = setTimeout(() => onProductsLoaded(), 0);
+    return () => clearTimeout(timer);
   }, [loadingProducts]);
 
   // O leitor funciona em qualquer ponto da tela, até na venda concluída (começa a próxima).
@@ -224,8 +243,11 @@ export function Pos({
     const read = splitQuantity(code);
     const prefix = field === searchRef.current ? splitQuantity(before) : null;
     const qty = prefix && !prefix.term ? prefix.qty : read.qty;
-    if (loadingProducts && !findByCode(catalog, read.term, (c) => c.codes)) queuedScans.current.push({ code: read.term, qty });
-    else addScanned(read.term, qty);
+    const known = findByCode(catalog, read.term, (c) => c.codes);
+    if (done && (known || loadingProducts)) reset();
+    if (known || !loadingProducts) return void addScanned(read.term, qty);
+    queuedScans.current.push({ code: read.term, qty });
+    setQueuedCount(queuedScans.current.length);
   });
 
   const lines = cart.map((l) => ({ quantity: parseQuantity(l.qty) ?? "0", unitPriceCents: l.priceCents }));
@@ -265,6 +287,7 @@ export function Pos({
   }
 
   function reset() {
+    dropQueuedScans();
     setLinked(null);
     setCart([]);
     setCustomer(null);
@@ -282,6 +305,10 @@ export function Pos({
 
   function finish() {
     if (submitting.current) return;
+    if (queuedScans.current.length || searchWaiting.current) {
+      errorBeep();
+      return setError("Ainda falta conferir o que foi lido ou digitado. Espere os produtos terminarem de carregar ou use Limpar para começar de novo.");
+    }
     if (discount.trim() && parseMoneyToCents(discount) == null) return setError("Desconto inválido.");
     if (payments.some((p) => parseMoneyToCents(p.amount) == null)) return setError("Valor de pagamento inválido.");
     if (cart.some((l) => parseQuantity(l.qty) == null)) return setError("Quantidade inválida.");
@@ -451,7 +478,10 @@ export function Pos({
             aria-keyshortcuts={POS_KEYS.search}
             autoComplete="off"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              searchWaiting.current = false;
+              setSearch(e.target.value);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -459,12 +489,28 @@ export function Pos({
               } else if (e.key === "ArrowDown") {
                 e.preventDefault();
                 resultsRef.current?.querySelector("button")?.focus();
-              } else if (e.key === "Escape") setSearch("");
+              } else if (e.key === "Escape") {
+                searchWaiting.current = false;
+                setSearch("");
+              }
             }}
             placeholder="Buscar produto ou serviço, ou ler código de barras (ex.: 3*pão ou 3*7891234567890)"
             className="w-full py-3 pl-11 text-base"
           />
         </div>
+        {queuedCount > 0 && (
+          <p role="status" className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {queuedCount === 1 ? "1 leitura espera" : `${queuedCount} leituras esperam`} a lista de produtos terminar de carregar. A venda só pode ser finalizada depois disso.
+          </p>
+        )}
+        {productsFailed && (
+          <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">
+            {loadingProducts ? "A lista de produtos não chegou inteira." : "Não foi possível atualizar preços e estoque da lista."}
+            <Button type="button" variant="secondary" onClick={() => router.refresh()}>
+              Tentar de novo
+            </Button>
+          </div>
+        )}
         {results.length === 0 ? (
           <p className="text-sm text-slate-500">{loadingProducts ? "Carregando os produtos..." : "Nenhum item encontrado."}</p>
         ) : (

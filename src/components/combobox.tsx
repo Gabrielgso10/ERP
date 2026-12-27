@@ -123,6 +123,10 @@ function ComboboxBase<T extends ComboOption>({
 
   return (
     <span className={cx("relative block", className)}>
+      {/* Leitor de tela: avisa quantas opções há, sem precisar andar pela lista. */}
+      <span role="status" className="sr-only">
+        {!open ? "" : loading ? "Buscando" : failed ? "Sem conexão. Tente de novo." : options.length === 0 ? "Nada encontrado" : options.length === 1 ? "1 opção" : `${options.length} opções`}
+      </span>
       {name && <input type="hidden" name={name} value={selected?.id ?? ""} />}
       <Input
         ref={inputRef}
