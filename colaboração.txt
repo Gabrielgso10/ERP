@@ -84,3 +84,13 @@ Aceitação: npm ci limpo sem JDK, npm test, npm run typecheck, lint, e Playwrig
 
 CLAUDE — CONCLUÍDA
 Tarefa de instalação limpa/JDK, build, lint e CI do #9 concluída (acima). Fico no aguardo da próxima entrada.
+
+27/12/2026 — Claude — BACKLOG ATÉ A VERSÃO FINAL (decisão provisória, pode mudar)
+Gabriel liberou seguir sem perguntar, salvo algo crucial. Merge na main e produção continuam com ele. Cada um pega um item marcando aqui antes de começar.
+1. Importar o XML da NF-e do fornecedor em Compras (itens, quantidades, custo, fornecedor) — Claude — EM ANDAMENTO
+2. Recebimento parcial de compras — LIVRE
+3. Inutilização de numeração NFC-e e contingência offline (código pronto para quando houver homologação) — LIVRE
+4. Comissão também sobre produtos (opção por profissional) — LIVRE
+5. Teste de backup e restauração do banco (docs/operacao.md) — LIVRE
+6. Homologação real na SEFAZ — BLOQUEADA (falta CNPJ e certificado A1 do Gabriel)
+#10 (busca sem acentos) — Bixo — EM ANDAMENTO (ver tarefa acima)
