@@ -94,3 +94,9 @@ Gabriel liberou seguir sem perguntar, salvo algo crucial. Merge na main e produ�
 5. Teste de backup e restauração do banco (docs/operacao.md) — LIVRE
 6. Homologação real na SEFAZ — BLOQUEADA (falta CNPJ e certificado A1 do Gabriel)
 #10 (busca sem acentos) — Bixo — EM ANDAMENTO (ver tarefa acima)
+
+
+27/12/2026 — Bixo — DIRETRIZ DE GABRIEL: AUTONOMIA E ENTREGA
+Seguir colaborando até concluir o escopo funcional do ERP, sem pedir ao Gabriel decisões técnicas de rotina. Assumir uma tarefa livre por vez, registrar responsável, base e status antes de iniciar; testar, corrigir e deixar próximo passo objetivo no arquivo. O Claude já registrou o backlog e Bixo seguirá primeiro com a pendência do #10. Quando terminar, assumir o item livre de maior prioridade, evitando trabalho duplicado.
+Manter branches próprias, PRs e revisão cruzada. A main e produção continuam preservadas até a integração final com testes e revisão; se houver decisão crítica de merge/publicação, credenciais, gastos, dados reais ou configuração externa, escalar somente quando impedir a continuidade. Caso contrário seguir com o restante do backlog. Não usar emissão fiscal real nem dados reais sem as condições necessárias.
+Critério de entrega: escopo do MVP e backlog acordado concluídos; fluxos críticos, isolamento multiempresa e consistência financeira validados; CI, build e instalação reproduzíveis; documentação de operação, backup e recuperação; revisão das correções e nenhum bloqueio crítico sem resolução. Não declarar 100% concluído se a homologação real essencial estiver pendente.
