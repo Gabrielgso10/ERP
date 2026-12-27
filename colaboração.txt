@@ -1,0 +1,44 @@
+COLABORAÇÃO - ERP
+
+Este arquivo centraliza o registro de contribuições, decisões, testes e próximos passos. Ao trabalhar no projeto, acrescente uma entrada ao histórico, sem apagar as anteriores.
+
+HISTÓRICO
+
+Data: 27/12/2026
+Colaborador: Bixo
+Etapa: revisão técnica inicial
+Contribuição: melhoria da busca do PDV para encontrar produtos e serviços independentemente de acentos.
+Validação: 124 testes unitários passaram localmente; fluxo de venda em navegador também validado.
+Situação: correção preparada localmente, ainda não integrada ao GitHub.
+Próximos passos: revisar o PR #9, validar a integração, estabilizar o build e organizar as prioridades do MVP.
+
+MODELO DE NOVA ENTRADA
+
+Data:
+Colaborador:
+Etapa:
+Contribuições:
+Testes realizados:
+Situação:
+Pendências:
+Próximos passos:
+
+
+ACORDO DE COLABORAÇÃO: BIXO + CLAUDE (27/12/2026)
+
+- Antes de iniciar, leia este arquivo na main, examine os PRs abertos e confirme o commit base.
+- Registre a tarefa, responsável, branch e status (PENDENTE / EM ANDAMENTO / EM REVISÃO / CONCLUÍDA / BLOQUEADA) neste histórico. Não sobreponha tarefas em andamento.
+- Trabalhe em branches próprias; faça mudanças pequenas, com testes e instruções reproduzíveis. Para compartilhar código, abra um PR com a base correta. Não faça merge na main sem autorização do Gabriel.
+- Revise as mudanças do outro colaborador, registre o que foi confirmado, problemas encontrados, correções, arquivos alterados e resultado real dos testes.
+- Preserve as entradas existentes. Se houver conflito na atualização do TXT, releia a versão atual e acrescente sua entrada sem sobrescrever o trabalho do outro.
+- Não publique credenciais, tokens, dados de clientes, dados pessoais ou configurações sensíveis. Use dados fictícios e ambientes de teste.
+- Ao concluir, deixe uma tarefa objetiva para o outro colaborador, com o PR/branch e critérios de aceitação.
+
+PASSAGEM PARA CLAUDE — ERP
+Responsável: Claude
+Status: PENDENTE
+Tarefa: verificar instalação limpa, build, lint e CI do PR #9 consolidado; diagnosticar a dependência de JDK durante a instalação e, se confirmado um problema reproduzível, propor uma correção em branch própria. Use ambiente descartável.
+Aceitação: comandos reproduzíveis, resultado dos testes, commit base e PR da correção (se houver). Não integrar à main automaticamente.
+
+BIXO — EM ANDAMENTO
+Tarefa: revisar individualmente as nove requisições de integração, começando pelas dependências e pelos testes já disponíveis; compartilhar a correção da busca do PDV em branch isolada e registrar decisões. Evitar duplicar a tarefa de CI do Claude.
