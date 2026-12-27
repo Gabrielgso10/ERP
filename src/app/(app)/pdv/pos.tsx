@@ -116,7 +116,11 @@ export function Pos({
   const [pending, start] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const term = search.trim().toLowerCase();
+  // O leitor e a busca por nome compartilham o prefixo de quantidade.
+  const query = search.trim().toLowerCase();
+  const prefix = query.match(/^(\d+(?:[.,]\d{1,3})?)\*(.+)$/);
+  const searchQty = prefix ? prefix[1].replace(".", ",") : "1";
+  const term = prefix ? prefix[2].trim() : query;
   const results = useMemo(() => {
     if (!term) return catalog.slice(0, 24);
     const nameTerm = normalizeName(term);
@@ -142,13 +146,9 @@ export function Pos({
 
   function onSearchEnter() {
     if (!term) return;
-    // Leitor de código de barras: aceita "3*789..." para quantidade.
-    const m = term.match(/^(\d+(?:[.,]\d{1,3})?)\*(.+)$/);
-    const qty = m ? m[1].replace(".", ",") : "1";
-    const code = m ? m[2] : term;
-    const exact = catalog.find((c) => c.codes.includes(code));
-    if (exact) return add(exact, qty);
-    if (results.length === 1) return add(results[0], qty);
+    const exact = catalog.find((c) => c.codes.includes(term));
+    if (exact) return add(exact, searchQty);
+    if (results.length === 1) return add(results[0], searchQty);
     setError(results.length === 0 ? "Nenhum item encontrado." : "Mais de um item encontrado: clique no item desejado.");
   }
 
@@ -276,7 +276,7 @@ export function Pos({
               onSearchEnter();
             }
           }}
-          placeholder="Buscar produto ou serviço, ou ler código de barras (ex.: 3*7891234567890)"
+          placeholder="Buscar produto ou serviço, ou ler código de barras (ex.: 3*pão ou 3*7891234567890)"
           className="mb-3 w-full"
         />
         {results.length === 0 ? (
@@ -287,7 +287,7 @@ export function Pos({
               <button
                 key={item.key}
                 type="button"
-                onClick={() => add(item)}
+                onClick={() => add(item, searchQty)}
                 className="rounded-lg border border-slate-200 bg-white p-3 text-left text-sm shadow-sm transition hover:border-emerald-400"
               >
                 <span className="line-clamp-2 font-medium text-slate-900">{item.name}</span>
