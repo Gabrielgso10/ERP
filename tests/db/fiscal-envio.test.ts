@@ -428,9 +428,9 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     expect(old).toMatchObject({ id: doc.id, status: "erro", needsCheck: true });
     // Repetir o pedido não cria uma terceira nota.
     await expect(emit.contingencyWithNewNumber(session, doc.id)).rejects.toThrow(/resolvida/);
-    const checked = await emit.markNotAuthorized(session, doc.id);
-    expect(checked.needsCheck).toBe(false);
-    expect(checked.message).toMatch(/inutilizado/);
+    const [pending, replacement] = await docs(saleId);
+    expect(pending).toMatchObject({ id: doc.id, needsCheck: true, accessKey: doc.accessKey });
+    expect(replacement.number).not.toBe(pending.number);
   });
 
   it("conexão que nem abriu usa o mesmo número em contingência", async () => {

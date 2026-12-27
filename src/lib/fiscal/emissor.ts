@@ -342,7 +342,7 @@ export function resultadoReenvio(cStat: string, motivo: string): { status: "auto
       mensagem: `O número desta nota já foi usado na SEFAZ com outra chave (${texto}). Confira as notas deste número antes de emitir de novo.`,
     };
   }
-  return { status: "rejeitado", protocolo: null, mensagem: `Não foi autorizada: ${texto}. O número fica sem uso e deve ser inutilizado.` };
+  return { status: "rejeitado", protocolo: null, mensagem: `Resposta do reenvio: ${texto}. Confira a situação da chave com a gestão.` };
 }
 
 /** Chave de acesso (44 dígitos) da NFC-e montada, com o dígito verificador (módulo 11). */
@@ -356,10 +356,15 @@ export function chaveDeAcesso(payload: Json): string | null {
   const base =
     pad(ide.cUF, 2) + dh[1] + dh[2] + cnpj + pad(ide.mod, 2) + pad(ide.serie, 3) + pad(ide.nNF, 9) + pad(ide.tpEmis, 1) + pad(ide.cNF, 8);
   if (base.length !== 43) return null;
+  return base + digitoChave(base);
+}
+
+export function digitoChave(base: string): string {
+  if (!/^\d{43}$/.test(base)) return "";
   let soma = 0;
   for (let i = 0; i < 43; i++) soma += Number(base[42 - i]) * (2 + (i % 8));
   const resto = soma % 11;
-  return base + (resto < 2 ? 0 : 11 - resto);
+  return String(resto < 2 ? 0 : 11 - resto);
 }
 
 /** Mensagem para recusa da SEFAZ na transmissão da contingência (duplicidades são tratadas em resultadoReenvio). */

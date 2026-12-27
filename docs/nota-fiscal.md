@@ -65,7 +65,7 @@ O número de uma nota que pode ter chegado à SEFAZ nunca volta em contingência
   (a 704 de atraso é checada antes da duplicidade) e a nota continua a conferir.
 - **Emitir em contingência com outro número**: para o cliente que não pode esperar. A nota incerta vira
   **Substituída: conferir** e a venda ganha uma NFC-e em contingência com número novo.
-- Gestão: **Não consta na SEFAZ** exige conferência. Uma ausência pontual não comprova
+- Gestão: mantenha a nota em conferência. Uma ausência pontual não comprova
   que o número esteja livre para inutilização. Para notas substituídas, confira ambas as chaves
   e o evento específico na UF. O ERP não oferece cancelamento comum para esses casos.
 
@@ -94,7 +94,7 @@ com um emissor de mentira. **Falta** a SEFAZ real em homologação.
 - **Inutilização** de números pulados por rejeição (a biblioteca usada não tem esse serviço; precisa implementar o
   pedido `inutNFe` e testar na SEFAZ).
 - Consulta automática do protocolo pela chave (a biblioteca não tem o serviço para NFC-e); hoje a conferência é
-  manual no portal, com o resultado registrado na venda.
+  manual no portal, sem baixa automática ou liberação do número no ERP.
 - Aviso por e-mail de contingência perto do prazo (hoje fica no painel e em Notas fiscais).
 - Envio da NFC-e/NFS-e por e-mail ou WhatsApp ao cliente.
 - Regime normal (ICMS/PIS/COFINS calculados) e substituição tributária por produto além do CSOSN 500.
@@ -149,3 +149,47 @@ de numeração é outra operação e não resolve um cancelamento pendente.
 Referência: [MOC, Recepção de Evento, leiaute de retorno R03–R51](https://moc.sped.fazenda.pr.gov.br/NFe_NFCe/RecepcaoEventoGeral.html).
 Antes da liberação fiscal, validar a resposta efetiva de cada autorizador em
 homologação, a conciliação e a recuperação de uma tentativa interrompida.
+
+### Consulta por chave — contrato local e limites
+
+O ERP ainda não consulta a SEFAZ por chave. Em `@nfewizard/nfce` 1.2.0, a
+classe pública em `dist/src/NFCEWizard.d.ts` e o código de execução não expõem
+NFeConsultaProtocolo. A referência a recibo de autorização não equivale a uma
+consulta de situação pela chave. O método `getConsultaProtocoloBody` de
+`@nfewizard/shared` apenas extrai `retConsSitNFe` de uma resposta existente.
+
+O [MOC NFeConsultaProtocolo, EP01–05 e ER01–10](https://moc.sped.fazenda.pr.gov.br/NFe_NFCe/NFeConsultaProtocolo.html)
+é a referência do componente puro em `src/lib/fiscal/consulta.ts`.
+`pedidoConsulta` seleciona os campos para consSitNFe, sem produzir XML.
+`avaliarConsulta` recebe o conteúdo normalizado de retConsSitNFe com campos
+textuais. Nenhum deles autentica a origem, faz requisições ou modifica o banco.
+
+- Emissão exige chave de modelo 65 com dígito verificador, CNPJ do emitente,
+  UF, ambiente e confirmação 100 no retorno e no protocolo vinculado. Havendo
+  cancelamento pendente, um retorno 100 não encerra a pendência.
+- Para 101, a análise requer também o pedido e o retorno do evento ordinário
+  110111, sequência 1, recibo individual 135 e protocolo de evento distinto
+  do protocolo de autorização. Consulte o [MOC Recepção de Evento](https://moc.sped.fazenda.pr.gov.br/NFe_NFCe/RecepcaoEventoGeral.html).
+- Duplicidade 204, ausência 217, rejeição, contradição, evento 110112, formato
+  legado ou múltiplos eventos permanecem inconclusivos. Uma ausência pontual
+  não permite remover a pendência, reutilizar o número ou pedir inutilização.
+  A inutilização é um procedimento independente e segue indisponível.
+
+#### Critérios antes de conectar
+
+1. Selecionar um transporte compatível com NFC-e por UF e ambiente. Confirmar
+   a versão, o endereço oficial, o esquema XML e o certificado do emitente.
+   Nunca aceitar URL, empresa, chave livre ou retorno fiscal enviado pelo navegador.
+2. Autorizar a gestão no servidor e carregar a nota da própria empresa por ID.
+   Derivar a chave, CNPJ, ambiente e estado da tentativa do banco. Validar o
+   XML do autorizador e preservar identificadores como texto, inclusive zeros.
+3. Testar em homologação autorizada a normalização com retornos efetivos,
+   inclusive evento cancelado, cancelamento pendente, indisponibilidade, 217,
+   204 e tentativa em empresa alheia. Comparar o documento original com a
+   evidência oficial. A chave sozinha não prova igualdade do conteúdo.
+4. Antes de persistir, conferir se a tentativa continua atual e sem conflito
+   com envio simultâneo ou substituição. Não sobrescrever o estado com resposta
+   tardia. Auditar o vínculo e a origem sem gravar segredos nos logs.
+   Revisar separadamente como arquivar o XML autorizado e os eventos.
+5. Repetir as regressões com `npm test -- tests/consulta-nfce.test.ts`, os
+   testes de banco e a tela da venda. Só ativar a integração após revisão cruzada.
