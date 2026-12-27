@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getSession } from "@/server/auth";
+import { originalNfce } from "@/lib/fiscal/original";
 import { isUuid } from "@/lib/ids";
 
 /** Download do XML autorizado (ou do JSON montado, em simulação/rejeição). */
@@ -20,13 +21,15 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   if (doc.xml) {
     return new Response(doc.xml, {
       headers: {
+        "Cache-Control": "private, no-store",
         "Content-Type": "application/xml; charset=utf-8",
         "Content-Disposition": `attachment; filename="${doc.accessKey ?? base}.xml"`,
       },
     });
   }
-  return new Response(JSON.stringify(doc.payload, null, 2), {
+  return new Response(JSON.stringify(originalNfce(doc.payload) ?? doc.payload, null, 2), {
     headers: {
+      "Cache-Control": "private, no-store",
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": `attachment; filename="${base}.json"`,
     },

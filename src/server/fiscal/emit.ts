@@ -1,4 +1,6 @@
 import "server-only";
+import { isDeepStrictEqual } from "node:util";
+import { originalNfce, snapshotNfce } from "@/lib/fiscal/original";
 import { randomInt } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -218,7 +220,7 @@ export async function emitForSale(
         series,
         number,
         totalCents,
-        payload,
+        payload: kind === "nfce" && env !== "simulacao" ? snapshotNfce(payload) : payload,
         accessKey: kind === "nfce" ? chaveDeAcesso(payload) : null,
         // Quem cria a nota já reserva o envio dela.
         sendingUntil: env === "simulacao" ? null : sql`date_trunc('milliseconds', clock_timestamp()) + interval '2 minutes'`,
@@ -395,17 +397,23 @@ export async function retryUncertain(session: { companyId: string }, docId: stri
   }
   let update: SendResult;
   try {
+    const payload = originalNfce(doc.payload) ?? await rebuildLegacyNfce(session.companyId, doc, settings);
+    const info = payload.NFe?.[0]?.infNFe;
+    const issuer = toFiscalConfig(settings).cnpj?.replace(/\D/g, "");
+    if (!issuer || info?.emit?.CNPJCPF !== issuer || !doc.accessKey || chaveDeAcesso(payload) !== doc.accessKey ||
+        payload.NFe.length !== 1 || info.ide?.tpEmis !== 1 || info.ide.tpAmb !== (doc.environment === "producao" ? 1 : 2)) {
+      throw new Error("Dados da emissão divergentes.");
+    }
     const client = await nfceClient(settings);
-    // O jsonb reordena as chaves; remonta a nota com o mesmo número, código e data para manter a chave.
-    const payload = await rebuildNfce(session.companyId, doc);
     const r = readNfceResponse(await client.NFCE_Autorizacao(payload));
     const res = r.cStat ? resultadoReenvio(r.cStat, r.motivo) : null;
     update =
       res?.status === "autorizado" && confirmed(r, doc.accessKey)
         ? { ...pick(r), status: "autorizado", needsCheck: false, protocol: r.protocol ?? res.protocolo, message: res.mensagem }
         : { message: uncertainNote(r.cStat ? `${r.cStat} - autorização não confirmada para esta chave` : "resposta sem código de situação") };
-  } catch (err) {
-    update = { message: uncertainNote((err as Error)?.message ?? String(err)) };
+  } catch {
+    // Não gravar mensagens da biblioteca que possam trazer o conteúdo da nota ou credenciais.
+    update = { message: uncertainNote("não foi possível confirmar o conteúdo original ou concluir o reenvio") };
   }
   const [updated] = await db
     .update(d)
@@ -416,8 +424,8 @@ export async function retryUncertain(session: { companyId: string }, docId: stri
   return updated;
 }
 
-async function rebuildNfce(companyId: string, doc: FiscalDocument): Promise<Json> {
-  const settings = await getFiscalSettings(companyId);
+// Legado: JSONB perdeu a ordem. Só usar a ordem do montador se TODOS os dados coincidirem.
+async function rebuildLegacyNfce(companyId: string, doc: FiscalDocument, settings: Settings): Promise<Json> {
   const sale = await loadFiscalSale(companyId, doc.saleId);
   if (!settings || !sale) throw new Error("Venda ou configuração não encontrada.");
   const model = saleToNfce(sale, toFiscalConfig(settings));
@@ -432,7 +440,7 @@ async function rebuildNfce(companyId: string, doc: FiscalDocument): Promise<Json
     codigoNumerico: String(ide.cNF),
     dataEmissao: new Date(String(ide.dhEmi)),
   });
-  if (chaveDeAcesso(rebuilt) !== doc.accessKey) throw new Error("A nota remontada não tem a mesma chave da original.");
+  if (!isDeepStrictEqual(JSON.parse(JSON.stringify(rebuilt)), doc.payload)) throw new Error("Conteúdo original divergente.");
   return rebuilt;
 }
 
