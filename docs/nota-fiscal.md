@@ -55,13 +55,13 @@ O que acontece depende de a SEFAZ ter recebido ou não a nota (`classificarFalha
 | --- | --- | --- |
 | Conexão nem abriu | DNS, `ECONNREFUSED`, sem rota | Contingência off-line (`tpEmis` 9) **com o mesmo número**: nada chegou à SEFAZ. |
 | Sem resposta conclusiva | tempo esgotado, conexão caiu, HTTP 5xx, resposta sem `cStat` | Nota fica **Sem resposta: conferir** (`processando` + `needs_check`), com a chave calculada. Ninguém emite outra nota da venda. |
-| Recusa HTTP ou erro local | 403 (certificado/acesso), 429, 4xx, certificado inválido | Status **Erro**, sem contingência e sem dizer que a SEFAZ rejeitou. Corrigir e emitir de novo. |
+| Falha após iniciar o envio | HTTP 403, 429 ou exceção desconhecida | Conferir a chave antes de outra emissão. Verificar certificado e acesso no caso de 403. |
 
 O número de uma nota que pode ter chegado à SEFAZ nunca volta em contingência (Ajuste SINIEF 19/16, cláusula 11,
 §2º, I). Para a nota a conferir, a venda mostra:
 
 - **Tentar de novo**: reenvia em emissão normal com a mesma chave (a nota é remontada com o mesmo número, código e
-  data, e o sistema confere a chave). 100 ou 204 (duplicidade) = autorizada. Qualquer outra resposta não prova nada
+  data, e o sistema confere a chave). 100 com chave correspondente e protocolo de 15 dígitos = autorizada. 204 exige conferência. Qualquer outra resposta não prova nada
   (a 704 de atraso é checada antes da duplicidade) e a nota continua a conferir.
 - **Emitir em contingência com outro número**: para o cliente que não pode esperar. A nota incerta vira
   **Substituída: conferir** e a venda ganha uma NFC-e em contingência com número novo.
@@ -75,14 +75,14 @@ Contingência pendente:
 - Status: **Contingência (falta transmitir)**. Conta como a nota válida da venda.
 - Transmissão: **Transmitir agora** na venda (qualquer usuário) ou **Transmitir pendentes** em Notas fiscais
   (gestão). Prazo: logo que a conexão voltar, até o fim do primeiro dia útil após a emissão. O painel avisa.
-- 100 ou 204 = autorizada. 539 (número com outra chave) fica rejeitada e a conferir. Outra recusa fica rejeitada
+- 100 com chave e protocolo = autorizada. 204 permanece pendente para conferência. 539 (número com outra chave) fica rejeitada e a conferir. Outra recusa fica rejeitada
   com o motivo. Falha de rede ou erro local mantém a contingência com o motivo anotado.
 - Para retransmitir, o sistema usa o XML assinado guardado (o `jsonb` reordena os grupos).
 
 Envio simultâneo: cada envio reserva a nota por 2 minutos (`sending_until`) e só grava o resultado se a nota ainda
 estiver no estado esperado e no mesmo ambiente das configurações. Duas telas não transmitem a mesma nota.
 
-Testes: `npm run test:db` (banco migrado) cobre 403, tempo esgotado, autorização tardia por duplicidade, 704,
+Testes: `npm run test:db` (banco migrado) cobre 403, tempo esgotado, duplicidade sem confirmação, 704,
 reenvio simultâneo, contingência com número novo, conexão sem abrir, transmissão simultânea e troca de ambiente,
 com um emissor de mentira. **Falta** a SEFAZ real em homologação.
 

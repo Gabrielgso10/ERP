@@ -130,17 +130,64 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     }
   });
 
-  it("403 é erro de acesso: não vira contingência nem rejeição, e a venda pode emitir de novo", async () => {
+  it.each(["204", "539", "100", ""])("resposta %s sem protocolo mantém a chave para conferência", async (code) => {
+    const { session, saleId } = await newSale();
+    autorizacao = async (p) => answer(code, "Inconclusiva", p, { chNFe: undefined });
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    expect(doc).toMatchObject({ status: "processando", needsCheck: true, accessKey: chaveDeAcesso(calls[0]) });
+  });
+
+  it.each([{ chNFe: "9".repeat(44), nProt: "135260000000123" }, { nProt: "123" }])(
+    "não confirma 100 com chave ou protocolo inválido %o",
+    async (extra) => {
+      const { session, saleId } = await newSale();
+      autorizacao = async (p) => answer("100", "Autorizado", p, extra);
+      const doc = await emit.emitForSale(session, saleId, "nfce");
+      const retry = await emit.retryUncertain(session, doc.id);
+      expect(retry).toMatchObject({ status: "processando", needsCheck: true, protocol: null, accessKey: chaveDeAcesso(calls[0]) });
+    },
+  );
+
+  it("resposta atrasada não libera a reserva seguinte", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("socket hang up");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    autorizacao = async (p) => {
+      started.resolve();
+      await release.promise;
+      return answer("100", "Autorizado", p, { nProt: "135260000000123" });
+    };
+    const late = emit.retryUncertain(session, doc.id);
+    await started.promise;
+    const table = schema.fiscalDocuments;
+    await db.update(table).set({ sendingUntil: new Date(0) }).where(eq(table.id, doc.id));
+    const next = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    autorizacao = async (p) => {
+      next.resolve();
+      await finish.promise;
+      return answer("100", "Autorizado", p, { nProt: "135260000000456" });
+    };
+    const current = emit.retryUncertain(session, doc.id);
+    await next.promise;
+    release.resolve();
+    await expect(late).rejects.toThrow(/Outro envio/);
+    const [during] = await docs(saleId);
+    finish.resolve();
+    await current;
+    expect(during.sendingUntil).not.toBeNull();
+    expect((await docs(saleId))[0].protocol).toBe("135260000000456");
+  });
+
+  it("403 não permite emitir outra nota sem conferência", async () => {
     const { session, saleId } = await newSale();
     autorizacao = fail("Request failed with status code 403");
     const doc = await emit.emitForSale(session, saleId, "nfce");
-    expect(doc.status).toBe("erro");
-    expect(doc.needsCheck).toBe(false);
+    expect(doc).toMatchObject({ status: "processando", needsCheck: true });
+    expect((await emit.emitForSale(session, saleId, "nfce")).id).toBe(doc.id);
     expect(calls).toHaveLength(1);
-    autorizacao = async (p) => answer("100", "Autorizado", p, { nProt: "135260000000009" });
-    const again = await emit.emitForSale(session, saleId, "nfce");
-    expect(again.status).toBe("autorizado");
-    expect(again.number).toBe(doc.number + 1);
   });
 
   it("tempo esgotado depois do envio prende o número até conferir e não emite outra nota", async () => {
@@ -157,13 +204,13 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("autorização tardia: o reenvio com a mesma chave recebe duplicidade e a nota fica autorizada", async () => {
+  it("autorização tardia: o reenvio com a mesma chave recebe duplicidade e exige conferência", async () => {
     const { session, saleId } = await newSale();
     autorizacao = fail("socket hang up");
     const doc = await emit.emitForSale(session, saleId, "nfce");
     autorizacao = async (p) => answer("204", "Rejeição: Duplicidade de NF-e [nProt:135260000000777]", p);
     const done = await emit.retryUncertain(session, doc.id);
-    expect(done).toMatchObject({ status: "autorizado", needsCheck: false, protocol: "135260000000777" });
+    expect(done).toMatchObject({ status: "processando", needsCheck: true, protocol: null });
     expect(chaveDeAcesso(calls[1])).toBe(doc.accessKey);
   });
 
@@ -220,7 +267,7 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     expect(calls.map((c) => c.NFe[0].infNFe.ide.nNF)).toEqual([doc.number, doc.number]);
   });
 
-  it("transmissão da contingência: duas telas ao mesmo tempo enviam uma vez; 204 autoriza", async () => {
+  it("transmissão da contingência: duas telas ao mesmo tempo enviam uma vez; 204 exige conferência", async () => {
     const { session, saleId } = await newSale();
     autorizacao = fail("connect ECONNREFUSED 1.2.3.4:443");
     const doc = await emit.emitForSale(session, saleId, "nfce");
@@ -237,10 +284,10 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     const b = await emit.transmitContingency(session, doc.id);
     expect(b).toEqual({ authorized: 0, stillPending: 1, rejected: 0 });
     release();
-    expect(await a).toEqual({ authorized: 1, stillPending: 0, rejected: 0 });
+    expect(await a).toEqual({ authorized: 0, stillPending: 1, rejected: 0 });
     expect(sent).toBe(1);
     const [final] = await docs(saleId);
-    expect(final).toMatchObject({ status: "autorizado", protocol: "135260000000555" });
+    expect(final).toMatchObject({ status: "contingencia", needsCheck: true, protocol: null });
   });
 
   it("não transmite nota de outro ambiente", async () => {

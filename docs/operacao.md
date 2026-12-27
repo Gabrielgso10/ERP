@@ -82,3 +82,9 @@ as chaves guardadas e o volume fiscal quando necessário.
 
 Em produção o cookie de login é `Secure` (só HTTPS). Para testar a imagem em `http://localhost`, suba o app com
 `INSECURE_COOKIES=1`. Nunca use isso no servidor.
+
+## Precisão do custo médio
+
+O custo médio unitário é arredondado em centavos. Três unidades a R$ 3,33 com R$ 0,01 de frete
+podem somar R$ 9,99 pelo custo exibido. A conta a pagar preserva R$ 10,00. Para conciliar a
+compra, confira o total recebido e os lançamentos financeiros em vez de multiplicar o custo médio.

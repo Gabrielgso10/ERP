@@ -31,7 +31,9 @@ export type PanelDoc = {
 
 function label(doc: PanelDoc) {
   if (!doc.needsCheck) return doc.statusLabel;
-  return doc.status === "processando" ? "Sem resposta: conferir" : "Substituída: conferir";
+  if (doc.status === "erro") return "Substituída: conferir";
+  if (doc.status === "processando") return "Sem confirmação: conferir";
+  return `${doc.statusLabel}: conferir`;
 }
 
 const KIND = { nfce: "NFC-e", nfse: "NFS-e" } as const;
@@ -167,7 +169,7 @@ export function FiscalPanel({
                     </button>
                   </>
                 )}
-                {doc.needsCheck && canCancel && (
+                {doc.needsCheck && ["processando", "erro"].includes(doc.status) && canCancel && (
                   <button
                     type="button"
                     disabled={pending}

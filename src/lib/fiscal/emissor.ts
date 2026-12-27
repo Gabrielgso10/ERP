@@ -314,41 +314,26 @@ export function paraContingenciaOffline(payload: Json, quando: Date, justificati
  * - "incerta": a conexão caiu ou estourou o tempo depois de aberta, ou a SEFAZ respondeu 5xx. A nota pode
  *   ter sido autorizada: o número não pode ser reaproveitado em contingência (Ajuste SINIEF 19/16,
  *   cláusula 11, §2º, I) e a situação precisa ser conferida antes de qualquer nova emissão.
- * - "erro": recusa HTTP (403 de certificado/acesso, 4xx), certificado ou validação local. Não é queda da
- *   SEFAZ nem rejeição fiscal: nada foi processado.
+ * Falhas locais anteriores à chamada são tratadas pelo chamador. Uma exceção genérica
+ * depois da chamada (inclusive HTTP de intermediário) não comprova recusa fiscal.
  */
-export type FalhaEnvio = "sem_envio" | "incerta" | "erro";
+export type FalhaEnvio = "sem_envio" | "incerta";
 
 export function classificarFalhaEnvio(mensagem: string): FalhaEnvio {
-  if (/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH/i.test(mensagem)) return "sem_envio";
-  if (/ETIMEDOUT|ECONNRESET|ECONNABORTED|EPIPE|socket hang up|timeout|Network Error|status code 5\d\d\b/i.test(mensagem)) {
-    return "incerta";
-  }
-  return "erro";
+  return /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH/i.test(mensagem) ? "sem_envio" : "incerta";
 }
 
-/** Sem comunicação com a SEFAZ (antes ou durante o envio). HTTP 4xx não conta: houve resposta. */
 export function erroDeComunicacao(mensagem: string): boolean {
-  return classificarFalhaEnvio(mensagem) !== "erro";
+  return classificarFalhaEnvio(mensagem) === "sem_envio" ||
+    /ETIMEDOUT|ECONNRESET|ECONNABORTED|EPIPE|socket hang up|timeout|Network Error|status code 5\d\d\b/i.test(mensagem);
 }
 
-/**
- * Resultado do reenvio, em emissão normal e com a mesma chave, de uma NFC-e cujo primeiro envio ficou sem
- * resposta. 204 (duplicidade) diz que a nota com esta chave já existe na SEFAZ. 539 diz que o número foi
- * usado com outra chave. Qualquer outra recusa mostra que a primeira tentativa não foi autorizada.
- */
-export function resultadoReenvio(cStat: string, motivo: string): { status: "autorizado" | "rejeitado"; protocolo: string | null; mensagem: string } {
+/** O chamador ainda deve validar chave e protocolo do 100 antes de gravar. */
+export function resultadoReenvio(cStat: string, motivo: string): { status: "autorizado" | "rejeitado" | "pendente"; protocolo: string | null; mensagem: string } {
   const texto = `${cStat} - ${motivo}`.trim();
   if (cStat === "100") return { status: "autorizado", protocolo: null, mensagem: texto };
   if (cStat === "204") {
-    const protocolo = motivo.match(/nProt\s*[:=]?\s*(\d{15})/i)?.[1] ?? null;
-    return {
-      status: "autorizado",
-      protocolo,
-      mensagem: `A primeira tentativa chegou e a nota já está autorizada na SEFAZ (${texto}).${
-        protocolo ? "" : " Confira o protocolo na consulta pública pela chave."
-      }`,
-    };
+    return { status: "pendente", protocolo: null, mensagem: "204 - Duplicidade. Confira a situação da chave na consulta pública antes de emitir outra nota." };
   }
   if (cStat === "539") {
     return {

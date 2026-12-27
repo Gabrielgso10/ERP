@@ -221,7 +221,7 @@ export async function emitForSale(
         payload,
         accessKey: kind === "nfce" ? chaveDeAcesso(payload) : null,
         // Quem cria a nota já reserva o envio dela.
-        sendingUntil: env === "simulacao" ? null : sql`now() + interval '2 minutes'`,
+        sendingUntil: env === "simulacao" ? null : sql`date_trunc('milliseconds', clock_timestamp()) + interval '2 minutes'`,
         userId: session.userId,
         message:
           env === "simulacao"
@@ -246,20 +246,32 @@ export async function emitForSale(
   const [updated] = await db
     .update(d)
     .set({ ...result, sendingUntil: null })
-    .where(and(eq(d.id, doc.id), eq(d.status, "processando")))
+    .where(ownsSend(doc))
     .returning();
-  return updated ?? doc;
+  if (!updated) throw new FiscalError("Outro envio assumiu esta nota. Atualize a página para conferir o resultado.");
+  return updated;
 }
 
 function codigoNumerico() {
   return String(randomInt(0, 1e8)).padStart(8, "0");
 }
 
+// O prazo retornado pelo PostgreSQL também identifica a reserva. Uma nova tentativa só
+// começa após o vencimento e tem outro prazo. A precisão deve coincidir com Date (ms).
+function ownsSend(doc: FiscalDocument) {
+  if (!doc.sendingUntil) throw new FiscalError("Envio sem reserva.");
+  return and(eq(d.companyId, doc.companyId), eq(d.id, doc.id), eq(d.status, doc.status), eq(d.sendingUntil, doc.sendingUntil));
+}
+
+function confirmed(r: ReturnType<typeof readNfceResponse>, key: string | null) {
+  return r.cStat === "100" && !!key && r.accessKey === key && /^\d{15}$/.test(String(r.protocol));
+}
+
 /** Reserva o envio de uma nota por 2 minutos. Devolve a nota só se ninguém mais estiver enviando. */
 async function reserveSend(companyId: string, docId: string, status: FiscalDocument["status"], environment: FiscalDocument["environment"]) {
   const [doc] = await db
     .update(d)
-    .set({ sendingUntil: sql`now() + interval '2 minutes'` })
+    .set({ sendingUntil: sql`date_trunc('milliseconds', clock_timestamp()) + interval '2 minutes'` })
     .where(
       and(
         eq(d.companyId, companyId),
@@ -333,15 +345,20 @@ async function sendNfce(settings: Settings, payload: Json, opts: { offlineOnly?:
   if (!opts.offlineOnly) {
     try {
       const r = readNfceResponse(await client.NFCE_Autorizacao(copy(payload)));
-      if (r.needsCheck) return { ...pick(r), message: uncertainNote("resposta sem código de situação") };
+      if (!r.cStat || r.cStat === "204" || r.cStat === "539" || (r.cStat === "100" && !confirmed(r, chaveDeAcesso(payload)))) {
+        let reason = "resposta sem código de situação";
+        if (r.cStat === "100") reason = "100 sem chave ou protocolo válido";
+        else if (r.cStat) reason = resultadoReenvio(r.cStat, r.motivo).mensagem;
+        return { status: "processando", needsCheck: true, message: uncertainNote(reason) };
+      }
       return pick(r);
     } catch (err) {
       const msg = (err as Error)?.message ?? String(err);
       const falha = classificarFalhaEnvio(msg);
-      if (falha === "erro") {
-        return { status: "erro", message: `Não enviada: ${friendlySendError(err, "a SEFAZ")} Nada foi processado; corrija e emita de novo.`.slice(0, 1000) };
+      if (falha === "incerta") {
+        const reason = /status code 403\b/i.test(msg) ? "HTTP 403, verifique acesso e certificado" : "falha durante o envio";
+        return { status: "processando", needsCheck: true, message: uncertainNote(reason) };
       }
-      if (falha === "incerta") return { status: "processando", needsCheck: true, message: uncertainNote(msg) };
       // A conexão nem abriu: o número não chegou à SEFAZ e pode sair em contingência.
       motivo = friendlySendError(err, "a SEFAZ");
     }
@@ -365,7 +382,7 @@ function pick(r: ReturnType<typeof readNfceResponse>): SendResult {
 
 /**
  * Reenvia, com a mesma chave e em emissão normal, uma NFC-e cujo envio ficou sem resposta.
- * 100 ou 204 (duplicidade) resolvem: a nota está autorizada. Qualquer outra resposta não prova nada
+ * Só 100 com chave e protocolo válidos confirma autorização. Qualquer outra resposta não prova nada
  * (por exemplo, 704 por atraso é checada antes da duplicidade), então a nota continua a conferir.
  */
 export async function retryUncertain(session: { companyId: string }, docId: string) {
@@ -373,7 +390,7 @@ export async function retryUncertain(session: { companyId: string }, docId: stri
   if (!settings) throw new FiscalError("Configuração fiscal não encontrada.");
   const doc = await reserveSend(session.companyId, docId, "processando", settings.environment);
   if (!doc || !doc.needsCheck || doc.kind !== "nfce" || !doc.payload) {
-    if (doc) await db.update(d).set({ sendingUntil: null }).where(eq(d.id, doc.id));
+    if (doc) await db.update(d).set({ sendingUntil: null }).where(ownsSend(doc));
     throw new FiscalError("Esta nota já está sendo enviada, já foi resolvida ou é de outro ambiente. Atualize a página.");
   }
   let update: SendResult;
@@ -384,18 +401,19 @@ export async function retryUncertain(session: { companyId: string }, docId: stri
     const r = readNfceResponse(await client.NFCE_Autorizacao(payload));
     const res = r.cStat ? resultadoReenvio(r.cStat, r.motivo) : null;
     update =
-      res?.status === "autorizado"
+      res?.status === "autorizado" && confirmed(r, doc.accessKey)
         ? { ...pick(r), status: "autorizado", needsCheck: false, protocol: r.protocol ?? res.protocolo, message: res.mensagem }
-        : { message: uncertainNote(res ? res.mensagem : "resposta sem código de situação") };
+        : { message: uncertainNote(r.cStat ? `${r.cStat} - autorização não confirmada para esta chave` : "resposta sem código de situação") };
   } catch (err) {
     update = { message: uncertainNote((err as Error)?.message ?? String(err)) };
   }
   const [updated] = await db
     .update(d)
     .set({ ...update, sendingUntil: null })
-    .where(and(eq(d.id, doc.id), eq(d.status, "processando")))
+    .where(ownsSend(doc))
     .returning();
-  return updated ?? doc;
+  if (!updated) throw new FiscalError("Outro envio assumiu esta nota. Atualize a página para conferir o resultado.");
+  return updated;
 }
 
 async function rebuildNfce(companyId: string, doc: FiscalDocument): Promise<Json> {
@@ -505,11 +523,14 @@ export async function transmitContingency(session: { companyId: string }, docId?
       if (!doc.xml) throw new Error("Nota de contingência sem o XML assinado.");
       const r = readNfceResponse(await client.NFCE_TransmitirContingencia(await contingencyPayloadFromXml(doc.xml)));
       const res = r.cStat ? resultadoReenvio(r.cStat, r.motivo) : null;
-      if (!res) {
+      if (res?.status === "pendente" || (res?.status === "autorizado" && !confirmed(r, doc.accessKey))) {
+        update = { needsCheck: true, message: res.status === "pendente" ? res.mensagem : "Confira a chave e o protocolo na consulta pública. Resposta 100 incompleta ou divergente." };
+      } else if (!res) {
         update = { message: `${CONTINGENCY_NOTE} Última tentativa sem resposta conclusiva da SEFAZ.` };
       } else if (res.status === "autorizado") {
         update = {
           ...pick(r),
+          needsCheck: false,
           status: "autorizado",
           protocol: r.protocol ?? res.protocolo,
           xml: r.xml ?? doc.xml,
@@ -534,11 +555,13 @@ export async function transmitContingency(session: { companyId: string }, docId?
         message: `${CONTINGENCY_NOTE} Última tentativa ${erroDeComunicacao(msg) ? "sem comunicação" : "com erro"}: ${msg}`.slice(0, 1000),
       };
     }
-    await db
+    const [saved] = await db
       .update(d)
       .set({ ...update, sendingUntil: null })
-      .where(and(eq(d.id, doc.id), eq(d.status, "contingencia")));
-    if (update.status === "autorizado") summary.authorized++;
+      .where(ownsSend(doc))
+      .returning({ id: d.id });
+    if (!saved) summary.stillPending++;
+    else if (update.status === "autorizado") summary.authorized++;
     else if (update.status === "rejeitado") summary.rejected++;
     else summary.stillPending++;
   }

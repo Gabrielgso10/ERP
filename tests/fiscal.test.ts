@@ -244,17 +244,17 @@ describe("contingência off-line da NFC-e", () => {
     expect(classificarFalhaEnvio("socket hang up")).toBe("incerta");
     expect(classificarFalhaEnvio("NFCE_Autorizacao: Request failed with status code 503")).toBe("incerta");
     // 403 é certificado/acesso, 429 é limite: houve resposta, não é queda da SEFAZ.
-    expect(classificarFalhaEnvio("Request failed with status code 403")).toBe("erro");
-    expect(classificarFalhaEnvio("Request failed with status code 429")).toBe("erro");
-    expect(classificarFalhaEnvio("Request failed with status code 400")).toBe("erro");
-    expect(classificarFalhaEnvio("Rejeição: CNPJ do emitente inválido")).toBe("erro");
+    expect(classificarFalhaEnvio("Request failed with status code 403")).toBe("incerta");
+    expect(classificarFalhaEnvio("Request failed with status code 429")).toBe("incerta");
+    expect(classificarFalhaEnvio("Request failed with status code 400")).toBe("incerta");
+    expect(classificarFalhaEnvio("Rejeição: CNPJ do emitente inválido")).toBe("incerta");
     expect(erroDeComunicacao("Request failed with status code 403")).toBe(false);
     expect(erroDeComunicacao("connect ETIMEDOUT 200.1.1.1:443")).toBe(true);
   });
-  it("reenvio só resolve com autorização ou duplicidade da mesma chave", () => {
+  it("reenvio só resolve com autorização explícita", () => {
     expect(resultadoReenvio("100", "Autorizado o uso da NF-e").status).toBe("autorizado");
     const dup = resultadoReenvio("204", "Rejeição: Duplicidade de NF-e [nProt:135260000012345][dhAut:2026-12-27T10:00:00-03:00]");
-    expect(dup).toMatchObject({ status: "autorizado", protocolo: "135260000012345" });
+    expect(dup).toMatchObject({ status: "pendente", protocolo: null });
     expect(resultadoReenvio("204", "Rejeição: Duplicidade de NF-e").protocolo).toBeNull();
     // Mesmo número com outra chave: não afirma qual vale.
     const other = resultadoReenvio("539", "Rejeição: Duplicidade de NF-e com diferença na Chave de Acesso");
