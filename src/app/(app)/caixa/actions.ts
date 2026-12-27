@@ -7,7 +7,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
 import { cancelCashMovement, getCashSummary, registerCashMovement } from "@/server/cash";
-import { can, isManager } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { parseMoneyToCents } from "@/lib/format";
 import { formToObject, type FormState } from "@/lib/validators";
 
@@ -83,7 +83,7 @@ export async function undoCashMovement(_prev: FormState, form: FormData): Promis
   const result = await cancelCashMovement({
     companyId: session.companyId,
     userId: session.userId,
-    manager: isManager(session.role),
+    manager: can(session, "conferir_caixa"),
     movementId: id,
   });
   if (!result.ok) return { message: result.message };

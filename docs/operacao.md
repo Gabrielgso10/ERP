@@ -48,7 +48,7 @@ executou.
    docker compose -f docker-compose.prod.yml up -d --build
    ```
    As migrações rodam sozinhas antes do app subir; o app só recebe tráfego depois do healthcheck (`/api/health`).
-6. **Smoke test** (2 minutos): `/api/health` responde `{"ok":true}`; entrar como dono; abrir Painel, PDV, Vendas,
+6. **Smoke test** (2 minutos): `/api/health` responde `{"ok":true}`; entrar como administrador; abrir Painel, PDV, Vendas,
    Notas fiscais e Caixa; fazer uma venda de teste numa empresa de demonstração em **Simulação** e cancelá-la.
 7. **Reversão.** Coluna nova não quebra o código antigo, mas o código antigo **ignora** o que ela guarda. Por isso:
    - Se o SHA novo **não** trouxe migração, volte para o SHA anterior e rode o mesmo `up -d --build`.
@@ -61,7 +61,7 @@ executou.
    - **Nunca** restaure o backup por cima da base em uso. Restaure numa base nova (veja "Recuperação"), confira e só
      então planeje a troca, sabendo que apaga o que foi gravado depois do backup.
 
-Migrações atuais: `drizzle/0000` a `drizzle/0019` (0019: código de recuperação e histórico de senha; 0016: desfazer sangria/suprimento, aditiva; 0017: tema de cores e logo da empresa, aditiva; 0018: acessos por usuário, aditiva). Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
+Migrações atuais: `drizzle/0000` a `drizzle/0021` (0021: funções da empresa, aditiva; 0020: índices, aditiva; 0019: código de recuperação e histórico de senha; 0016: desfazer sangria/suprimento, aditiva; 0017: tema de cores e logo da empresa, aditiva; 0018: acessos por usuário, aditiva). Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
 
 ## Monitorar
 
@@ -117,9 +117,9 @@ o horário do backup e o tempo de recuperação. Valide o acesso pelo aplicativo
 de planejar a troca. Preserve a base anterior até a conferência. Recupere separadamente
 as chaves guardadas e o volume fiscal quando necessário.
 
-## Dono sem acesso
+## Administrador sem acesso
 
-1. **Outro dono** restaura a senha em Equipe.
+1. **Outro administrador** restaura a senha em Equipe.
 2. **Código de recuperação**, gerado antes em Minha conta: na tela de entrada, "Esqueci minha senha". Vale uma vez e funciona
    mesmo com o login bloqueado.
 3. **No servidor**, depois de confirmar quem está pedindo:
@@ -136,13 +136,13 @@ senha não cancela: se a troca foi por suspeita de invasão, gere também um có
   trocar ou restaurar. Senhas já em uso continuam valendo até a próxima troca. Não há troca obrigatória por prazo.
 - Bloqueio de login em 15 minutos: 5 erros no mesmo e-mail a partir do mesmo endereço, 15 no mesmo e-mail somando
   todos os endereços, ou 30 no mesmo endereço. A troca de senha também limita os erros na senha atual (5).
-- O bloqueio termina sozinho em até 15 minutos. Em **Equipe**, o administrador (ou o gerente, menos para donos)
+- O bloqueio termina sozinho em até 15 minutos. Em **Equipe**, o administrador (ou quem tem esse acesso, menos para quem acessa mais do que ele)
   desbloqueia na hora ou restaura a senha; fica registrado quem fez e quando. O limite por endereço não é zerado.
 - Aparelho em que a pessoa já entrou tem contagem própria (cookie assinado, 90 dias, cancelado quando a senha muda):
   errar a senha de propósito em outro lugar não tranca a pessoa no aparelho dela.
 - Até 10 contas novas por hora do mesmo endereço (`SIGNUP_LIMIT_PER_HOUR` muda o limite, por exemplo num treinamento).
 - Senha provisória só abre a tela de criar a senha: nenhuma outra tela, ação ou arquivo responde antes disso.
-- Sessão revogável: trocar senha, mudar papel ou desativar alguém derruba as sessões dessa pessoa na hora.
+- Sessão revogável: trocar senha, deixar de ser administrador ou desativar alguém derruba as sessões dessa pessoa na hora.
 - Cada consulta filtra pela empresa da sessão (multiempresa); a empresa nunca vem do formulário.
 - Cabeçalhos HTTP: CSP com nonce por requisição (só rodam os scripts do próprio sistema), HSTS no Caddy, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`.
 - Certificado A1, senha e CSC cifrados com AES-256-GCM. O log em arquivo da biblioteca fiscal fica desligado.

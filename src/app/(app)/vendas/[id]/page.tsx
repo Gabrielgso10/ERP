@@ -10,7 +10,7 @@ import { FiscalPanel } from "./fiscal-panel";
 import { listSaleDocuments, manualCheckOptions } from "@/server/fiscal/emit";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { FISCAL_ENV_SHORT, FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
-import { can, canOpenSales, canOperateFiscal, isManager } from "@/lib/permissions";
+import { can, canOpenSales, canOperateFiscal } from "@/lib/permissions";
 
 export const metadata = { title: "Venda" };
 
@@ -143,7 +143,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           saleId={sale.id}
           canEmit={canEmit}
           canOperate={canOperate}
-          canCancel={isManager(session.role)}
+          canCancel={can(session, "cancelar_notas")}
           hint={
             !fiscal || (!fiscal.nfceEnabled && !fiscal.nfseEnabled)
               ? "A emissão de notas está desligada. Ligue em Configurações > Nota fiscal."

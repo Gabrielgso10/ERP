@@ -8,7 +8,7 @@ import { ConfirmHost } from "@/components/confirm";
 import { NavProgress } from "@/components/nav-progress";
 import { CompanyLogo } from "@/components/company-logo";
 import { APP_NAME, groupNav, navFor } from "@/lib/config";
-import { accessLabel, isManager } from "@/lib/permissions";
+import { accessLabel, can } from "@/lib/permissions";
 import { themeOf } from "@/lib/themes";
 import { logoutAction } from "../(auth)/actions";
 import { AppNav } from "./nav-links";
@@ -17,7 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const session = await requireSession();
   const company = await getCurrentCompany();
   // Conta nova: o dono passa pelo cadastro inicial (tipo de negócio e módulos) antes de usar.
-  if (!company.onboardedAt && session.role !== "staff") redirect("/configurar");
+  if (!company.onboardedAt && can(session, "configuracoes")) redirect("/configurar");
   const groups = groupNav(navFor(company, session));
 
   const companyName = company.tradeName ?? company.name;
@@ -33,7 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     </div>
   ) : (
     <div className="flex min-w-0 items-center gap-3">
-      {isManager(session.role) && (
+      {can(session, "configuracoes") && (
         <Link
           href="/configuracoes#aparencia"
           aria-label="Adicionar a logo da empresa"

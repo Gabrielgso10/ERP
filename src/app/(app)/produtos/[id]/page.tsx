@@ -6,7 +6,7 @@ import { categorySuggestions } from "@/server/setup";
 import { listMovements } from "@/server/stock";
 import { Card, PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
-import { can, canSeeAllProducts, isManager } from "@/lib/permissions";
+import { can, canSeeAllProducts } from "@/lib/permissions";
 import { hasModule } from "@/lib/segments";
 import { Qty, UnitTag } from "@/components/quantity";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
@@ -24,7 +24,6 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
   const company = await getCurrentCompany();
   const product = isUuid(id) ? await getProduct(session.companyId, id, !canSeeAllProducts(session)) : null;
   if (!product) notFound();
-  const manager = isManager(session.role);
   const edit = can(session, "produtos");
   const costs = can(session, "custos");
   const stock = can(session, "estoque");
@@ -36,7 +35,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
 
   return (
     <>
-      <PageHeader title={product.name} actions={manager ? <DeleteButton action={deleteProduct.bind(null, product.id)} /> : undefined} />
+      <PageHeader title={product.name} actions={edit && can(session, "excluir") ? <DeleteButton action={deleteProduct.bind(null, product.id)} /> : undefined} />
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
         {edit ? (
           // Sem a permissão de custos, o valor nem é enviado ao navegador.
@@ -71,7 +70,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
                   <dt className="text-slate-500">Margem</dt>
                   <dd className="text-right">{formatPct(mg.marginPct)}</dd>
                 </dl>
-                {manager && hasModule(company, "producao") && (
+                {can(session, "ficha_tecnica") && hasModule(company, "producao") && (
                   <Link href={`/produtos/${product.id}/receita`} className="mt-3 inline-block text-sm text-emerald-700 hover:underline">
                     {product.recipeYield ? "Ver ficha técnica (receita) →" : "Cadastrar ficha técnica (receita) →"}
                   </Link>

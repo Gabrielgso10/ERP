@@ -1,11 +1,15 @@
 import "server-only";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 const t = schema.accessEvents;
 
 /** `senha_servidor` é gravado por scripts/restaurar-senha.mjs. */
 const LABELS = {
+  acesso_criado: "Usuário cadastrado",
+  acesso_alterado: "Acessos alterados",
+  acesso_desativado: "Acesso desativado",
+  acesso_reativado: "Acesso reativado",
   senha_restaurada: "Senha restaurada",
   desbloqueado: "Desbloqueio",
   codigo_gerado: "Código de recuperação gerado",
@@ -19,7 +23,8 @@ export async function recordAccessEvent(
   e: { companyId: string; userId: string; actorId: string; event: AccessEvent },
   tx: Pick<typeof db, "insert"> = db,
 ) {
-  await tx.insert(t).values(e);
+  // Hora da gravação, não a do início da transação: quem esperou na fila da equipe fica depois de quem passou antes.
+  await tx.insert(t).values({ ...e, createdAt: sql`clock_timestamp()` });
 }
 
 export async function listAccessEvents(companyId: string, userId: string) {

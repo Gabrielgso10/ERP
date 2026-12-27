@@ -1,4 +1,4 @@
-import { can, canOpenSales, isManager, type Access } from "./permissions";
+import { can, canOpenSales, type Access } from "./permissions";
 import { companyTerms, hasModule, SEGMENT_PROFILES, type Segment } from "./segments";
 
 /** Nome provisório do produto — troque aqui quando tiver a marca definida. */
@@ -25,7 +25,6 @@ export function navFor(company: CompanyLike, who: Access = { role: "owner" }): N
   const t = companyTerms(company);
   const has = (m: Parameters<typeof hasModule>[1]) => hasModule(company, m);
   const item = (href: string, label: string, group: NavGroup): NavItem => ({ href, label, group });
-  const manager = isManager(who.role);
 
   const painel = item("/painel", "Painel", "dia");
   const agenda = has("agenda") && can(who, "agenda") ? item("/agenda", t.agenda, "dia") : null;
@@ -48,8 +47,8 @@ export function navFor(company: CompanyLike, who: Access = { role: "owner" }): N
     has("financeiro") && can(who, "financeiro") ? item("/financeiro", "Financeiro", "gestao") : null,
     has("relatorios") && can(who, "relatorios") ? item("/relatorios", "Relatórios", "gestao") : null,
     can(who, "notas") ? item("/notas", "Notas fiscais", "gestao") : null,
-    manager ? item("/equipe", "Equipe", "gestao") : null,
-    manager ? item("/configuracoes", "Configurações", "gestao") : null,
+    can(who, "equipe") ? item("/equipe", "Equipe", "gestao") : null,
+    can(who, "configuracoes") ? item("/configuracoes", "Configurações", "gestao") : null,
   ];
 
   return [painel, agenda, pdv, vendas, caixa, ...cadastros, producao, estoque, compras, fornecedores, ...gestao].filter(

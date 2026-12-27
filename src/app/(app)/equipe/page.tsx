@@ -1,16 +1,16 @@
 import Link from "next/link";
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { lockedPeople } from "@/server/rate-limit";
 import { listTeam } from "@/server/team";
-import { ButtonLink, Card, FormMessage, PageHeader, cx } from "@/components/ui";
+import { ButtonLink, FormMessage, PageHeader, cx } from "@/components/ui";
 import { RowLink } from "@/components/row-link";
-import { accessLabel, PROFILES } from "@/lib/permissions";
+import { accessLabel, isAdjusted } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/format";
 
 export const metadata = { title: "Equipe" };
 
 export default async function TeamPage({ searchParams }: { searchParams: Promise<{ criado?: string }> }) {
-  const session = await requireManager();
+  const session = await requirePermission("equipe");
   const team = await listTeam(session.companyId);
   const locked = await lockedPeople(team);
   const needsCode = session.role === "owner" && !team.find((m) => m.id === session.userId)?.hasRecoveryCode;
@@ -18,7 +18,14 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHeader title="Equipe e acessos" actions={<ButtonLink href="/equipe/novo">Novo usuário</ButtonLink>} />
+      <PageHeader title="Equipe e acessos" actions={
+          <>
+            <ButtonLink href="/equipe/funcoes" variant="secondary">
+              Funções
+            </ButtonLink>
+            <ButtonLink href="/equipe/novo">Novo usuário</ButtonLink>
+          </>
+        } />
       {criado && (
         <div className="mb-4">
           <FormMessage ok message="Acesso criado. Passe o e-mail e a senha provisória para a pessoa; ela cria a própria senha no primeiro acesso." />
@@ -26,7 +33,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       )}
       {needsCode && (
         <p className="mb-4 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Você ainda não tem um código de recuperação. Sem ele, se esquecer a senha, só outro dono pode restaurar.{" "}
+          Você ainda não tem um código de recuperação. Sem ele, se esquecer a senha, só outro administrador pode restaurar.{" "}
           <Link href="/conta#recuperacao" className="font-medium underline">
             Gere o seu código
           </Link>{" "}
@@ -39,7 +46,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             <tr>
               <th className="px-4 py-2">Nome</th>
               <th className="px-4 py-2">E-mail</th>
-              <th className="px-4 py-2">Tipo de acesso</th>
+              <th className="px-4 py-2">Função</th>
               <th className="px-4 py-2">Situação</th>
               <th className="px-4 py-2">Último acesso</th>
             </tr>
@@ -54,7 +61,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                   {m.id === session.userId && <span className="ml-2 text-xs text-slate-500">(você)</span>}
                 </td>
                 <td data-label="E-mail" className="px-4 py-2">{m.email}</td>
-                <td data-label="Tipo de acesso" className="px-4 py-2">{accessLabel(m)}</td>
+                <td data-label="Função" className="px-4 py-2">{accessLabel(m)}{isAdjusted(m) && <span className="text-slate-500"> (ajustado)</span>}</td>
                 <td data-label="Situação" className="px-4 py-2">
                   <span
                     className={cx(
@@ -77,23 +84,10 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           </tbody>
         </table>
       </div>
-      <Card className="mt-6 text-sm">
-        <h2 className="mb-2 font-semibold">Tipos de acesso</h2>
-        <ul className="space-y-1 text-slate-600">
-          <li>
-            <strong className="text-slate-800">Administrador:</strong> acesso a tudo e cria os outros usuários.
-          </li>
-          <li>
-            <strong className="text-slate-800">Gerente:</strong> acesso a tudo, menos mexer em donos.
-          </li>
-          {PROFILES.map((p) => (
-            <li key={p.key}>
-              <strong className="text-slate-800">{p.label}:</strong> {p.description}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 text-slate-600">Abra uma pessoa para marcar ou desmarcar o que ela pode acessar. A mudança vale na hora.</p>
-      </Card>
+      <p className="mt-6 max-w-3xl text-sm text-slate-600">
+        O administrador acessa tudo. As outras pessoas acessam só o que estiver marcado: a função preenche os acessos e você pode ajustar os de cada
+        uma. A mudança vale no próximo clique da pessoa.
+      </p>
     </>
   );
 }

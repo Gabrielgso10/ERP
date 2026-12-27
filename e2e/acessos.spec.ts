@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptConfirm, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
+import { acceptConfirm, createMember, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
 
 const owner = uniqueEmail("adm");
 const cashier = uniqueEmail("caixa");
@@ -8,16 +8,6 @@ let ingredientUrl = "";
 const menu = (page: Page) => page.getByRole("navigation", { name: "Menu principal" }).first();
 
 test.describe.configure({ mode: "serial" });
-
-async function createUser(page: Page, name: string, email: string, profile: string) {
-  await page.goto("/equipe/novo");
-  await page.fill("[name=name]", name);
-  await page.fill("[name=email]", email);
-  await page.check(`[name=profile][value=${profile}]`);
-  await page.fill("[name=password]", "provisoria1");
-  await page.getByRole("button", { name: "Cadastrar" }).click();
-  await expect(page.getByText("Acesso criado.")).toBeVisible();
-}
 
 async function firstAccess(page: Page, email: string) {
   await logout(page);
@@ -40,15 +30,30 @@ async function blocked(page: Page, paths: string[]) {
 test("administrador cria caixa e estoquista e faz uma venda", async ({ page }) => {
   await signup(page, { company: "Padaria Acessos", name: "Dona Ana", email: owner, segment: "padaria" });
   await page.goto("/equipe/novo");
-  // Sem escolher o tipo de acesso não cadastra: ninguém entra com acesso por engano.
+  // O sistema não traz função pronta. Sem marcar nenhum acesso não cadastra: ninguém entra com acesso por engano.
+  await expect(page.locator("[name=function]")).toHaveCount(2);
+  await page.fill("[name=functionName]", "Sem nada");
   await page.fill("[name=name]", "Sem tipo");
   await page.fill("[name=email]", uniqueEmail("sem"));
   await page.fill("[name=password]", "provisoria1");
   await page.getByRole("button", { name: "Cadastrar" }).click();
-  await expect(page.getByText("Escolha o tipo de acesso")).toBeVisible();
+  await expect(page.getByText("Marque pelo menos um acesso.")).toBeVisible();
 
-  await createUser(page, "Carla Caixa", cashier, "caixa");
-  await createUser(page, "Edu Estoque", stocker, "estoquista");
+  await createMember(page, { name: "Carla Caixa", email: cashier }, "Caixa", ["vender", "caixa", "consulta"]);
+  // Função cadastrada antes, na tela de funções: ao escolher, os acessos vêm marcados.
+  await page.getByRole("link", { name: "Funções", exact: true }).click();
+  await page.getByRole("link", { name: "Nova função" }).click();
+  await page.fill("[name=name]", "Estoquista");
+  await page.check("[name=permissions][value=produtos]");
+  await page.check("[name=permissions][value=estoque]");
+  await page.getByRole("button", { name: "Cadastrar função" }).click();
+  await expect(page.getByRole("row", { name: /Estoquista/ })).toContainText("Consultar");
+  await page.goto("/equipe/novo");
+  await page.getByRole("radio", { name: /^Estoquista/ }).check();
+  await expect(page.locator("[name=permissions]:checked")).toHaveCount(3);
+  await page.getByRole("radio", { name: /^Caixa/ }).check();
+  await expect(page.locator("[name=permissions][value=estoque]")).not.toBeChecked();
+  await createMember(page, { name: "Edu Estoque", email: stocker }, "Estoquista");
   await expect(page.getByRole("row", { name: /Carla Caixa/ })).toContainText("Caixa");
   await expect(page.getByRole("row", { name: /Edu Estoque/ })).toContainText("Estoquista");
 
@@ -152,7 +157,7 @@ test("mudar os acessos vale na hora, inclusive para uma tela já aberta", async 
   await admPage.goto("/equipe");
   await admPage.getByRole("link", { name: "Edu Estoque" }).click();
   await admPage.uncheck("[name=permissions][value=produtos]");
-  await expect(admPage.locator("[name=profile][value=personalizado]")).toBeChecked();
+  await expect(admPage.getByText("Acessos diferentes da função Estoquista.")).toBeVisible();
   await admPage.check("[name=permissions][value=relatorios]");
   await expect(admPage.locator("[name=permissions][value=faturamento]")).toBeChecked();
   await admPage.uncheck("[name=permissions][value=faturamento]");
@@ -167,4 +172,35 @@ test("mudar os acessos vale na hora, inclusive para uma tela já aberta", async 
   await expect(stockPage.getByText("Seu acesso não permite cadastrar ou alterar produtos.")).toBeVisible();
   await stockPage.goto("/produtos");
   await expect(stockPage.getByRole("row", { name: /Suco de uva/ })).toContainText("8,50");
+});
+
+test("editar e excluir a função avisa o que acontece com as pessoas", async ({ page }) => {
+  await login(page, owner);
+  await page.waitForURL("**/painel");
+  await page.goto("/equipe");
+  // Edu foi ajustado no teste anterior; Carla segue a função.
+  await expect(page.getByRole("row", { name: /Edu Estoque/ })).toContainText("Estoquista (ajustado)");
+  await page.goto("/equipe/funcoes");
+  await page.getByRole("link", { name: "Caixa", exact: true }).click();
+  await expect(page.getByLabel(/a pessoa que já está nesta função/)).toBeChecked();
+  await page.check("[name=permissions][value=clientes]");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Função salva. 1 pessoa atualizada.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Excluir função" }).click();
+  await expect(page.getByText(/A pessoa desta função continua com os mesmos acessos, mas sem função/)).toBeVisible();
+  await acceptConfirm(page);
+  await page.waitForURL("**/equipe/funcoes");
+  await expect(page.getByRole("link", { name: "Caixa", exact: true })).toHaveCount(0);
+  await page.goto("/equipe");
+  await expect(page.getByRole("row", { name: /Carla Caixa/ })).toContainText("Sem função");
+  await page.getByRole("link", { name: "Carla Caixa" }).click();
+  await expect(page.locator("[name=permissions]:checked")).toHaveCount(4);
+
+  // Função criada na edição passa a ser uma das opções.
+  await page.check("[name=function][value=new]");
+  await page.fill("[name=functionName]", "Atendimento");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Alterações salvas.")).toBeVisible();
+  await expect(page.getByRole("radio", { name: /^Atendimento/ })).toBeChecked();
 });

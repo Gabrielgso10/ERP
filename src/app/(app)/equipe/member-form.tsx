@@ -1,142 +1,124 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { keepFields } from "@/components/keep-fields";
 import { Button, ButtonLink, Field, FormMessage, Input, cx } from "@/components/ui";
-import {
-  PASSWORD_RULES,
-  PERMISSIONS,
-  PROFILES,
-  ROLE_LABELS,
-  profileOf,
-  togglePermission,
-  type Permission,
-  type ProfileKey,
-  type Role,
-} from "@/lib/permissions";
+import { PASSWORD_RULES, PERMISSIONS, samePermissions, type JobFunction, type Permission, type Role } from "@/lib/permissions";
 import { createMember, resetMemberPassword, unlockMember, updateMember } from "./actions";
+import { PermissionList } from "./permission-list";
 
-type Choice = "owner" | "admin" | ProfileKey | "personalizado";
+/** "owner", "new", "none" ou o id de uma função da empresa. */
+type Choice = string;
 
-const CHOICES: { value: Choice; label: string; description: string }[] = [
-  { value: "owner", label: ROLE_LABELS.owner, description: "Acesso a tudo. Cria usuários e define o que cada um acessa." },
-  { value: "admin", label: ROLE_LABELS.admin, description: "Acesso a tudo, inclusive faturamento e equipe. Só não mexe em donos." },
-  ...PROFILES.map((p) => ({ value: p.key, label: p.label, description: p.description })),
-  { value: "personalizado", label: "Personalizado", description: "Você marca abaixo só o que a pessoa pode acessar." },
-];
-
-const GROUPS = [...new Set(PERMISSIONS.map((p) => p.group))];
+function Option({ value, choice, onChoose, label, description }: { value: Choice; choice: Choice | null; onChoose: (v: Choice) => void; label: string; description: string }) {
+  return (
+    <label
+      className={cx(
+        "flex cursor-pointer gap-3 rounded-lg border p-3 has-focus-visible:ring-4 has-focus-visible:ring-emerald-600/15",
+        choice === value ? "border-emerald-600 bg-emerald-50" : "border-slate-300 bg-white hover:border-slate-400",
+      )}
+    >
+      <input type="radio" name="function" value={value} checked={choice === value} onChange={() => onChoose(value)} className="mt-1 shrink-0" />
+      <span>
+        <span className="block text-sm font-semibold text-slate-900">{label}</span>
+        <span className="block text-xs text-slate-600">{description}</span>
+      </span>
+    </label>
+  );
+}
 
 /**
- * Tipo de acesso e, para funcionário, a lista do que ele pode fazer. Escolher um tipo pronto marca a
- * lista; mexer na lista muda o tipo para "Personalizado" (ou para o tipo pronto que ficar igual).
+ * Função da pessoa e o que ela acessa. Escolher uma função marca os acessos dela; dá para ajustar a lista
+ * sem mudar a função. "Nova função" cadastra a função junto com a pessoa.
  */
 function AccessFields({
-  role: initialRole,
+  choice: initialChoice,
   permissions: initialPermissions,
+  functions,
+  allowed,
   canOwner,
-  locked,
+  allowNone,
+  functionName,
   errors,
 }: {
-  role: Role | null;
+  choice: Choice | null;
   permissions: Permission[];
+  functions: JobFunction[];
+  /** Acessos de quem está cadastrando: ninguém dá o que não tem. */
+  allowed: Permission[];
   canOwner: boolean;
-  /** Ninguém muda o próprio acesso. */
-  locked?: boolean;
+  allowNone?: boolean;
+  functionName?: string;
   errors: Record<string, string>;
 }) {
-  const [role, setRole] = useState(initialRole);
+  const [choice, setChoice] = useState(initialChoice);
   const [permissions, setPermissions] = useState(initialPermissions);
-  const [custom, setCustom] = useState(false);
-  const choice: Choice | null = role === null ? null : role !== "staff" ? role : custom ? "personalizado" : (profileOf(permissions) ?? "personalizado");
+  const current = functions.find((f) => f.id === choice);
+  const own = (list: Permission[]) => list.filter((p) => allowed.includes(p));
 
   function choose(value: Choice) {
-    if (value === "owner" || value === "admin") return setRole(value);
-    setRole("staff");
-    setCustom(value === "personalizado");
-    const profile = PROFILES.find((p) => p.key === value);
-    if (profile) setPermissions(profile.permissions);
-  }
-
-  if (locked && role) {
-    return (
-      <>
-        <input type="hidden" name="role" value={role} />
-        <p className="text-sm text-slate-600">
-          Tipo de acesso: <strong>{ROLE_LABELS[role]}</strong> <span className="text-slate-500">(você não pode mudar o próprio acesso)</span>
-        </p>
-      </>
-    );
+    setChoice(value);
+    const fn = functions.find((f) => f.id === value);
+    if (fn) setPermissions(own(fn.permissions));
   }
 
   return (
     <>
-      <input type="hidden" name="role" value={role ?? ""} />
       <fieldset>
-        <legend className="mb-2 text-sm font-medium text-slate-700">Tipo de acesso *</legend>
+        <legend className="mb-2 text-sm font-medium text-slate-700">Função *</legend>
         <div className="grid gap-2 sm:grid-cols-2">
-          {CHOICES.filter((c) => canOwner || c.value !== "owner").map((c) => (
-            <label
-              key={c.value}
-              className={cx(
-                "flex cursor-pointer gap-3 rounded-lg border p-3 has-focus-visible:ring-4 has-focus-visible:ring-emerald-600/15",
-                choice === c.value ? "border-emerald-600 bg-emerald-50" : "border-slate-300 bg-white hover:border-slate-400",
-              )}
-            >
-              <input type="radio" name="profile" value={c.value} checked={choice === c.value} onChange={() => choose(c.value)} className="mt-1 shrink-0" />
-              <span>
-                <span className="block text-sm font-semibold text-slate-900">{c.label}</span>
-                <span className="block text-xs text-slate-600">{c.description}</span>
-              </span>
-            </label>
+          {functions.map((f) => (
+            <Option
+              key={f.id}
+              value={f.id}
+              choice={choice}
+              onChoose={choose}
+              label={f.name}
+              description={PERMISSIONS.filter((p) => f.permissions.includes(p.key))
+                .map((p) => p.label)
+                .join(", ")}
+            />
           ))}
+          <Option value="new" choice={choice} onChoose={choose} label="+ Nova função" description="Dê um nome e marque os acessos. Ela fica salva para os próximos usuários." />
+          {allowNone && <Option value="none" choice={choice} onChoose={choose} label="Sem função" description="Só os acessos marcados para esta pessoa." />}
+          {canOwner && <Option value="owner" choice={choice} onChoose={choose} label="Administrador" description="Acesso a tudo. Cria usuários e funções." />}
         </div>
-        {errors.role && <p className="mt-2 text-xs text-red-600">{errors.role}</p>}
+        {errors.function && <p className="mt-2 text-xs text-red-600">{errors.function}</p>}
       </fieldset>
 
-      {role === "staff" && (
-        <fieldset className="rounded-lg border border-slate-200 bg-white p-4">
-          <legend className="px-1 text-sm font-medium text-slate-700">O que esta pessoa pode acessar</legend>
-          {errors.permissions && <p className="mb-3 text-xs text-red-600">{errors.permissions}</p>}
-          <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-            {GROUPS.map((g) => (
-              <div key={g} role="group" aria-label={g}>
-                <p className="mb-2 text-sm font-semibold text-slate-900">{g}</p>
-                <div className="space-y-2">
-                  {PERMISSIONS.filter((p) => p.group === g).map((p) => (
-                    <label key={p.key} className="flex gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        name="permissions"
-                        value={p.key}
-                        checked={permissions.includes(p.key)}
-                        onChange={(e) => {
-                          setCustom(false);
-                          setPermissions(togglePermission(permissions, p.key, e.target.checked));
-                        }}
-                        className="mt-0.5 shrink-0"
-                      />
-                      <span>
-                        {p.label}
-                        <span className="block text-xs text-slate-500">{p.hint}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </fieldset>
+      {choice === "new" && (
+        <Field label="Nome da nova função *" name="functionName" error={errors.functionName} hint="Use o nome que a sua empresa usa. Exemplo: Balconista.">
+          <Input name="functionName" defaultValue={functionName} maxLength={60} required />
+        </Field>
+      )}
+
+      {choice !== null && choice !== "owner" && (
+        <PermissionList
+          legend={choice === "new" ? "O que esta função acessa" : "O que esta pessoa pode acessar"}
+          value={permissions}
+          allowed={allowed}
+          onChange={setPermissions}
+          error={errors.permissions}
+        />
+      )}
+      {current && !samePermissions(permissions, current.permissions) && (
+        <p className="text-sm text-slate-600">
+          Acessos diferentes da função {current.name}. O ajuste vale só para esta pessoa.{" "}
+          <button type="button" onClick={() => setPermissions(own(current.permissions))} className="font-medium text-emerald-700 underline">
+            Voltar aos acessos da função
+          </button>
+        </p>
       )}
     </>
   );
 }
 
-export function NewMemberForm({ canOwner }: { canOwner: boolean }) {
+export function NewMemberForm({ canOwner, functions, allowed }: { canOwner: boolean; functions: JobFunction[]; allowed: Permission[] }) {
   const [state, action, pending] = useActionState(createMember, {});
   const v = (k: string) => state.values?.[k] ?? "";
   const e = state.errors ?? {};
   return (
-    <form action={action} className="grid max-w-3xl gap-4">
+    <form action={action} onSubmit={keepFields(action)} className="grid max-w-3xl gap-4">
       <FormMessage message={state.message} ok={state.ok} />
       <Field label="Nome *" name="name" error={e.name}>
         <Input name="name" defaultValue={v("name")} required />
@@ -144,7 +126,15 @@ export function NewMemberForm({ canOwner }: { canOwner: boolean }) {
       <Field label="E-mail (login) *" name="email" error={e.email}>
         <Input name="email" type="email" defaultValue={v("email")} autoComplete="off" required />
       </Field>
-      <AccessFields role={null} permissions={[]} canOwner={canOwner} errors={e} />
+      <AccessFields
+        choice={functions.length ? null : "new"}
+        permissions={[]}
+        functions={functions}
+        allowed={allowed}
+        canOwner={canOwner}
+        functionName={v("functionName")}
+        errors={e}
+      />
       <Field
         label="Senha provisória *"
         name="password"
@@ -165,22 +155,43 @@ export function NewMemberForm({ canOwner }: { canOwner: boolean }) {
 
 export function EditMemberForm({
   member,
+  functions,
+  allowed,
   canOwner,
   isSelf,
 }: {
-  member: { id: string; name: string; role: Role; active: boolean; permissions: Permission[] };
+  member: { id: string; name: string; role: Role; active: boolean; functionId: string | null; label: string; permissions: Permission[] };
+  functions: JobFunction[];
+  allowed: Permission[];
   canOwner: boolean;
   isSelf: boolean;
 }) {
   const [state, action, pending] = useActionState(updateMember.bind(null, member.id), {});
   const e = state.errors ?? {};
   return (
-    <form action={action} className="grid max-w-3xl gap-4">
+    <form action={action} onSubmit={keepFields(action)} className="grid max-w-3xl gap-4">
       <FormMessage message={state.message} ok={state.ok} />
       <Field label="Nome" name="name" error={e.name}>
         <Input name="name" defaultValue={state.values?.name ?? member.name} required />
       </Field>
-      <AccessFields role={member.role} permissions={member.permissions} canOwner={canOwner || member.role === "owner"} locked={isSelf} errors={e} />
+      {isSelf ? (
+        <p className="text-sm text-slate-600">
+          Função: <strong>{member.label}</strong> <span className="text-slate-500">(você não pode mudar o próprio acesso)</span>
+        </p>
+      ) : (
+        <AccessFields
+          // Depois de salvar, volta a partir do que ficou gravado (a função nova vira uma das opções).
+          key={`${member.role}-${member.functionId}-${member.permissions.join()}`}
+          choice={member.role === "owner" ? "owner" : (member.functionId ?? "none")}
+          permissions={member.permissions}
+          functions={functions}
+          allowed={allowed}
+          canOwner={canOwner}
+          allowNone
+          functionName={state.values?.functionName}
+          errors={e}
+        />
+      )}
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="active" defaultChecked={member.active} disabled={isSelf} />
         Acesso ativo {isSelf && <span className="text-slate-500">(você não pode desativar o próprio acesso)</span>}

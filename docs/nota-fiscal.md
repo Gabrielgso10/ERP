@@ -17,7 +17,7 @@ em `src/server/fiscal/`. O protótipo original, com validação contra os XSD of
 | --- | --- | --- |
 | Simulação (padrão) | Dados da empresa | Monta e confere a nota, numera e guarda o JSON. Nada é enviado. Bom para treinar e demonstrar. |
 | Homologação | + certificado A1 e CSC de homologação | Envia de verdade para o ambiente de teste da SEFAZ/Sefin. Sem valor fiscal. |
-| Produção | + CSC de produção | Nota com valor fiscal. Só o **dono** consegue ligar. |
+| Produção | + CSC de produção | Nota com valor fiscal. Só o **administrador** consegue ligar e, com ela ligada, só ele muda a configuração fiscal e o certificado. |
 
 ## Passo a passo da homologação (quando houver CNPJ e certificado)
 
@@ -33,7 +33,7 @@ em `src/server/fiscal/`. O protótipo original, com validação contra os XSD of
 6. Resultado aparece na venda e em **Notas fiscais**: autorizada (com chave, protocolo, XML e QR Code no cupom) ou
    rejeitada com o motivo da SEFAZ. Rejeitada pode ser emitida de novo depois de corrigir.
 7. **Não troque para Produção só porque uma nota passou em homologação.** Antes, cumpra o
-   portão fiscal abaixo. Depois o dono troca para **Produção** e informa o CSC de produção.
+   portão fiscal abaixo. Depois o administrador troca para **Produção** e informa o CSC de produção.
 
 ### Portão fiscal antes de Produção
 
@@ -64,7 +64,7 @@ Se qualquer item estiver aberto, a empresa continua em Simulação ou Homologaç
 - Uma nota válida por venda e tipo (índice único no banco), numeração própria por empresa, série e ambiente,
   sem repetir número (`fiscal_sequences`).
 - CPF do cliente cadastrado vai na NFC-e; na NFS-e, CPF/CNPJ, nome e e-mail do tomador.
-- Cancelamento só por dono/gerente, com justificativa de 15 a 255 caracteres. Cancelar a venda no ERP **não**
+- Cancelamento só por quem tem o acesso **Cancelar notas fiscais**, com justificativa de 15 a 255 caracteres. Cancelar a venda no ERP **não**
   cancela a nota sozinho: a tela avisa para cancelar a nota também (NFC-e tem prazo curto, em geral 30 minutos).
 - XML autorizado fica no banco (tabela `fiscal_documents`) e entra no backup diário. A lei exige guardar por 5 anos.
 - Erros de comunicação aparecem como "Sem comunicação com a SEFAZ..." para o usuário tentar de novo.

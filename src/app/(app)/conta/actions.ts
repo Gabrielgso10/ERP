@@ -64,7 +64,7 @@ export async function changeOwnPassword(_prev: FormState, form: FormData): Promi
  */
 export async function createRecoveryCode(_prev: FormState & { code?: string }, form: FormData): Promise<FormState & { code?: string }> {
   const session = await requireSession();
-  if (session.role !== "owner") return { message: "O código de recuperação é só do administrador (dono)." };
+  if (session.role !== "owner") return { message: "O código de recuperação é só do administrador." };
   const attempt = await reservePasswordCheck(session.userId);
   if (attempt.lockMinutes > 0) return { errors: { recoveryPassword: lockMessage(attempt.lockMinutes) } };
   const [user] = await db.select().from(u).where(eq(u.id, session.userId)).limit(1);

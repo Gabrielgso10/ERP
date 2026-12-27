@@ -8,11 +8,11 @@ export default function RecoverPage() {
     <>
       <h1 className="mb-2 text-2xl font-bold">Esqueci minha senha</h1>
       <p className="mb-2 text-sm text-slate-600">
-        <strong className="text-slate-800">Funcionário ou gerente:</strong> peça ao administrador da empresa. Ele restaura a senha e desbloqueia o
+        <strong className="text-slate-800">Usuário da equipe:</strong> peça ao administrador da empresa. Ele restaura a senha e desbloqueia o
         acesso em Equipe.
       </p>
       <p className="mb-6 text-sm text-slate-600">
-        <strong className="text-slate-800">Administrador (dono):</strong> use abaixo o código de recuperação que você gerou em Minha conta.
+        <strong className="text-slate-800">Administrador:</strong> use abaixo o código de recuperação que você gerou em Minha conta.
       </p>
       <RecoverForm />
       <p className="mt-4 text-center text-sm">

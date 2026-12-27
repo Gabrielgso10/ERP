@@ -1,4 +1,4 @@
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { getFiscalSettings, toFiscalConfig } from "@/server/fiscal/settings";
 import { opensslAvailable } from "@/server/fiscal/clients";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
@@ -9,7 +9,7 @@ import { CertificateForm, FiscalSettingsForm, type FiscalFormValues } from "./fi
 export const metadata = { title: "Nota fiscal" };
 
 export default async function FiscalSettingsPage() {
-  const session = await requireManager();
+  const session = await requirePermission("configuracoes");
   const settings = await getFiscalSettings(session.companyId);
   const config = settings ? toFiscalConfig(settings) : null;
 
@@ -30,6 +30,9 @@ export default async function FiscalSettingsPage() {
   // Só importa para envio real; a simulação não usa o certificado.
   const missingOpenssl = !!settings && settings.environment !== "simulacao" && !opensslAvailable();
   if (missingOpenssl) checks.push(["Servidor", ["o programa openssl (necessário para ler o certificado A1; no Windows, instale o Git for Windows ou o OpenSSL e inclua no PATH)"]]);
+
+  // As ações recusam do mesmo jeito; aqui só evita mostrar formulários que não vão salvar.
+  const locked = settings?.environment === "producao" && session.role !== "owner";
 
   return (
     <>
@@ -59,13 +62,19 @@ export default async function FiscalSettingsPage() {
       )}
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
-          <FiscalSettingsForm initial={initial} hasCsc={!!settings?.cscEnc} isOwner={session.role === "owner"} />
+          {locked ? (
+            <Card className="text-sm text-slate-600">A emissão está em produção. Só o administrador pode mudar a configuração fiscal e o certificado.</Card>
+          ) : (
+            <FiscalSettingsForm initial={initial} hasCsc={!!settings?.cscEnc} isOwner={session.role === "owner"} />
+          )}
         </div>
         <div className="flex flex-col gap-6">
-          <CertificateForm
-            subject={settings?.certSubject ?? null}
-            validTo={settings?.certValidTo ? settings.certValidTo.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : null}
-          />
+          {!locked && (
+            <CertificateForm
+              subject={settings?.certSubject ?? null}
+              validTo={settings?.certValidTo ? settings.certValidTo.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : null}
+            />
+          )}
           <Card className="text-sm text-slate-600">
             <h2 className="mb-2 font-semibold text-slate-900">Passo a passo para homologar</h2>
             <ol className="list-decimal space-y-1 pl-5">
@@ -74,7 +83,7 @@ export default async function FiscalSettingsPage() {
               <li>NFC-e: gere o CSC de homologação no portal da SEFAZ e informe aqui.</li>
               <li>Confirme com o contador o CFOP, CSOSN, NCM dos produtos e o código dos serviços.</li>
               <li>Troque o ambiente para Homologação, faça uma venda e emita pela tela da venda.</li>
-              <li>Antes de Produção, cumpra o portão fiscal com o contador (ver docs/nota-fiscal.md). Só então o dono troca para Produção.</li>
+              <li>Antes de Produção, cumpra o portão fiscal com o contador (ver docs/nota-fiscal.md). Só então o administrador troca para Produção.</li>
             </ol>
           </Card>
         </div>

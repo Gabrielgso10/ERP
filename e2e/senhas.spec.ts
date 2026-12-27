@@ -8,10 +8,13 @@ test("administrador desbloqueia e restaura a senha; o dono volta com o código d
   await page.goto("/equipe/novo");
   await page.fill("[name=name]", "Tadeu Lopes");
   await page.fill("[name=email]", staff);
-  await page.check("[name=profile][value=caixa]");
+  await page.fill("[name=functionName]", "Caixa");
+  await page.check("[name=permissions][value=vender]");
   await page.fill("[name=password]", "tadeu-9182");
   await page.getByRole("button", { name: "Cadastrar" }).click();
   await expect(page.getByText(/Não use nome, e-mail/)).toBeVisible();
+  // O erro na senha não pode desmarcar os acessos escolhidos.
+  await expect(page.locator("[name=permissions]:checked")).toHaveCount(1);
   await page.fill("[name=password]", "provisoria1");
   await page.getByRole("button", { name: "Cadastrar" }).click();
   await expect(page.getByText("Acesso criado.")).toBeVisible();

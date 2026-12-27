@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
-import { login, logout, PASSWORD, openCashRegister, signup, uniqueEmail } from "./helpers";
+import { COUNTER_ACCESS, createMember, login, logout, PASSWORD, openCashRegister, signup, uniqueEmail } from "./helpers";
 
 test("painel móvel distingue uma contingência antiga e não a exibe em outra empresa", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -32,13 +32,7 @@ test("painel móvel distingue uma contingência antiga e não a exibe em outra e
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   // Testa o mesmo painel com a sessão do funcionário criado pela equipe.
   const staff = uniqueEmail("equipe");
-  await page.goto("/equipe/novo");
-  await page.fill("[name=name]", "Caixa Painel");
-  await page.fill("[name=email]", staff);
-  await page.check("[name=profile][value=atendente]");
-  await page.fill("[name=password]", "provisoria1");
-  await page.getByRole("button", { name: "Cadastrar" }).click();
-  await expect(page.getByText("Acesso criado.")).toBeVisible();
+  await createMember(page, { name: "Caixa Painel", email: staff }, "Balconista", COUNTER_ACCESS);
   await logout(page);
   await login(page, staff, "provisoria1");
   await page.waitForURL("**/trocar-senha");
@@ -47,7 +41,7 @@ test("painel móvel distingue uma contingência antiga e não a exibe em outra e
   await page.fill("[name=confirm]", PASSWORD);
   await page.getByRole("button", { name: "Criar senha e entrar" }).click();
   await page.waitForURL("**/painel");
-  await expect(alert).toContainText("Avise o dono ou o gerente");
+  await expect(alert).toContainText("Avise o administrador");
   await expect(page.getByRole("link", { name: "Transmitir em Notas fiscais" })).toHaveCount(0);
   await page.goto("/notas");
   await expect(page).toHaveURL(/\/painel/);

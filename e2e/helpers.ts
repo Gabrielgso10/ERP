@@ -50,3 +50,23 @@ export async function choose(field: Locator, text: string, option: string | RegE
   await field.fill(text);
   await field.page().getByRole("option", { name: option }).first().click();
 }
+
+/** Cadastra a pessoa. `access` com itens cria a função nova; sem itens, usa a função já cadastrada. */
+export async function createMember(page: Page, person: { name: string; email: string; password?: string }, fn: string, access?: string[]) {
+  await page.goto("/equipe/novo");
+  await page.fill("[name=name]", person.name);
+  await page.fill("[name=email]", person.email);
+  if (access) {
+    await page.check("[name=function][value=new]");
+    await page.fill("[name=functionName]", fn);
+    for (const key of access) await page.check(`[name=permissions][value=${key}]`);
+  } else {
+    await page.getByRole("radio", { name: new RegExp(`^${fn}`) }).check();
+  }
+  await page.fill("[name=password]", person.password ?? "provisoria1");
+  await page.getByRole("button", { name: "Cadastrar" }).click();
+  await page.waitForURL("**/equipe?criado=1");
+}
+
+/** Acessos de quem atende no balcão, usados nos testes que só precisam de alguém sem gestão. */
+export const COUNTER_ACCESS = ["vender", "caixa", "faturamento", "clientes", "agenda", "consulta", "producao"];

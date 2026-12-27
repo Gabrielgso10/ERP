@@ -125,8 +125,8 @@ describe.skipIf(!hasDb)("senha e bloqueio", async () => {
     expect((await unlockMember(people.dona.id)).message).toMatch(/não encontrada/);
     expect((await reset(people.dona.id)).message).toMatch(/não encontrada/);
     await actAs(people.gina);
-    expect((await unlockMember(people.dona.id)).message).toMatch(/Só um dono/);
-    expect((await reset(people.dona.id)).message).toMatch(/Só um dono/);
+    expect((await unlockMember(people.dona.id)).message).toMatch(/Só um administrador/);
+    expect((await reset(people.dona.id)).message).toMatch(/Só um administrador/);
     expect((await reset(people.gina.id)).message).toMatch(/Minha conta/);
     expect(await minutes(people.dona)).toBeGreaterThan(0);
     const [dona] = await db.select().from(u).where(eq(u.id, people.dona.id));
@@ -205,10 +205,10 @@ describe.skipIf(!hasDb)("senha e bloqueio", async () => {
     await actAs(socia);
 
     await giveCode();
-    const save = (role: string) => updateMember(people.dona.id, {}, form({ name: "dona", role, active: "on" }));
+    const save = (fn: string) => updateMember(people.dona.id, {}, form({ name: "dona", function: fn, permissions: "vender", active: "on" }));
     expect((await save("owner")).ok).toBe(true);
     expect(await current()).toBe("codigo-antigo");
-    expect((await save("admin")).ok).toBe(true);
+    expect((await save("none")).ok).toBe(true);
     expect(await current()).toBeNull();
 
     await giveCode();

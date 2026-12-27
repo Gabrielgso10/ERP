@@ -8,7 +8,7 @@ import { deleteOrDeactivateProfessional, saveProfessional } from "@/server/agend
 import { formToObject, zodErrors, type FormState } from "@/lib/validators";
 import { parseWeekHours } from "@/lib/agenda";
 import { isUuid } from "@/lib/ids";
-import { isManager } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { parsePercentToBps } from "@/lib/commission";
 
 const professionalSchema = z.object({
@@ -40,10 +40,10 @@ export async function saveProfessionalAction(id: string | null, _prev: FormState
     };
   }
   if (id && !isUuid(id)) return { message: "Profissional não encontrado", values };
-  // Comissão é assunto do dono/gerente: o funcionário não vê nem altera.
+  // Sem a permissão de comissões, a pessoa não vê nem altera.
   let commissionBps: number | undefined;
   let productCommissionBps: number | undefined;
-  if (isManager(session.role)) {
+  if (can(session, "comissoes")) {
     const bps = parsePercentToBps(values.commission as string | undefined);
     const pbps = parsePercentToBps(values.productCommission as string | undefined);
     const msg = "Use um percentual de 0 a 100, ex.: 40 ou 37,5";

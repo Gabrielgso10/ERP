@@ -13,7 +13,7 @@ import {
 import { ButtonLink, Card, PageHeader, cx } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
 import { isUuid } from "@/lib/ids";
-import { can, isManager } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { companyTerms, hasModule } from "@/lib/segments";
 import { formatDateTime, formatMoney, todayISO } from "@/lib/format";
 import { formatDate, formatDayMonth } from "@/lib/finance";
@@ -73,7 +73,7 @@ export default async function CustomerPage({
         actions={
           <>
             {agenda && can(session, "agenda") && <ButtonLink href={`/agenda/novo?cliente=${customer.id}`}>Agendar</ButtonLink>}
-            {isManager(session.role) && <DeleteButton action={deleteCustomer.bind(null, customer.id)} />}
+            {can(session, "excluir") && <DeleteButton action={deleteCustomer.bind(null, customer.id)} />}
           </>
         }
       />

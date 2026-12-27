@@ -4,7 +4,7 @@ import { getProfessional } from "@/server/agenda";
 import { PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
 import { isUuid } from "@/lib/ids";
-import { isManager } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { ProfessionalForm } from "../professional-form";
 import { deleteProfessionalAction } from "../actions";
 
@@ -15,7 +15,7 @@ export default async function EditProfessionalPage({ params }: { params: Promise
   if (!professional) notFound();
 
   // Ocultar os campos no JSX não remove as taxas dos dados enviados ao navegador.
-  const showCommission = isManager(session.role);
+  const showCommission = can(session, "comissoes");
   const { commissionBps, productCommissionBps, ...profile } = professional;
   const visible = showCommission ? { ...profile, commissionBps, productCommissionBps } : profile;
 

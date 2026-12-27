@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireManagerModule } from "@/server/modules";
+import { requireModule } from "@/server/modules";
 import { getProduct } from "@/server/products";
 import { getRecipe } from "@/server/production";
 import { PageHeader } from "@/components/ui";
@@ -14,7 +14,7 @@ import { deleteRecipeAction } from "./actions";
 export const metadata = { title: "Ficha técnica" };
 
 export default async function RecipePage({ params }: { params: Promise<{ id: string }> }) {
-  const { session } = await requireManagerModule("producao");
+  const { session } = await requireModule("producao", "ficha_tecnica");
   const { id } = await params;
   const product = isUuid(id) ? await getProduct(session.companyId, id) : null;
   if (!product) notFound();

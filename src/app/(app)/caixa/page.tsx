@@ -5,7 +5,7 @@ import { ButtonLink, Card, EmptyState, FormMessage, PageHeader } from "@/compone
 import { RowLink } from "@/components/row-link";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { CashMovementForm, CloseCashForm, OpenCashForm, UndoMovementButton } from "./cash-forms";
-import { can, isManager } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { CashSummaryCards } from "./cash-summary";
 
 export const metadata = { title: "Caixa" };
@@ -62,7 +62,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
               <ul className="mt-4 divide-y divide-slate-100 text-sm">
                 {movements.map((m) => {
                   const label = `${m.type === "sangria" ? "a sangria" : "o suprimento"} de ${formatMoney(m.amountCents)}`;
-                  const canUndo = !m.canceledAt && (isManager(session.role) || m.userId === session.userId);
+                  const canUndo = !m.canceledAt && (can(session, "conferir_caixa") || m.userId === session.userId);
                   return (
                     <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <span className={m.canceledAt ? "text-slate-400 line-through" : ""}>

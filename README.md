@@ -8,13 +8,12 @@ Versão **1.0** em revisão. Use simulação para testes. A emissão fiscal real
 ## O que já tem
 
 - Cadastro de empresa + login (cada empresa só enxerga os próprios dados)
-- **Equipe e acessos** (`/equipe`): o administrador (dono) ou o gerente cadastra os usuários com senha provisória (a pessoa
-  cria a dela no 1º acesso), escolhe o tipo de acesso, desativa, restaura senha e desbloqueia quem errou demais. Mudar os acessos vale no próximo
-  clique; desativar ou trocar o papel derruba a sessão na hora.
-  **Minha conta** (`/conta`): trocar nome e senha, gerar o código de recuperação (dono) e sair de todos os aparelhos
-- **Tipos de acesso**: administrador (tudo), gerente (tudo menos mexer em donos), **caixa** (bipa, consulta preços,
-  vende, abre e fecha o caixa; não vê faturamento nem insumos), **estoquista** (cadastra produtos, ajusta estoque e faz
-  inventário), **atendente** (vende, agenda e atende) ou personalizado, marcando item por item o que a pessoa acessa.
+- **Equipe e acessos** (`/equipe`): o administrador cadastra os usuários com senha provisória (a pessoa cria a dela no
+  1º acesso), escolhe a função e os acessos, desativa, restaura senha e desbloqueia quem errou demais. Mudar os acessos
+  vale no próximo clique; desativar derruba a sessão na hora.
+  **Minha conta** (`/conta`): trocar nome e senha, gerar o código de recuperação (administrador) e sair de todos os aparelhos
+- **Funções** (`/equipe/funcoes`): o sistema não traz cargos prontos. A empresa cadastra as próprias funções com os acessos de
+  cada uma; escolher a função no cadastro da pessoa já marca os acessos, que podem ser ajustados só para ela.
   Regras em `src/lib/permissions.ts`; cada tela e cada ação confere no servidor
 - **Nota fiscal com emissor próprio** (sem tarifa por nota): NFC-e direto na SEFAZ e NFS-e nacional, configurada em
   Configurações > Nota fiscal (dados da empresa, certificado A1 cifrado, CSC, CFOP/CSOSN/NCM padrão e código do
@@ -24,7 +23,7 @@ Versão **1.0** em revisão. Use simulação para testes. A emissão fiscal real
 - **Cadastro inicial por tipo de negócio** (`/configurar`): padaria, salão, barbearia, loja ou outro. O segmento
   liga os módulos certos (agenda só para quem trabalha com hora marcada), cria categorias de produtos, serviços e
   contas e, se quiser, cadastros de exemplo (pães e salgados na padaria, corte e barba na barbearia...)
-- **Configurações** (dono/admin): liga e desliga módulos (produtos, compras, produção, serviços, agenda, financeiro, relatórios),
+- **Configurações** (conforme o acesso): liga e desliga módulos (produtos, compras, produção, serviços, agenda, financeiro, relatórios),
   troca os nomes das telas ("Barbeiros", "Fregueses", "Cabeleireira"...) e gerencia as categorias.
   Tudo que muda por segmento está em `src/lib/segments.ts`
 - **Histórico do cliente**: total gasto, ticket médio, última visita, o que mais leva, compras, atendimentos
@@ -41,16 +40,16 @@ Versão **1.0** em revisão. Use simulação para testes. A emissão fiscal real
   status (agendado, confirmado, atendido, faltou, cancelado), link de confirmação por WhatsApp e
   **"Cobrar no PDV"**, que abre o PDV com cliente e serviços no carrinho e marca o agendamento como atendido
 - **Vendas**: lista com filtro por data e por caixa, total e ticket médio, detalhe e cancelamento com motivo
-- **Financeiro** (dono/admin): contas a pagar e a receber com categoria, fornecedor/cliente, parcelamento
+- **Financeiro** (conforme o acesso): contas a pagar e a receber com categoria, fornecedor/cliente, parcelamento
   ou repetição mensal (conta fixa), baixa rápida ou com juros/desconto, desfazer baixa e **fluxo de caixa**
   diário (vendas + recebidos − pagos, com previsão do que está em aberto e despesas por categoria)
-- **Relatórios de faturamento** (dono/admin): por dia, produto, serviço, profissional e forma de pagamento,
+- **Relatórios de faturamento** (conforme o acesso): por dia, produto, serviço, profissional e forma de pagamento,
   com atalhos de período, comparação com o período anterior e **exportação CSV** (abre no Excel)
-- **Compras e fornecedores** (dono/admin): cadastro de fornecedores, pedido de compra (com frete e desconto
+- **Compras e fornecedores** (conforme o acesso): cadastro de fornecedores, pedido de compra (com frete e desconto
   rateados no custo) e **entrada de mercadoria**, que soma no estoque, recalcula o **custo médio** e gera as
   **contas a pagar** (à vista ou parcelado a cada N dias, ex.: boleto 28/56). Estornar a compra tira do estoque
   e apaga as contas em aberto. "Comprar o que está acabando" monta o pedido com os produtos no estoque mínimo
-- **Estoque** (dono/admin): posição com valor parado em estoque, filtros por categoria/insumo/estoque baixo,
+- **Estoque** (conforme o acesso): posição com valor parado em estoque, filtros por categoria/insumo/estoque baixo,
   **inventário** (contagem física por categoria), **ajuste com motivo** (perda, uso interno, correção, com
   observação obrigatória) e **histórico de movimentações** com saldo depois de cada uma e a origem (venda,
   compra, produção, inventário). O estoque não é mais editado direto no cadastro do produto
@@ -137,7 +136,7 @@ cada pull request.
 - Os preços vêm sempre do cadastro no servidor; o navegador só manda itens e quantidades.
 - A venda **não é bloqueada** se o estoque ficar negativo; o PDV avisa. (Padaria costuma vender antes de lançar a produção.)
 - Troco só sai de pagamento em dinheiro.
-- Cancelar venda: só dono/admin, com motivo, e só enquanto o caixa daquela venda estiver aberto.
+- Cancelar venda: só quem tem esse acesso, com motivo, e só enquanto o caixa daquela venda estiver aberto.
 - Datas e filtros usam o horário de Brasília.
 
 ### Regras da agenda (decisões provisórias)
@@ -166,7 +165,7 @@ cada pull request.
 
 - Custo do produto = custo médio ponderado, atualizado na entrada da compra e na produção. Estornar a compra não volta o custo anterior.
 - Estoque pode ficar negativo (venda e produção não são bloqueadas; a tela avisa).
-- Estoque, compras, produção e custos dependem da permissão da pessoa; estornar produção, ficha técnica e excluir cadastros são só de dono/gerente.
+- Estoque, compras, produção e custos dependem da permissão da pessoa; ficha técnica, estorno de produção e exclusão de cadastros têm acessos próprios.
 - Em **Compras**, abra o pedido e informe a quantidade entregue de cada produto (zero para o que faltou). O valor
   desta entrega inclui frete e desconto proporcionais. A primeira entrada bloqueia edição do pedido. Para terminar,
   lance o saldo numa nova entrega ou escolha **Encerrar saldo sem receber**, que mantém o histórico e as contas já criadas.
@@ -178,14 +177,21 @@ cada pull request.
 
 ### Regras de equipe e nota fiscal (decisões provisórias)
 
-- Gerente faz tudo que o dono faz, menos criar, alterar ou desativar donos. A empresa nunca fica sem um dono ativo.
-- Ninguém desativa o próprio acesso nem muda o próprio papel.
+- O administrador (dono da conta) acessa tudo. A empresa nunca fica sem um administrador ativo, e só um administrador cadastra outro.
+- Quem tem o acesso **Equipe e funções** sem ser administrador só dá acessos que também tem, e não altera, restaura nem
+  desbloqueia quem tem mais acesso do que ele.
+- Enquanto a pessoa usa uma senha provisória, ela não ganha acesso que quem definiu essa senha não tem.
+- Ninguém desativa nem muda o próprio acesso, nem altera a própria função (só o administrador).
+- Editar uma função pode levar a mudança a quem está nela; quem teve os acessos ajustados individualmente não muda.
+  Excluir uma função não muda o acesso de ninguém: as pessoas ficam sem função.
+- Quem era "Gerente" continua com todos os acessos, menos mexer em administradores, até alguém salvar outra escolha.
 - Sem a permissão **Ver o faturamento**, a pessoa só abre as próprias vendas das últimas 24 horas e fecha o caixa "às cegas"
   (conta a gaveta sem ver o valor esperado; a diferença aparece para quem vê o faturamento).
 - Quem cadastra produtos sem **Controlar o estoque** cria o produto zerado, sem informar quantidade.
 - Usuário cadastrado antes das permissões por pessoa (`users.permissions` nulo) mantém o acesso que tinha, até alguém salvar outra escolha.
 - **Ver o faturamento** só lê: emitir, reenviar ou pôr nota em contingência exige **Vender no PDV** ou **Lista de notas fiscais**,
-  e a venda precisa estar ao alcance da pessoa. Só dono/gerente cancela nota. Só o dono liga o ambiente de produção.
+  e a venda precisa estar ao alcance da pessoa. Cancelar nota exige **Cancelar notas fiscais**. Só o administrador liga o ambiente
+  de produção e, com ela ligada, só ele muda a configuração fiscal e o certificado.
 - Cancelar a venda não cancela a nota sozinho (a tela avisa).
 - Número rejeitado pela SEFAZ não é reaproveitado (a próxima tentativa usa o número seguinte); a inutilização
   desses números ainda é manual.

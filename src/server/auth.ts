@@ -12,7 +12,7 @@ import {
   verifySession,
   type SessionPayload,
 } from "@/lib/session";
-import { can, isManager, type Permission } from "@/lib/permissions";
+import { can, type Permission } from "@/lib/permissions";
 import type { User } from "@/db/schema";
 
 export async function hashPassword(password: string) {
@@ -47,7 +47,7 @@ export async function destroySession() {
   store.delete(SESSION_COOKIE);
 }
 
-export type CurrentSession = SessionPayload & { mustChangePassword: boolean; permissions: string[] | null };
+export type CurrentSession = SessionPayload & { mustChangePassword: boolean; permissions: string[] | null; functionId: string | null; functionName: string | null };
 
 /**
  * Sessão atual (ou null). Confere no banco a cada requisição: usuário ativo, mesma empresa e
@@ -62,11 +62,14 @@ export const getSession = cache(async (): Promise<CurrentSession | null> => {
       id: schema.users.id,
       role: schema.users.role,
       permissions: schema.users.permissions,
+      functionId: schema.users.functionId,
+      functionName: schema.jobFunctions.name,
       name: schema.users.name,
       sessionVersion: schema.users.sessionVersion,
       mustChangePassword: schema.users.mustChangePassword,
     })
     .from(schema.users)
+    .leftJoin(schema.jobFunctions, eq(schema.jobFunctions.id, schema.users.functionId))
     .where(
       and(
         eq(schema.users.id, session.userId),
@@ -76,7 +79,7 @@ export const getSession = cache(async (): Promise<CurrentSession | null> => {
     )
     .limit(1);
   if (!user || user.sessionVersion !== session.ver) return null;
-  return { ...session, role: user.role, permissions: user.permissions, name: user.name, mustChangePassword: user.mustChangePassword };
+  return { ...session, role: user.role, permissions: user.permissions, functionId: user.functionId, functionName: user.functionName, name: user.name, mustChangePassword: user.mustChangePassword };
 });
 
 /** Sessão mesmo com a senha provisória pendente. Só para a tela e a ação de criar a senha e para o visual da empresa. */
@@ -123,12 +126,5 @@ export async function companyNames(): Promise<string> {
 export async function requirePermission(permission: Permission): Promise<CurrentSession> {
   const session = await requireSession();
   if (!can(session, permission)) redirect("/painel");
-  return session;
-}
-
-/** Equipe, configurações e o que mais for sempre do dono ou do gerente. Funcionário volta para o painel. */
-export async function requireManager(): Promise<CurrentSession> {
-  const session = await requireSession();
-  if (!isManager(session.role)) redirect("/painel");
   return session;
 }

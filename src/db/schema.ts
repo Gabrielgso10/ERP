@@ -76,6 +76,21 @@ export const companyLogos = pgTable("company_logos", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Funções que a própria empresa cadastra (ex.: "Balconista"), com os acessos que preenchem o cadastro da pessoa. */
+export const jobFunctions = pgTable(
+  "job_functions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    permissions: text("permissions").array().notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("job_functions_name_uq").on(t.companyId, sql`lower(${t.name})`)],
+);
+
 export const users = pgTable(
   "users",
   {
@@ -92,6 +107,8 @@ export const users = pgTable(
      * Nulo = cadastrado antes das permissões por pessoa: mantém o acesso que já tinha.
      */
     permissions: text("permissions").array(),
+    /** Função da pessoa. Só dá nome e preenche: quem vale é `permissions`, que pode ter sido ajustada. */
+    functionId: uuid("function_id").references(() => jobFunctions.id, { onDelete: "set null" }),
     active: boolean("active").notNull().default(true),
     /**
      * Versão da sessão: sobe quando a senha muda, o papel muda ou o usuário é desativado.

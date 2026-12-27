@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, logout, openCashRegister, PASSWORD, selfSignedPfx, signup, uniqueEmail } from "./helpers";
+import { COUNTER_ACCESS, createMember, login, logout, openCashRegister, PASSWORD, selfSignedPfx, signup, uniqueEmail } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -123,13 +123,7 @@ test("homologação com certificado: carrega o emissor real e registra a respost
 test("equipe: funcionário com senha provisória, troca no 1º acesso e não vê gestão", async ({ page }) => {
   await login(page, owner);
   await page.waitForURL("**/painel");
-  await page.goto("/equipe/novo");
-  await page.fill("[name=name]", "Caixa Teste");
-  await page.fill("[name=email]", staff);
-  await page.check("[name=profile][value=atendente]");
-  await page.fill("[name=password]", "provisoria1");
-  await page.getByRole("button", { name: "Cadastrar" }).click();
-  await expect(page.getByText("Acesso criado.")).toBeVisible();
+  await createMember(page, { name: "Caixa Teste", email: staff }, "Balconista", COUNTER_ACCESS);
   await expect(page.getByText("Aguardando 1º acesso")).toBeVisible();
 
   await logout(page);

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requirePermission } from "@/server/auth";
-import { isManager } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";
 import { RowLink } from "@/components/row-link";
@@ -68,7 +68,7 @@ export default async function FiscalDocumentsPage({
       <PageHeader
         title="Notas fiscais"
         actions={
-          isManager(session.role) && (
+          can(session, "configuracoes") && (
             <ButtonLink href="/configuracoes/fiscal" variant="secondary">
               Configurar
             </ButtonLink>

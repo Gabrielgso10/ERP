@@ -3,7 +3,7 @@ import { requirePermission } from "@/server/auth";
 import { getService } from "@/server/services";
 import { categorySuggestions } from "@/server/setup";
 import { Card, PageHeader } from "@/components/ui";
-import { can, isManager } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { formatMoney } from "@/lib/format";
 import { DeleteButton } from "@/components/delete-button";
 import { isUuid } from "@/lib/ids";
@@ -19,7 +19,7 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
 
   return (
     <>
-      <PageHeader title={service.name} actions={isManager(session.role) ? <DeleteButton action={deleteService.bind(null, service.id)} /> : undefined} />
+      <PageHeader title={service.name} actions={can(session, "servicos") && can(session, "excluir") ? <DeleteButton action={deleteService.bind(null, service.id)} /> : undefined} />
       {can(session, "servicos") ? (
         <ServiceForm service={service} categories={categories} />
       ) : (

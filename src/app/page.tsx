@@ -26,7 +26,7 @@ const FEATURES = [
   { icon: Boxes, title: "Estoque e compras", text: "Custo médio, inventário, pedidos e fornecedores" },
   { icon: ChartColumn, title: "Financeiro", text: "Contas a pagar e receber, fluxo de caixa e relatórios com exportação" },
   { icon: FileText, title: "Nota fiscal", text: "NFC-e e NFS-e nacional com emissor próprio, sem tarifa por nota" },
-  { icon: Users, title: "Equipe", text: "Papéis de dono, gerente e funcionário, com acesso pelo celular" },
+  { icon: Users, title: "Equipe", text: "Funções criadas por você, com os acessos de cada pessoa" },
 ];
 
 export default function Home() {

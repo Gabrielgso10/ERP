@@ -1,22 +1,16 @@
 /**
- * Papéis e permissões. Funções puras (usadas no servidor, no menu e nos testes).
+ * Acessos. Funções puras (usadas no servidor, no menu e nos testes).
  *
- * - owner (administrador/dono): tudo, inclusive promover alguém a dono e mexer em outros donos.
- * - admin (gerente): tudo da operação e da gestão (financeiro, compras, equipe), menos mexer em donos.
- * - staff (funcionário): só o que estiver marcado em `users.permissions`. Os tipos prontos (caixa,
- *   estoquista, atendente) são apenas pontos de partida para essa lista.
- *
- * Equipe, configurações, cancelamento de nota e exclusão de cadastros são sempre do dono/gerente.
+ * - owner (administrador): tudo, inclusive cadastrar outro administrador.
+ * - staff: só o que estiver marcado em `users.permissions`. O sistema não traz cargos prontos: a empresa
+ *   cadastra as próprias funções (tabela job_functions), que preenchem essa lista no cadastro da pessoa.
+ * - admin: o antigo "gerente". Não é mais oferecido; quem já era continua com todos os acessos até
+ *   alguém salvar o cadastro dele, quando vira staff com a lista completa.
  */
 export type Role = "owner" | "admin" | "staff";
 
-export const ROLE_LABELS: Record<Role, string> = {
-  owner: "Administrador (dono)",
-  admin: "Gerente",
-  staff: "Funcionário",
-};
-
-export function isManager(role: string): boolean {
+/** Tem todos os acessos sem depender de lista. */
+function hasFullAccess(role: string): boolean {
   return role === "owner" || role === "admin";
 }
 
@@ -24,19 +18,26 @@ export const PERMISSIONS = [
   { key: "vender", group: "Vendas", label: "Vender no PDV", hint: "Bipar ou buscar produtos, receber, emitir a nota e ver as próprias vendas das últimas 24 horas" },
   { key: "caixa", group: "Vendas", label: "Abrir e fechar o caixa", hint: "Abertura, sangria, suprimento e contagem do dinheiro" },
   { key: "cancelar_vendas", group: "Vendas", label: "Cancelar vendas", hint: "Só com o caixa da venda ainda aberto" },
+  { key: "conferir_caixa", group: "Vendas", label: "Corrigir o caixa de outras pessoas", hint: "Desfazer sangria ou suprimento que outra pessoa lançou" },
   { key: "faturamento", group: "Vendas", label: "Ver o faturamento", hint: "Total vendido, vendas de toda a equipe e valores do fechamento de caixa" },
   { key: "clientes", group: "Atendimento", label: "Clientes", hint: "Consultar, cadastrar e alterar" },
   { key: "agenda", group: "Atendimento", label: "Agenda e profissionais", hint: "Marcar, remarcar e editar o expediente" },
+  { key: "comissoes", group: "Atendimento", label: "Definir comissões", hint: "Ver e mudar a comissão no cadastro do profissional" },
   { key: "consulta", group: "Produtos e estoque", label: "Consultar produtos, serviços e preços", hint: "Sem alterar nada" },
   { key: "produtos", group: "Produtos e estoque", label: "Cadastrar e alterar produtos", hint: "Nome, código de barras, preço de venda e estoque mínimo" },
   { key: "servicos", group: "Produtos e estoque", label: "Cadastrar e alterar serviços", hint: "Nome, preço e duração" },
   { key: "estoque", group: "Produtos e estoque", label: "Controlar o estoque", hint: "Quantidades, ajustes, inventário e movimentações" },
   { key: "producao", group: "Produtos e estoque", label: "Registrar produção", hint: "Baixa os insumos e dá entrada no produto pronto" },
+  { key: "ficha_tecnica", group: "Produtos e estoque", label: "Fichas técnicas", hint: "Criar e mudar as receitas usadas na produção" },
+  { key: "excluir", group: "Produtos e estoque", label: "Excluir produtos, serviços e clientes", hint: "E estornar produção, só no que a pessoa já pode cadastrar ou produzir" },
   { key: "custos", group: "Produtos e estoque", label: "Ver custos e margem", hint: "Quanto o produto custa e quanto sobra" },
   { key: "compras", group: "Gestão", label: "Compras e fornecedores", hint: "Pedidos, importação de XML e entrada de mercadoria" },
   { key: "financeiro", group: "Gestão", label: "Financeiro", hint: "Contas a pagar e a receber e fluxo de caixa" },
   { key: "relatorios", group: "Gestão", label: "Relatórios", hint: "Faturamento por período e comissões" },
   { key: "notas", group: "Gestão", label: "Lista de notas fiscais", hint: "Consultar, transmitir pendentes e baixar os XMLs" },
+  { key: "cancelar_notas", group: "Gestão", label: "Cancelar notas fiscais", hint: "E registrar a conferência feita na SEFAZ" },
+  { key: "equipe", group: "Administração", label: "Equipe e funções", hint: "Cadastrar pessoas, restaurar senhas e desbloquear, sem passar dos próprios acessos" },
+  { key: "configuracoes", group: "Administração", label: "Configurações da empresa", hint: "Dados, módulos, aparência e nota fiscal" },
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number]["key"];
@@ -53,6 +54,10 @@ const REQUIRES: Partial<Record<Permission, Permission[]>> = {
   financeiro: ["faturamento"],
   relatorios: ["faturamento"],
   notas: ["faturamento"],
+  conferir_caixa: ["caixa"],
+  comissoes: ["agenda"],
+  ficha_tecnica: ["consulta", "custos", "producao"],
+  cancelar_notas: ["faturamento", "notas"],
 };
 
 /** Descarta o que não existe, completa as dependências e devolve na ordem do cadastro. */
@@ -68,33 +73,9 @@ export function togglePermission(current: readonly Permission[], key: Permission
   return current.filter((k) => k !== key && !REQUIRES[k]?.includes(key));
 }
 
-export type ProfileKey = "caixa" | "estoquista" | "atendente";
-
-export const PROFILES: { key: ProfileKey; label: string; description: string; permissions: Permission[] }[] = [
-  {
-    key: "caixa",
-    label: "Caixa",
-    description: "Bipa os produtos, consulta preços, finaliza a venda e abre e fecha o caixa. Não vê o faturamento.",
-    permissions: ["vender", "caixa", "consulta"],
-  },
-  {
-    key: "estoquista",
-    label: "Estoquista",
-    description: "Cadastra produtos, ajusta quantidades e faz inventário. Não vende nem vê faturamento ou custos.",
-    permissions: ["consulta", "produtos", "estoque"],
-  },
-  {
-    key: "atendente",
-    label: "Atendente",
-    description: "Vende, agenda, atende clientes e vê o faturamento do dia. Não altera cadastros nem vê custos.",
-    permissions: ["vender", "caixa", "faturamento", "clientes", "agenda", "consulta", "producao"],
-  },
-];
-
 /**
  * Funcionário cadastrado antes das permissões por pessoa (`permissions` nulo): continua exatamente com
- * o acesso que tinha, até o dono ou o gerente salvar outra escolha. Fixo de propósito: mudar o tipo
- * pronto "Atendente" não pode mudar o acesso de quem já existe.
+ * o acesso que tinha, até alguém salvar outra escolha.
  */
 export const LEGACY_STAFF_PERMISSIONS: Permission[] = ["vender", "caixa", "faturamento", "clientes", "agenda", "consulta", "producao"];
 
@@ -104,9 +85,14 @@ export function staffPermissions(permissions: readonly string[] | null | undefin
   return permissions ? normalizePermissions(permissions) : LEGACY_STAFF_PERMISSIONS;
 }
 
-/** A pessoa pode fazer isso? Dono e gerente podem tudo. */
+/** Tudo o que a pessoa acessa hoje, qualquer que seja o papel. */
+export function effectivePermissions(who: Access): Permission[] {
+  return hasFullAccess(who.role) ? [...KEYS] : staffPermissions(who.permissions);
+}
+
+/** A pessoa pode fazer isso? */
 export function can(who: Access, permission: Permission): boolean {
-  if (isManager(who.role)) return true;
+  if (hasFullAccess(who.role)) return true;
   return who.role === "staff" && staffPermissions(who.permissions).includes(permission);
 }
 
@@ -131,53 +117,75 @@ export function canOpenSales(who: Access): boolean {
   return can(who, "vender") || can(who, "faturamento");
 }
 
-export function profileOf(permissions: readonly string[]): ProfileKey | null {
-  const mine = normalizePermissions(permissions).join();
-  return PROFILES.find((p) => normalizePermissions(p.permissions).join() === mine)?.key ?? null;
+/** Quem distribui acessos nunca passa do que tem: todos estes estão entre os da pessoa? */
+export function covers(who: Access, permissions: readonly Permission[]): boolean {
+  return permissions.every((p) => can(who, p));
 }
 
-/** Nome do tipo de acesso para mostrar na tela: "Gerente", "Caixa", "Personalizado"... */
-export function accessLabel(who: Access): string {
-  if (who.role !== "staff") return ROLE_LABELS[who.role];
-  const key = profileOf(staffPermissions(who.permissions));
-  return PROFILES.find((p) => p.key === key)?.label ?? "Personalizado";
+export function samePermissions(a: readonly string[], b: readonly string[]): boolean {
+  return normalizePermissions(a).join() === normalizePermissions(b).join();
 }
 
-export type TeamMember = { id: string; role: Role; active: boolean };
+/** Nome do acesso para mostrar na tela: "Administrador", a função da pessoa ou "Sem função". */
+export function accessLabel(who: { role: Role; functionName?: string | null }): string {
+  if (who.role === "owner") return "Administrador";
+  return who.functionName ?? (who.role === "admin" ? "Todos os acessos" : "Sem função");
+}
+
+/** A pessoa está em uma função, mas com acessos diferentes dos dela? */
+export function isAdjusted(who: Access & { functionPermissions?: string[] | null }): boolean {
+  return Boolean(who.functionPermissions) && !samePermissions(effectivePermissions(who), who.functionPermissions!);
+}
+
+export type TeamMember = Access & { id: string; active: boolean };
+type Actor = Access & { id: string };
 
 /**
- * Pode o usuário `actor` alterar (papel, senha, ativo) o usuário `target`?
- * Retorna null se pode, ou a mensagem explicando por que não.
+ * Pode `actor` alterar o acesso, a senha ou o bloqueio de `target`? Retorna null se pode, ou o motivo.
+ * Quem não é administrador só mexe em quem não tem mais acesso do que ele: restaurar a senha de alguém
+ * é o mesmo que poder entrar com os acessos dessa pessoa.
  */
-export function canManageMember(actor: { id: string; role: Role }, target: TeamMember): string | null {
-  if (!isManager(actor.role)) return "Só dono ou gerente gerencia a equipe.";
-  if (target.role === "owner" && actor.role !== "owner") return "Só um dono pode alterar outro dono.";
+export function canManageMember(actor: Actor, target: TeamMember): string | null {
+  if (actor.role === "owner") return null;
+  if (!can(actor, "equipe")) return "Seu acesso não permite gerenciar a equipe.";
+  if (target.role === "owner") return "Só um administrador pode alterar outro administrador.";
+  if (!covers(actor, effectivePermissions(target))) return "Esta pessoa tem acessos que você não tem. Só o administrador pode alterar.";
   return null;
 }
 
 /**
- * Valida uma mudança de papel/ativo considerando a equipe toda: a empresa nunca pode ficar sem
- * um dono ativo, ninguém se desativa nem rebaixa o próprio acesso por engano, e só dono cria dono.
+ * Valida a mudança de acesso considerando a equipe toda: a empresa nunca fica sem administrador ativo,
+ * ninguém muda o próprio acesso e ninguém concede o que não tem.
  */
-export function validateMemberChange(
-  actor: { id: string; role: Role },
-  team: TeamMember[],
-  target: TeamMember,
-  next: { role: Role; active: boolean },
-): string | null {
+export function validateMemberChange(actor: Actor, team: TeamMember[], target: TeamMember, next: Access & { active: boolean }): string | null {
   const base = canManageMember(actor, target);
   if (base) return base;
-  if (next.role === "owner" && actor.role !== "owner") return "Só um dono pode tornar alguém dono.";
+  if (next.role === "owner" && actor.role !== "owner") return "Só um administrador pode cadastrar outro administrador.";
+  if (!covers(actor, effectivePermissions(next))) return BEYOND_OWN_ACCESS;
   if (target.id === actor.id) {
     if (!next.active) return "Você não pode desativar o seu próprio acesso.";
-    if (next.role !== actor.role) return "Você não pode mudar o seu próprio acesso. Peça a outro dono.";
+    if (next.role !== actor.role || !samePermissions(effectivePermissions(next), effectivePermissions(actor))) {
+      return "Você não pode mudar o seu próprio acesso. Peça a outro administrador.";
+    }
   }
   const ownersAfter = team.filter((m) => {
-    const role = m.id === target.id ? next.role : m.role;
-    const active = m.id === target.id ? next.active : m.active;
-    return role === "owner" && active;
+    const after = m.id === target.id ? next : m;
+    return after.role === "owner" && after.active;
   }).length;
-  if (ownersAfter === 0) return "A empresa precisa ter pelo menos um dono ativo.";
+  if (ownersAfter === 0) return "A empresa precisa ter pelo menos um administrador ativo.";
+  return null;
+}
+
+export const BEYOND_OWN_ACCESS = "Você só pode dar acessos que você também tem.";
+
+export type JobFunction = { id: string; name: string; permissions: Permission[] };
+
+/** Pode `actor` alterar ou excluir esta função? A própria função fica de fora: seria mudar o próprio acesso. */
+export function canManageFunction(actor: Access & { functionId?: string | null }, fn: JobFunction): string | null {
+  if (actor.role === "owner") return null;
+  if (!can(actor, "equipe")) return "Seu acesso não permite gerenciar funções.";
+  if (actor.functionId === fn.id) return "Só o administrador altera a sua própria função.";
+  if (!covers(actor, fn.permissions)) return "Esta função tem acessos que você não tem. Só o administrador pode alterar.";
   return null;
 }
 

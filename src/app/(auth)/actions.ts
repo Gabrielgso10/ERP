@@ -78,7 +78,7 @@ export async function loginAction(_prev: FormState, form: FormData): Promise<For
   const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !ok || !user.active) {
     return {
-      message: user && ok && !user.active ? "Seu acesso foi desativado. Fale com o dono da empresa." : "E-mail ou senha incorretos",
+      message: user && ok && !user.active ? "Seu acesso foi desativado. Fale com o administrador da empresa." : "E-mail ou senha incorretos",
       values: withoutPassword(form),
     };
   }

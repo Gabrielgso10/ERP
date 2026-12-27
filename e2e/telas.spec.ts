@@ -36,7 +36,7 @@ async function fits(page: Page, path: string, width: number) {
 const SCREENS = [
   "/painel", "/pdv", "/vendas", "/caixa", "/agenda", "/agenda/novo", "/servicos", "/profissionais", "/producao", "/produtos", "/produtos/novo", "/clientes", "/estoque", "/estoque/movimentacoes",
   "/estoque/inventario", "/compras", "/compras/nova", "/compras/importar", "/fornecedores", "/financeiro", "/financeiro/nova", "/relatorios",
-  "/notas", "/equipe", "/configuracoes", "/configuracoes/fiscal", "/aparelhos", "/conta",
+  "/notas", "/equipe", "/equipe/novo", "/equipe/funcoes", "/equipe/funcoes/nova", "/configuracoes", "/configuracoes/fiscal", "/aparelhos", "/conta",
 ];
 
 test("cadastro grande: listas em páginas, com a busca e os totais do cadastro inteiro", async ({ page }) => {

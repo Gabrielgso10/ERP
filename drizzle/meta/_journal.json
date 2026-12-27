@@ -148,6 +148,13 @@
       "when": 1798402241614,
       "tag": "0020_indices_desempenho",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798404024239,
+      "tag": "0021_funcoes_da_empresa",
+      "breakpoints": true
     }
   ]
 }

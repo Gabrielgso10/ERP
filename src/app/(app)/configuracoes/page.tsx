@@ -1,4 +1,4 @@
-import { getCurrentCompany, requireManager } from "@/server/auth";
+import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { listCategoryRows } from "@/server/setup";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { SetupForm } from "@/components/setup-form";
@@ -11,7 +11,7 @@ import { CategoryManager, SampleDataButton } from "./category-manager";
 export const metadata = { title: "Configurações" };
 
 export default async function SettingsPage() {
-  const session = await requireManager();
+  const session = await requirePermission("configuracoes");
   const company = await getCurrentCompany();
   const categories = await listCategoryRows(session.companyId);
 

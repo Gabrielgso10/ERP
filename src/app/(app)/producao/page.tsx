@@ -3,7 +3,7 @@ import { requirePermission } from "@/server/auth";
 import { listProductions, listRecipes } from "@/server/production";
 import { ButtonLink, Card, EmptyState, PageHeader } from "@/components/ui";
 import { RowLink } from "@/components/row-link";
-import { can, isManager } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { formatPct, margin } from "@/lib/stock";
 
@@ -11,7 +11,7 @@ export const metadata = { title: "Produção" };
 
 export default async function ProductionPage() {
   const session = await requirePermission("producao");
-  const manager = isManager(session.role);
+  const recipeEditor = can(session, "ficha_tecnica");
   const costs = can(session, "custos");
   const [recipes, productions] = await Promise.all([listRecipes(session.companyId), listProductions(session.companyId, 30)]);
 
@@ -22,7 +22,7 @@ export default async function ProductionPage() {
       {recipes.length === 0 ? (
         <EmptyState>
           Nenhum produto com ficha técnica ainda.{" "}
-          {manager && (
+          {recipeEditor && (
             <>
               Abra um produto em{" "}
               <Link href="/produtos" className="text-emerald-700 underline">
@@ -56,7 +56,7 @@ export default async function ProductionPage() {
                 return (
                   <tr key={r.id} className="hover:bg-slate-50">
                     <td data-main className="px-4 py-2">
-                      {manager ? (
+                      {recipeEditor ? (
                         <RowLink href={`/produtos/${r.id}/receita`} className="font-medium text-emerald-700 hover:underline">
                           {r.name}
                         </RowLink>

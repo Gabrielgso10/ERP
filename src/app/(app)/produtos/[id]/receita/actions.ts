@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/server/auth";
+import { can } from "@/lib/permissions";
 import { deleteRecipe, saveRecipe } from "@/server/production";
 import { StockError } from "@/server/stock";
 import type { FormState } from "@/lib/validators";
@@ -10,7 +11,7 @@ import { isUuid } from "@/lib/ids";
 
 export async function saveRecipeAction(productId: string, _prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
-  if (session.role === "staff") return { message: "Só o dono ou um administrador pode mexer na ficha técnica." };
+  if (!can(session, "ficha_tecnica")) return { message: "Seu acesso não permite mexer na ficha técnica." };
   if (!isUuid(productId)) return { message: "Produto não encontrado." };
   let payload: unknown;
   try {
@@ -31,7 +32,7 @@ export async function saveRecipeAction(productId: string, _prev: FormState, form
 
 export async function deleteRecipeAction(productId: string) {
   const session = await requireSession();
-  if (session.role !== "staff" && isUuid(productId)) await deleteRecipe(session.companyId, productId);
+  if (can(session, "ficha_tecnica") && isUuid(productId)) await deleteRecipe(session.companyId, productId);
   revalidatePath("/producao", "layout");
   redirect(`/produtos/${productId}`);
 }

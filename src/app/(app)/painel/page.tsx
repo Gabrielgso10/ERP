@@ -22,7 +22,7 @@ import { ButtonLink, Card, PageHeader, cx } from "@/components/ui";
 import { BarList } from "@/components/period-filter";
 import { RevenueChart } from "@/components/revenue-chart";
 import { groupNav, navFor, segmentTip } from "@/lib/config";
-import { can, canSeeAllProducts, isManager } from "@/lib/permissions";
+import { can, canSeeAllProducts } from "@/lib/permissions";
 import { companyTerms, hasModule } from "@/lib/segments";
 import { birthdayLabel, birthdayMessage, upcomingBirthdays, whatsappLink } from "@/lib/customers";
 import { customersWithBirthday } from "@/server/customer-history";
@@ -97,7 +97,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const { bemvindo } = await searchParams;
   const t = companyTerms(company);
   const has = (m: Parameters<typeof hasModule>[1]) => hasModule(company, m);
-  const manager = isManager(session.role);
+  // Os primeiros passos passam por cadastros, equipe e configurações: só para quem acessa os três.
+  const manager = can(session, "configuracoes") && can(session, "equipe") && can(session, "produtos");
   const finance = can(session, "financeiro") && has("financeiro");
   const revenue = can(session, "faturamento");
   const reports = can(session, "relatorios");
@@ -184,7 +185,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               Ver em Notas fiscais
             </Link>
           ) : (
-            "Avise o dono ou o gerente."
+            "Avise o administrador."
           )}
         </p>
       )}
@@ -196,7 +197,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               Transmitir em Notas fiscais
             </Link>
           ) : (
-            "Avise o dono ou o gerente, ou use Transmitir agora na venda."
+            "Avise o administrador, ou use Transmitir agora na venda."
           )}
         </p>
       )}

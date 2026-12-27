@@ -36,7 +36,7 @@ async function validCustomer(companyId: string, id: string | null) {
 /** Cria (com parcelas/recorrência) ou edita uma conta. */
 export async function saveEntry(id: string | null, _prev: FormState, form: FormData): Promise<FormState> {
   const session = await financeSession();
-  if (!session) return { message: "Só o dono ou um administrador pode mexer no financeiro." };
+  if (!session) return { message: "Seu acesso não permite mexer no financeiro." };
   const values = formToObject(form);
   const parsed = financeEntrySchema.safeParse(values);
   if (!parsed.success) return { errors: zodErrors(parsed.error), values };
@@ -95,7 +95,7 @@ export async function saveEntry(id: string | null, _prev: FormState, form: FormD
 /** Dar baixa: marca como paga/recebida. */
 export async function settleEntry(id: string, _prev: FormState, form: FormData): Promise<FormState> {
   const session = await financeSession();
-  if (!session) return { message: "Só o dono ou um administrador pode mexer no financeiro." };
+  if (!session) return { message: "Seu acesso não permite mexer no financeiro." };
   const values = formToObject(form);
   const parsed = settleSchema.safeParse(values);
   if (!parsed.success) return { errors: zodErrors(parsed.error), values };

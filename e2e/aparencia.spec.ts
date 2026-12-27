@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptConfirm, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
+import { COUNTER_ACCESS, createMember, acceptConfirm, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
 
 const SVG = (color: string) =>
   Buffer.from(
@@ -97,13 +97,7 @@ test("funcionário vê a logo, mas não tem como trocar", async ({ page }) => {
   await page.goto("/configuracoes");
   await page.setInputFiles("input[name=logo]", { name: "logo.svg", mimeType: "image/svg+xml", buffer: SVG("#1d4ed8") });
   await expect(page.getByText(/Logo salva/)).toBeVisible();
-  await page.goto("/equipe/novo");
-  await page.fill("[name=name]", "Caixa Marca");
-  await page.fill("[name=email]", staff);
-  await page.check("[name=profile][value=atendente]");
-  await page.fill("[name=password]", "provisoria1");
-  await page.getByRole("button", { name: "Cadastrar" }).click();
-  await expect(page.getByText("Acesso criado.")).toBeVisible();
+  await createMember(page, { name: "Caixa Marca", email: staff }, "Balconista", COUNTER_ACCESS);
 
   await logout(page);
   await login(page, staff, "provisoria1");

@@ -1,29 +1,31 @@
 import { notFound } from "next/navigation";
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { listAccessEvents } from "@/server/access-events";
+import { listFunctions } from "@/server/functions";
 import { lockedPeople } from "@/server/rate-limit";
 import { listTeam } from "@/server/team";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
-import { accessLabel, canManageMember, staffPermissions } from "@/lib/permissions";
+import { accessLabel, canManageMember, covers, effectivePermissions, isAdjusted } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/format";
 import { EditMemberForm, ResetPasswordForm, UnlockForm } from "../member-form";
 
 export const metadata = { title: "Pessoa da equipe" };
 
 export default async function MemberPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await requireManager();
+  const session = await requirePermission("equipe");
   const { id } = await params;
   const member = (await listTeam(session.companyId)).find((m) => m.id === id);
   if (!member) notFound();
-  const blocked = canManageMember({ id: session.userId, role: session.role }, member);
-  const [locked, events] = await Promise.all([lockedPeople([member]), listAccessEvents(session.companyId, member.id)]);
+  const blocked = canManageMember({ id: session.userId, role: session.role, permissions: session.permissions }, member);
+  const [locked, events, functions] = await Promise.all([lockedPeople([member]), listAccessEvents(session.companyId, member.id), listFunctions(session.companyId)]);
   const isSelf = member.id === session.userId;
 
   return (
     <>
       <PageHeader title={member.name} actions={<ButtonLink href="/equipe" variant="secondary">Voltar</ButtonLink>} />
       <p className="mb-6 text-sm text-slate-500">
-        {member.email} · {accessLabel(member)} · último acesso{" "}
+        {member.email} · {accessLabel(member)}
+        {isAdjusted(member) && " (ajustado)"} · último acesso{" "}
         {member.lastLoginAt ? formatDateTime(member.lastLoginAt) : "nunca"}
       </p>
       {blocked ? (
@@ -37,9 +39,15 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               name: member.name,
               role: member.role,
               active: member.active,
-              permissions: member.role === "staff" ? staffPermissions(member.permissions) : [],
+              functionId: member.functionId,
+              label: accessLabel(member),
+              permissions: member.role === "owner" ? [] : effectivePermissions(member),
             }}
-            canOwner={session.role === "owner"} isSelf={isSelf} />
+            functions={functions.filter((f) => f.id === member.functionId || covers(session, f.permissions))}
+            allowed={effectivePermissions(session)}
+            canOwner={session.role === "owner"}
+            isSelf={isSelf}
+          />
           {!isSelf && (
             <section>
               <h2 className="mb-1 font-semibold">Esqueceu a senha?</h2>
@@ -52,7 +60,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           )}
           {events.length > 0 && (
             <section>
-              <h2 className="mb-2 font-semibold">Histórico de senha e bloqueio</h2>
+              <h2 className="mb-2 font-semibold">Histórico do acesso</h2>
               <ul className="space-y-1 text-sm text-slate-600">
                 {events.map((e) => (
                   <li key={e.id}>

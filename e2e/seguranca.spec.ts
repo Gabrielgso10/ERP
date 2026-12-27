@@ -1,16 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { login, PASSWORD, signup, uniqueEmail } from "./helpers";
+import { createMember, login, PASSWORD, signup, uniqueEmail } from "./helpers";
 
 test("senha provisória não abre nada antes de ser trocada", async ({ page, browser }) => {
   await signup(page, { company: "Padaria Segura", name: "Dona Rita", email: uniqueEmail("rita"), segment: "padaria" });
   const email = uniqueEmail("gerente");
-  await page.goto("/equipe/novo");
-  await page.fill("[name=name]", "Gil Gerente");
-  await page.fill("[name=email]", email);
-  await page.check("[name=profile][value=admin]");
-  await page.fill("[name=password]", "provisoria1");
-  await page.getByRole("button", { name: "Cadastrar" }).click();
-  await expect(page.getByText("Acesso criado.")).toBeVisible();
+  await createMember(page, { name: "Gil Gerente", email }, "Gerente", ["relatorios", "notas", "equipe", "configuracoes"]);
 
   const context = await browser.newContext();
   const other = await context.newPage();

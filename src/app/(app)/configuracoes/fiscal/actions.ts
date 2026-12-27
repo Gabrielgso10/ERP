@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireManager } from "@/server/auth";
+import { requirePermission, type CurrentSession } from "@/server/auth";
 import { encrypt } from "@/server/fiscal/crypto";
 import { readCertificate } from "@/server/fiscal/certificate";
 import { fiscalSettingsSchema } from "@/lib/fiscal/settings-schema";
@@ -12,28 +12,37 @@ import { onlyDigits } from "@/lib/format";
 
 const f = schema.fiscalSettings;
 
+/**
+ * Com a emissão em produção, só o administrador muda a parte fiscal: trocar o certificado ou sair de produção
+ * faz a empresa parar de emitir nota com valor. Vai na própria gravação, então vale mesmo se a produção for ligada no meio.
+ */
+const mayChange = (session: CurrentSession) => (session.role === "owner" ? undefined : ne(f.environment, "producao"));
+const PRODUCTION_LOCKED = "A emissão está em produção. Só o administrador pode mudar a configuração fiscal.";
+
 export async function saveFiscalSettings(_prev: FormState, form: FormData): Promise<FormState> {
-  const session = await requireManager();
+  const session = await requirePermission("configuracoes");
   const values = formToObject(form);
   delete values.csc;
   const parsed = fiscalSettingsSchema.safeParse(formToObject(form));
   if (!parsed.success) return { errors: zodErrors(parsed.error), values };
   const data = parsed.data;
   if (data.environment === "producao" && session.role !== "owner") {
-    return { errors: { environment: "Só o dono pode ligar a emissão em produção." }, values };
+    return { errors: { environment: "Só o administrador pode ligar a emissão em produção." }, values };
   }
   const csc = String(form.get("csc") ?? "").trim();
   const row = { ...data, ...(csc ? { cscEnc: encrypt(csc) } : {}) };
-  await db
+  const saved = await db
     .insert(f)
     .values({ companyId: session.companyId, ...row })
-    .onConflictDoUpdate({ target: f.companyId, set: row });
+    .onConflictDoUpdate({ target: f.companyId, set: row, setWhere: mayChange(session) })
+    .returning({ id: f.companyId });
+  if (!saved.length) return { message: PRODUCTION_LOCKED, values };
   revalidatePath("/configuracoes/fiscal");
   return { ok: true, message: "Configuração fiscal salva." };
 }
 
 export async function uploadCertificate(_prev: FormState, form: FormData): Promise<FormState> {
-  const session = await requireManager();
+  const session = await requirePermission("configuracoes");
   const file = form.get("certificate");
   const password = String(form.get("password") ?? "");
   if (!(file instanceof File) || file.size === 0) return { errors: { certificate: "Escolha o arquivo .pfx" } };
@@ -61,19 +70,21 @@ export async function uploadCertificate(_prev: FormState, form: FormData): Promi
     certSubject: info.subject,
     certValidTo: info.validTo,
   };
-  await db
+  const saved = await db
     .insert(f)
     .values({ companyId: session.companyId, ...row, ...(info.cnpj && !current?.cnpj ? { cnpj: info.cnpj } : {}) })
-    .onConflictDoUpdate({ target: f.companyId, set: row });
+    .onConflictDoUpdate({ target: f.companyId, set: row, setWhere: mayChange(session) })
+    .returning({ id: f.companyId });
+  if (!saved.length) return { message: PRODUCTION_LOCKED };
   revalidatePath("/configuracoes/fiscal");
   return { ok: true, message: `Certificado de ${info.subject} salvo. Vale até ${info.validTo.toLocaleDateString("pt-BR")}.${warn}` };
 }
 
 export async function removeCertificate() {
-  const session = await requireManager();
+  const session = await requirePermission("configuracoes");
   await db
     .update(f)
     .set({ certEnc: null, certPasswordEnc: null, certSubject: null, certValidTo: null, environment: "simulacao" })
-    .where(eq(f.companyId, session.companyId));
+    .where(and(eq(f.companyId, session.companyId), mayChange(session)));
   revalidatePath("/configuracoes/fiscal");
 }

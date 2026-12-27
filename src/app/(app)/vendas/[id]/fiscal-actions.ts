@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireManager, requirePermission, requireSession } from "@/server/auth";
+import { requirePermission, requireSession } from "@/server/auth";
 import {
   cancelDocument,
   contingencyWithNewNumber,
@@ -36,10 +36,10 @@ export async function emitDocumentAction(saleId: string, kind: "nfce" | "nfse"):
   }
 }
 
-/** Cancelar nota: só dono/gerente, com justificativa de 15+ caracteres. */
+/** Cancelar nota: exige a permissão própria e justificativa de 15+ caracteres. */
 export async function cancelDocumentAction(docId: string, saleId: string, _prev: FormState, form: FormData): Promise<FormState> {
   const values = formToObject(form);
-  const session = await requireManager();
+  const session = await requirePermission("cancelar_notas");
   if (!isUuid(docId)) return { message: "Nota não encontrada", values };
   try {
     await cancelDocument(session, docId, values.reason ?? "");
@@ -115,9 +115,9 @@ export async function contingencyNewNumberAction(docId: string): Promise<FormSta
   return run(() => contingencyWithNewNumber(session, docId));
 }
 
-/** Conferência manual registrada pela gestão depois de consultar a chave no portal oficial. */
+/** Conferência manual registrada por quem pode cancelar notas depois de consultar a chave no portal oficial. */
 export async function manualCheckAction(docId: string, saleId: string, _prev: FormState, form: FormData): Promise<FormState> {
-  const session = await requireManager();
+  const session = await requirePermission("cancelar_notas");
   if (!isUuid(docId)) return { message: "Nota não encontrada" };
   const result = String(form.get("result") ?? "");
   const justification = String(form.get("justification") ?? "");

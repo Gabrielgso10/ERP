@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { CategoryKind } from "@/db/schema";
-import { getCurrentCompany, requireManager } from "@/server/auth";
+import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { applySetup, seedSampleData } from "@/server/setup";
 import { isUuid } from "@/lib/ids";
 import { companyModules, normalizeModules, SEGMENT_VALUES, termOverrides, TERM_FIELDS, type Segment } from "@/lib/segments";
@@ -26,7 +26,7 @@ function parseSetup(form: FormData) {
 
 /** Cadastro inicial: grava as escolhas, cria categorias (e exemplos, se pedido) e vai para o painel. */
 export async function finishOnboarding(_prev: FormState, form: FormData): Promise<FormState> {
-  const session = await requireManager();
+  const session = await requirePermission("configuracoes");
   const input = parseSetup(form);
   if (!input) return { message: "Escolha o tipo de negócio" };
   await applySetup(session.companyId, input, { finishOnboarding: true });
@@ -36,7 +36,7 @@ export async function finishOnboarding(_prev: FormState, form: FormData): Promis
 
 /** Configurações: troca segmento, módulos e nomes das telas. */
 export async function saveSettings(_prev: FormState, form: FormData): Promise<FormState> {
-  const session = await requireManager();
+  const session = await requirePermission("configuracoes");
   const input = parseSetup(form);
   if (!input) return { message: "Escolha o tipo de negócio" };
   await applySetup(session.companyId, { ...input, sample: false });
@@ -46,7 +46,7 @@ export async function saveSettings(_prev: FormState, form: FormData): Promise<Fo
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- assinatura exigida pelo useActionState
 export async function loadSampleData(_prev?: FormState): Promise<FormState> {
-  const session = await requireManager();
+  const session = await requirePermission("configuracoes");
   const company = await getCurrentCompany();
   const created = await db.transaction((tx) => seedSampleData(tx, session.companyId, company.segment, companyModules(company)));
   revalidatePath("/", "layout");
@@ -62,7 +62,7 @@ export async function loadSampleData(_prev?: FormState): Promise<FormState> {
 const KINDS: CategoryKind[] = ["produto", "servico", "pagar", "receber"];
 
 export async function addCategory(_prev: FormState, form: FormData): Promise<FormState> {
-  const session = await requireManager();
+  const session = await requirePermission("configuracoes");
   const kind = String(form.get("kind")) as CategoryKind;
   const name = String(form.get("name") ?? "").trim().slice(0, 60);
   if (!KINDS.includes(kind)) return { message: "Tipo inválido" };
@@ -77,7 +77,7 @@ export async function addCategory(_prev: FormState, form: FormData): Promise<For
 }
 
 export async function deleteCategory(id: string) {
-  const session = await requireManager();
+  const session = await requirePermission("configuracoes");
   if (isUuid(id)) {
     await db
       .delete(schema.categories)

@@ -6,7 +6,7 @@ import { requirePermission } from "@/server/auth";
 import { listMovements } from "@/server/stock";
 import { Card, PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
-import { can, isManager } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { formatPct, margin, STOCK_REASON_LABEL } from "@/lib/stock";
 import { isUuid } from "@/lib/ids";
@@ -30,7 +30,7 @@ export default async function ProductionDetailPage({ params, searchParams }: { p
     .where(and(eq(pr.companyId, session.companyId), eq(pr.id, id)));
   if (!row) notFound();
   const x = row.production;
-  const manager = isManager(session.role);
+  const canUndo = can(session, "excluir");
   const costs = can(session, "custos");
   const moves = await listMovements(session.companyId, { productionId: id }, { limit: 200, offset: 0 });
   const mg = margin(row.priceCents, x.unitCostCents);
@@ -41,7 +41,7 @@ export default async function ProductionDetailPage({ params, searchParams }: { p
         title={`Produção nº ${x.number}: ${row.productName}`}
         actions={
           <>
-            {manager && !x.canceledAt && <DeleteButton action={cancelProductionAction.bind(null, x.id)} label="Estornar produção" />}
+            {canUndo && !x.canceledAt && <DeleteButton action={cancelProductionAction.bind(null, x.id)} label="Estornar produção" />}
             <Link href="/producao" className="self-center text-sm text-slate-600 hover:underline">
               ← Produção
             </Link>

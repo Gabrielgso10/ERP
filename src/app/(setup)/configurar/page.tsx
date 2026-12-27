@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentCompany, requireSession } from "@/server/auth";
+import { can } from "@/lib/permissions";
 import { SetupForm } from "@/components/setup-form";
 import { finishOnboarding } from "../../(app)/configuracoes/actions";
 
@@ -9,7 +10,7 @@ export const metadata = { title: "Configurar sua empresa" };
 export default async function OnboardingPage() {
   const session = await requireSession();
   const company = await getCurrentCompany();
-  if (company.onboardedAt || session.role === "staff") redirect("/painel");
+  if (company.onboardedAt || !can(session, "configuracoes")) redirect("/painel");
 
   return (
     <>

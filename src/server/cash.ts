@@ -168,7 +168,7 @@ export async function registerCashMovement(input: {
 
 /**
  * Desfaz uma sangria ou um suprimento do caixa ainda aberto. Fica no histórico como desfeito.
- * Gerente desfaz qualquer um; funcionário só o que ele mesmo lançou.
+ * `manager` (permissão conferir_caixa) desfaz qualquer um; os outros, só o que lançaram.
  */
 export async function cancelCashMovement(input: {
   companyId: string;
@@ -187,7 +187,7 @@ export async function cancelCashMovement(input: {
     if (!mov) return { ok: false, message: "Movimento não encontrado neste caixa." };
     if (mov.canceledAt) return { ok: false, message: "Esse movimento já foi desfeito." };
     if (!input.manager && mov.userId !== input.userId) {
-      return { ok: false, message: "Só o dono, o gerente ou quem lançou pode desfazer." };
+      return { ok: false, message: "Só quem lançou ou quem pode corrigir o caixa dos outros desfaz." };
     }
     if (mov.type === "suprimento") {
       const { expectedCashCents } = await getCashSummary(input.companyId, register.id, tx);
