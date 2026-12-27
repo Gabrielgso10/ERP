@@ -214,6 +214,16 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     autorizacao = async (p) => answer("100", "Autorizado", p, { nProt: "135260000000444" });
     expect((await emit.emitForSale(b.session, b.saleId, "nfce")).status).toBe("autorizado");
 
+    // Em produção a ausência só vale depois de 24 horas.
+    const p = await newSale();
+    autorizacao = fail("ETIMEDOUT");
+    const prod = await emit.emitForSale(p.session, p.saleId, "nfce");
+    await db.update(schema.fiscalDocuments).set({ environment: "producao", createdAt: new Date(Date.now() - 23 * 3600_000) }).where(eq(schema.fiscalDocuments.id, prod.id));
+    await expect(emit.recordManualCheck(owner(p.session), prod.id, { result: "nao_consta", justification })).rejects.toThrow(/24 horas/);
+    await db.update(schema.fiscalDocuments).set({ createdAt: new Date(Date.now() - 25 * 3600_000) }).where(eq(schema.fiscalDocuments.id, prod.id));
+    expect((await emit.recordManualCheck(owner(p.session), prod.id, { result: "nao_consta", justification })).needsCheck).toBe(false);
+    autorizacao = async (pl) => answer("100", "Autorizado", pl, { nProt: "135260000000445" });
+
     // Cancelamento sem confirmação: gestão registra que consta cancelada.
     const c = await newSale();
     const auth = await emit.emitForSale(c.session, c.saleId, "nfce");

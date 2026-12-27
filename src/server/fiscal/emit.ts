@@ -732,6 +732,16 @@ export type ManualCheck =
 
 /** Minutos desde a emissão antes de aceitar "não consta": a consulta pública pode atrasar. */
 export const MIN_MINUTES_NOT_FOUND = 30;
+/**
+ * Em produção a espera para "não consta" na nota incerta é de 24 horas: a ausência na consulta pública
+ * logo depois do envio pode ser atraso, e liberar a venda para outra nota cedo demais arrisca duas notas
+ * autorizadas. Enquanto isso, quem não pode esperar usa a contingência com outro número (procedimento do MOC).
+ */
+export const MIN_HOURS_NOT_FOUND_PRODUCTION = 24;
+
+function notFoundWaitMinutes(doc: Pick<FiscalDocument, "environment">, result: ManualCheck["result"]) {
+  return result === "nao_consta" && doc.environment === "producao" ? MIN_HOURS_NOT_FOUND_PRODUCTION * 60 : MIN_MINUTES_NOT_FOUND;
+}
 
 export function manualCheckOptions(doc: Pick<FiscalDocument, "status" | "needsCheck" | "cancelEvent" | "kind">): ManualCheck["result"][] {
   if (!doc.needsCheck || doc.kind !== "nfce") return [];
@@ -762,9 +772,10 @@ export async function recordManualCheck(session: { companyId: string; userId: st
       : input.result === "cancelamento_nao_registrado"
         ? Date.parse(String((doc.cancelEvent as { data?: string } | null)?.data ?? "")) || Date.now()
         : null;
-  if (since !== null && Date.now() - since < MIN_MINUTES_NOT_FOUND * 60_000) {
+  const wait = notFoundWaitMinutes(doc, input.result);
+  if (since !== null && Date.now() - since < wait * 60_000) {
     throw new FiscalError(
-      `Aguarde ${MIN_MINUTES_NOT_FOUND} minutos desde ${input.result === "nao_consta" ? "a emissão" : "o pedido de cancelamento"} antes de registrar que não consta.`,
+      `Aguarde ${wait >= 60 ? `${wait / 60} horas` : `${wait} minutos`} desde ${input.result === "nao_consta" ? "a emissão" : "o pedido de cancelamento"} antes de registrar que não consta.`,
     );
   }
 
