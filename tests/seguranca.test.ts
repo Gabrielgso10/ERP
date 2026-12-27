@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import forge from "node-forge";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { selfSignedPfx } from "../e2e/helpers";
 import type { FiscalSettings } from "@/db/schema";
 import { contentSecurityPolicy } from "@/lib/csp";
 import { passwordProblem } from "@/lib/permissions";
 import { clientAddress } from "@/lib/rate-limit";
 import { secretProblem } from "@/lib/secrets";
+import { selfSignedPfx } from "./support/certificado";
 
 vi.mock("server-only", () => ({}));
 
@@ -88,6 +88,17 @@ describe("certificado A1", () => {
     const start = Date.now();
     expect(() => readCertificate(heavy, PFX_PASSWORD)).toThrow(/Não foi possível abrir/);
     expect(Date.now() - start).toBeLessThan(2000);
+  });
+
+  it("o limite só vale durante a leitura do certificado, não para o resto do processo", async () => {
+    const { readCertificate } = await import("@/server/fiscal/certificate");
+    const derive = (n: number) => forge.pkcs5.pbkdf2("senha", "sal", n, 16);
+    derive(200_000);
+    readCertificate(selfSignedPfx(CNPJ, PFX_PASSWORD), PFX_PASSWORD);
+    // Leitura que falha também precisa devolver o processo ao normal.
+    expect(() => readCertificate(selfSignedPfx(CNPJ, PFX_PASSWORD), "errada")).toThrow();
+    for (let i = 0; i < 2; i++) expect(derive(200_000)).toHaveLength(16);
+    expect(readCertificate(selfSignedPfx(CNPJ, PFX_PASSWORD), PFX_PASSWORD).cnpj).toBe(CNPJ);
   });
 
   it("carregar o emissor não grava certificado, senha nem CSC em disco", async () => {

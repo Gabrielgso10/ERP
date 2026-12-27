@@ -21,7 +21,7 @@ const LIBRARY_LOG = /^(app|error|http)(\.\d+)?\.jsonl$/;
 export function removeLegacyFiscalLogs() {
   let companies: string[];
   try {
-    companies = readdirSync(root());
+    companies = readdirSync(/* turbopackIgnore: true */ root());
   } catch {
     return; // Ainda não houve emissão real.
   }
@@ -29,7 +29,7 @@ export function removeLegacyFiscalLogs() {
     const dir = path.join(root(), company, "logs");
     let files: string[];
     try {
-      files = readdirSync(dir);
+      files = readdirSync(/* turbopackIgnore: true */ dir);
     } catch {
       continue;
     }

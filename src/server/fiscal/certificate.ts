@@ -8,12 +8,6 @@ export type CertificateInfo = { subject: string; cnpj: string | null; validFrom:
  * todas as empresas. Um A1 normal usa alguns milhares no total; acima do limite o arquivo é recusado.
  */
 const MAX_ITERATIONS = 300_000;
-let spent = 0;
-
-function spend(iterations: number) {
-  spent += iterations;
-  if (!(iterations >= 0) || spent > MAX_ITERATIONS) throw new Error("Certificado com proteção fora do comum.");
-}
 
 type KeyDerivation = (password: unknown, salt: unknown, idOrIterations: number, iterationsOrLength: number, ...rest: unknown[]) => unknown;
 const inner = forge as unknown as {
@@ -21,9 +15,23 @@ const inner = forge as unknown as {
   pkcs12: { generateKey: KeyDerivation };
   pki: { pbe: { generatePkcs12Key: KeyDerivation } };
 };
-const limited = Symbol.for("erp.certificado.limite");
-if (!(limited in inner)) {
-  Object.defineProperty(inner, limited, { value: true });
+/**
+ * `remaining`: voltas que restam na leitura em andamento. Nulo = nenhuma leitura, e os outros usos da
+ * biblioteca seguem sem limite. Fica na própria biblioteca porque o build pode carregar este arquivo mais de uma vez.
+ */
+type Budget = { remaining: number | null };
+const KEY = Symbol.for("erp.certificado.limite");
+const holder = inner as unknown as Record<symbol, Budget | undefined>;
+const budget: Budget = holder[KEY] ?? { remaining: null };
+
+function spend(iterations: number) {
+  if (budget.remaining === null) return;
+  budget.remaining -= iterations;
+  if (!(iterations >= 0) || budget.remaining < 0) throw new Error("Certificado com proteção fora do comum.");
+}
+
+if (!holder[KEY]) {
+  holder[KEY] = budget;
   const { pbkdf2 } = inner.pkcs5;
   inner.pkcs5.pbkdf2 = (password, salt, iterations, ...rest) => (spend(iterations), pbkdf2(password, salt, iterations, ...rest));
   const { generatePkcs12Key } = inner.pki.pbe;
@@ -38,12 +46,15 @@ if (!(limited in inner)) {
  */
 export function readCertificate(pfx: Buffer, password: string): CertificateInfo {
   let p12: forge.pkcs12.Pkcs12Pfx;
-  spent = 0;
+  // A leitura é síncrona: nenhum outro pedido roda entre ligar e desligar o limite.
+  budget.remaining = MAX_ITERATIONS;
   try {
     const asn1 = forge.asn1.fromDer(forge.util.createBuffer(pfx.toString("binary")));
     p12 = forge.pkcs12.pkcs12FromAsn1(asn1, false, password);
   } catch {
     throw new Error("Não foi possível abrir o certificado. Confira a senha e se o arquivo é o .pfx do certificado A1.");
+  } finally {
+    budget.remaining = null;
   }
   const bags = p12.getBags({ bagType: forge.pki.oids.certBag })[forge.pki.oids.certBag] ?? [];
   const keyBags = p12.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[forge.pki.oids.pkcs8ShroudedKeyBag] ?? [];
