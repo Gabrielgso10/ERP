@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import type { Product } from "@/db/schema";
 import { Button, ButtonLink, Field, FormMessage, Input, Select } from "@/components/ui";
+import { setFieldValue, useScanner } from "@/components/use-scanner";
 import { centsToInput } from "@/lib/format";
 import { saveProduct } from "./actions";
 
@@ -16,8 +17,16 @@ export function ProductForm({ product, categories = [], showCost, canSetStock = 
   const [state, action, pending] = useActionState(saveProduct.bind(null, product?.id ?? null), {});
   const v = (k: string, d?: string | number | null) => state.values?.[k] ?? (d == null ? "" : String(d));
   const e = state.errors ?? {};
+  // O código lido entra no campo certo, esteja o cursor onde estiver, e o Enter do leitor não salva o cadastro pela metade.
+  const formRef = useRef<HTMLFormElement>(null);
+  useScanner((code) => {
+    const input = formRef.current?.elements.namedItem(/^\d+$/.test(code) ? "barcode" : "sku");
+    if (!(input instanceof HTMLInputElement)) return;
+    setFieldValue(input, code);
+    input.focus();
+  });
   return (
-    <form action={action} className="grid max-w-3xl content-start gap-4 md:grid-cols-6">
+    <form ref={formRef} action={action} className="grid max-w-3xl content-start gap-4 md:grid-cols-6">
       <div className="md:col-span-6">
         <FormMessage message={state.message} ok={state.ok} />
       </div>

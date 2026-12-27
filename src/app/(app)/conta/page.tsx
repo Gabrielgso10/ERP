@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
-import { Button, Card, PageHeader } from "@/components/ui";
+import { Button, ButtonLink, Card, PageHeader } from "@/components/ui";
 import { accessLabel } from "@/lib/permissions";
 import { ChangePasswordForm, ProfileForm } from "./account-forms";
 import { logoutEverywhere } from "./actions";
@@ -30,6 +30,13 @@ export default async function AccountPage() {
         <Card>
           <h2 className="mb-4 font-semibold">Trocar senha</h2>
           <ChangePasswordForm />
+        </Card>
+        <Card className="lg:col-span-2">
+          <h2 className="mb-1 font-semibold">Impressora, leitor e teclado</h2>
+          <p className="mb-3 text-sm text-slate-500">Conecte e teste os aparelhos ligados a este computador ou celular.</p>
+          <ButtonLink href="/aparelhos" variant="secondary">
+            Abrir Aparelhos
+          </ButtonLink>
         </Card>
         <Card className="lg:col-span-2">
           <h2 className="mb-1 font-semibold">Sair de todos os aparelhos</h2>

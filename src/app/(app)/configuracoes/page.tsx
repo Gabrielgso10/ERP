@@ -24,6 +24,9 @@ export default async function SettingsPage() {
             <ButtonLink href="/configuracoes/fiscal" variant="secondary">
               Nota fiscal
             </ButtonLink>
+            <ButtonLink href="/aparelhos" variant="secondary">
+              Aparelhos
+            </ButtonLink>
             <ButtonLink href="/equipe" variant="secondary">
               Equipe e acessos
             </ButtonLink>

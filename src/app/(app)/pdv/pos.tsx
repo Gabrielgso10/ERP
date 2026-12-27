@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ScanBarcode, ShoppingBasket, X } from "lucide-react";
 import { Button, Card, FormMessage, Input, Select, cx } from "@/components/ui";
+import { getDeviceSettings } from "@/components/device-settings";
+import { useReceiptPrinter } from "@/components/receipt-printer";
+import { errorBeep, useScanner } from "@/components/use-scanner";
 import { formatMoney, formatQuantity, parseMoneyToCents, parseQuantity } from "@/lib/format";
 import {
   PAYMENT_METHODS,
@@ -12,6 +15,9 @@ import {
   validateSale,
   type PaymentMethodValue,
 } from "@/lib/sales";
+import { POS_KEYS } from "@/lib/pos-shortcuts";
+import { findByCode } from "@/lib/scanner";
+import { loadReceipt } from "../vendas/receipt-action";
 import { finalizeSale, type FinalizeResult } from "./actions";
 
 export type PosProduct = {
@@ -54,6 +60,28 @@ const qtyToNumber = (q: string) => Number(parseQuantity(q) ?? 0);
 
 function normalizeName(name: string) {
   return name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+/** Quantidade antes do código ou do nome: "3*7891234567890", "0,5*pão". */
+function splitQuantity(text: string) {
+  const query = text.trim().toLowerCase();
+  const prefix = query.match(/^(\d+(?:[.,]\d{1,3})?)\*(.*)$/);
+  return prefix ? { qty: prefix[1].replace(".", ","), term: prefix[2].trim() } : { qty: "1", term: query };
+}
+
+/** Põe o cursor no campo com o conteúdo selecionado: digitar já substitui. */
+function focusField(el: HTMLInputElement | null | undefined) {
+  el?.focus();
+  el?.select();
+}
+
+/** Dica da tecla de atalho, só onde há mouse (sinal de que também há teclado). */
+function KeyHint({ children }: { children: string }) {
+  return (
+    <kbd aria-hidden className="ml-1.5 hidden rounded border border-current px-1 font-sans text-[10px] font-medium opacity-60 [@media(any-pointer:fine)]:inline">
+      {children}
+    </kbd>
+  );
 }
 
 export function Pos({
@@ -117,11 +145,14 @@ export function Pos({
   const [pending, start] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
 
+  const cartRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const submitting = useRef(false);
+  const focusPayment = useRef(false);
+  const printer = useReceiptPrinter();
+
   // O leitor e a busca por nome compartilham o prefixo de quantidade.
-  const query = search.trim().toLowerCase();
-  const prefix = query.match(/^(\d+(?:[.,]\d{1,3})?)\*(.+)$/);
-  const searchQty = prefix ? prefix[1].replace(".", ",") : "1";
-  const term = prefix ? prefix[2].trim() : query;
+  const { qty: searchQty, term } = splitQuantity(search);
   const results = useMemo(() => {
     if (!term) return catalog.slice(0, 24);
     const nameTerm = normalizeName(term);
@@ -147,16 +178,59 @@ export function Pos({
 
   function onSearchEnter() {
     if (!term) return;
-    const exact = catalog.find((c) => c.codes.includes(term));
+    const exact = findByCode(catalog, term, (c) => c.codes);
     if (exact) return add(exact, searchQty);
     if (results.length === 1) return add(results[0], searchQty);
     setError(results.length === 0 ? "Nenhum item encontrado." : "Mais de um item encontrado: clique no item desejado.");
   }
 
+  // O leitor funciona em qualquer ponto da tela, até na venda concluída (começa a próxima).
+  useScanner((code, { field, before }) => {
+    if (submitting.current) {
+      errorBeep();
+      return;
+    }
+    // "3*" digitado logo antes da leitura pode chegar grudado no código.
+    const read = splitQuantity(code);
+    const item = findByCode(catalog, read.term, (c) => c.codes);
+    if (!item) {
+      errorBeep();
+      setSearch("");
+      setError(`Código ${code} não está cadastrado ou não está à venda.`);
+      return;
+    }
+    if (done) reset();
+    const prefix = field === searchRef.current ? splitQuantity(before) : null;
+    add(item, prefix && !prefix.term ? prefix.qty : read.qty);
+  });
+
   const lines = cart.map((l) => ({ quantity: parseQuantity(l.qty) ?? "0", unitPriceCents: l.priceCents }));
   const discountCents = parseMoneyToCents(discount) ?? 0;
   const paymentInputs = payments.map((p) => ({ method: p.method, amountCents: parseMoneyToCents(p.amount) ?? 0 }));
   const totals = computeTotals(lines, discountCents, paymentInputs);
+
+  // Pagamento escolhido pelo teclado: o valor já fica selecionado para digitar quanto o cliente deu.
+  useEffect(() => {
+    if (!focusPayment.current) return;
+    focusPayment.current = false;
+    const inputs = document.querySelectorAll<HTMLInputElement>("#pdv-pagamento input");
+    focusField(inputs[inputs.length - 1]);
+  }, [payments.length]);
+
+  function payByKey(method: PaymentMethodValue) {
+    if (cart.length === 0) return;
+    if (totals.remainingCents > 0) {
+      focusPayment.current = true;
+      quickPay(method);
+      return;
+    }
+    const i = payments.findIndex((p) => p.method === method);
+    focusField(document.querySelectorAll<HTMLInputElement>("#pdv-pagamento input")[i]);
+  }
+
+  function printReceipt(saleId: string) {
+    return printer.print(() => loadReceipt(saleId));
+  }
 
   function quickPay(method: PaymentMethodValue) {
     const already = paymentInputs.reduce((s, p) => s + p.amountCents, 0);
@@ -174,16 +248,19 @@ export function Pos({
     setNotes("");
     setError(null);
     setDone(null);
+    printer.reset();
     setTimeout(() => searchRef.current?.focus(), 0);
   }
 
   function finish() {
+    if (submitting.current) return;
     if (discount.trim() && parseMoneyToCents(discount) == null) return setError("Desconto inválido.");
     if (payments.some((p) => parseMoneyToCents(p.amount) == null)) return setError("Valor de pagamento inválido.");
     if (cart.some((l) => parseQuantity(l.qty) == null)) return setError("Quantidade inválida.");
     const err = validateSale(lines, discountCents, paymentInputs);
     if (err) return setError(err);
     setError(null);
+    submitting.current = true;
     start(async () => {
       const res = await finalizeSale({
         items: cart.map((l) => ({ kind: l.kind, id: l.id, quantity: parseQuantity(l.qty)! })),
@@ -193,10 +270,53 @@ export function Pos({
         discountCents,
         payments: paymentInputs,
         notes,
+      }).finally(() => {
+        submitting.current = false;
       });
-      if (res.ok) setDone(res);
-      else setError(res.message);
+      if (!res.ok) return setError(res.message);
+      setDone(res);
+      const device = getDeviceSettings();
+      const cash = payments.some((p) => p.method === "dinheiro");
+      if (device.auto) void printer.print(() => loadReceipt(res.id), { cash });
+      else if (device.mode === "direta" && device.drawer && cash) void printer.kickDrawer();
     });
+  }
+
+  const onShortcut = useEffectEvent((e: KeyboardEvent) => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || document.querySelector("dialog[open]")) return;
+    const key = (Object.keys(POS_KEYS) as (keyof typeof POS_KEYS)[]).find((k) => POS_KEYS[k] === e.key);
+    if (!key) return;
+    // Várias dessas teclas têm função no navegador (F3 localiza, F6 vai para o endereço).
+    e.preventDefault();
+    if (e.repeat || submitting.current) return;
+    if (done) {
+      if (key === "search") reset();
+      if (key === "finish" && printer.state.status !== "printing") void printReceipt(done.id);
+      return;
+    }
+    if (key === "search") focusField(searchRef.current);
+    else if (key === "quantity") focusField([...(cartRef.current?.querySelectorAll("input") ?? [])].at(-1));
+    else if (key === "discount") focusField(document.querySelector<HTMLInputElement>("#pdv-carrinho [name=discount]"));
+    else if (key === "finish") finish();
+    else payByKey(key);
+  });
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => onShortcut(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+
+  /** Setas andam pela grade de produtos; subir da primeira linha volta para a busca. */
+  function onResultsKey(e: ReactKeyboardEvent) {
+    const buttons = [...(resultsRef.current?.querySelectorAll("button") ?? [])];
+    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (i < 0) return;
+    const columns = buttons.filter((b) => b.offsetTop === buttons[0].offsetTop).length;
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    if (e.key === "ArrowUp" && i < columns) focusField(searchRef.current);
+    else buttons[i + step]?.focus();
   }
 
   if (done) {
@@ -231,6 +351,12 @@ export function Pos({
               {f.kind === "nfce" ? "NFC-e" : "NFS-e"}: {f.ok ? "emitida" : f.message}
             </p>
           ))}
+          {printer.state.status === "error" && (
+            <div className="mb-3 text-left">
+              <FormMessage message={printer.state.message} />
+            </div>
+          )}
+          <FormMessage message={error ?? undefined} />
           <div className="flex flex-wrap justify-center gap-2 pt-2 pb-4">
             {linked && (
               <Link href="/agenda" className="btn-secondary">
@@ -239,20 +365,23 @@ export function Pos({
             )}
             <Button onClick={reset} autoFocus>
               Nova venda
+              <KeyHint>{POS_KEYS.search}</KeyHint>
             </Button>
             <Link href={`/vendas/${done.id}`} className="btn-secondary">
               Ver venda
             </Link>
-            <a
-              href={`/vendas/${done.id}/cupom`}
-              target="_blank"
-              rel="noreferrer"
-              className="btn-secondary"
+            <Button
+              variant="secondary"
+              aria-keyshortcuts={POS_KEYS.finish}
+              disabled={printer.state.status === "printing"}
+              onClick={() => void printReceipt(done.id)}
             >
-              Imprimir cupom
-            </a>
+              {printer.state.status === "printing" ? "Imprimindo..." : printer.state.status === "sent" ? "Imprimir de novo" : "Imprimir cupom"}
+              <KeyHint>{POS_KEYS.finish}</KeyHint>
+            </Button>
           </div>
         </div>
+        {printer.sheet}
       </div>
     );
   }
@@ -289,6 +418,7 @@ export function Pos({
             ref={searchRef}
             name="search"
             autoFocus
+            aria-keyshortcuts={POS_KEYS.search}
             autoComplete="off"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -296,7 +426,10 @@ export function Pos({
               if (e.key === "Enter") {
                 e.preventDefault();
                 onSearchEnter();
-              }
+              } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                resultsRef.current?.querySelector("button")?.focus();
+              } else if (e.key === "Escape") setSearch("");
             }}
             placeholder="Buscar produto ou serviço, ou ler código de barras (ex.: 3*pão ou 3*7891234567890)"
             className="w-full py-3 pl-11 text-base"
@@ -305,7 +438,7 @@ export function Pos({
         {results.length === 0 ? (
           <p className="text-sm text-slate-500">Nenhum item encontrado.</p>
         ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div ref={resultsRef} onKeyDown={onResultsKey} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {results.map((item) => {
               const inCart = cart.find((l) => l.key === item.key);
               return (
@@ -361,7 +494,7 @@ export function Pos({
             </button>
           </div>
         )}
-        <div>
+        <div ref={cartRef}>
           <h2 className="mb-2 font-semibold">Itens</h2>
           {cart.length === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
@@ -389,6 +522,7 @@ export function Pos({
                       inputMode="decimal"
                       value={l.qty}
                       onChange={(e) => setCart((prev) => prev.map((x) => (x.key === l.key ? { ...x, qty: e.target.value } : x)))}
+                      onKeyDown={(e) => e.key === "Enter" && focusField(searchRef.current)}
                       className={cx(
                         "w-16 rounded-md border px-2 py-1 text-right tabular-nums outline-none focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/15",
                         parseQuantity(l.qty) == null || q <= 0 ? "border-red-400" : "border-slate-300",
@@ -472,10 +606,12 @@ export function Pos({
                 key={m.value}
                 type="button"
                 disabled={cart.length === 0}
+                aria-keyshortcuts={m.value === "outro" ? undefined : POS_KEYS[m.value]}
                 onClick={() => quickPay(m.value)}
                 className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm hover:border-emerald-500 hover:bg-emerald-50 active:scale-95 disabled:opacity-50"
               >
                 + {m.label}
+                {m.value !== "outro" && <KeyHint>{POS_KEYS[m.value]}</KeyHint>}
               </button>
             ))}
           </div>
@@ -500,6 +636,7 @@ export function Pos({
                 inputMode="decimal"
                 value={p.amount}
                 onChange={(e) => setPayments((prev) => prev.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))}
+                onKeyDown={(e) => e.key === "Enter" && finish()}
                 className="w-28 text-right"
               />
               <button
@@ -534,8 +671,9 @@ export function Pos({
 
         <FormMessage message={error ?? undefined} />
         <div className="flex gap-2">
-          <Button type="button" onClick={finish} disabled={pending || cart.length === 0} className="flex-1 py-3 text-base">
+          <Button type="button" onClick={finish} aria-keyshortcuts={POS_KEYS.finish} disabled={pending || cart.length === 0} className="flex-1 py-3 text-base">
             {pending ? "Registrando..." : "Finalizar venda"}
+            <KeyHint>{POS_KEYS.finish}</KeyHint>
           </Button>
           <Button type="button" variant="secondary" onClick={reset} disabled={pending}>
             Limpar

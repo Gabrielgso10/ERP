@@ -3,10 +3,12 @@
 import { useActionState, useMemo, useState } from "react";
 import { Button, ButtonLink, Card, Field, FormMessage, Input, Select, Textarea } from "@/components/ui";
 import { centsToInput, formatMoney, formatQuantity, parseMoneyToCents, parseQuantity } from "@/lib/format";
+import { errorBeep, useScanner } from "@/components/use-scanner";
+import { findByCode } from "@/lib/scanner";
 import { lineCents } from "@/lib/stock";
 import { savePurchaseAction } from "./actions";
 
-export type PurchaseProduct = { id: string; name: string; unit: string; costCents: number; lastCostCents: number | null; stockQty: string; sellable: boolean };
+export type PurchaseProduct = { id: string; name: string; unit: string; costCents: number; lastCostCents: number | null; stockQty: string; sellable: boolean; sku: string | null; barcode: string | null };
 type Row = { key: number; productId: string; quantity: string; unitCost: string };
 export type PurchaseFormInitial = {
   supplierId: string;
@@ -56,6 +58,25 @@ export function PurchaseForm({
     setNextKey((k) => k + 1);
   };
 
+  const [unknown, setUnknown] = useState<string | null>(null);
+  // Ler o código soma 1 no produto que já está no pedido ou acrescenta uma linha.
+  useScanner((code) => {
+    const p = findByCode(products, code, (x) => [x.barcode, x.sku]);
+    setUnknown(p ? null : `Código ${code} não está cadastrado.`);
+    if (!p) return errorBeep();
+    setRows((rs) => {
+      const found = rs.find((r) => r.productId === p.id);
+      if (found) {
+        const quantity = String(Number(parseQuantity(found.quantity) ?? 0) + 1).replace(".", ",");
+        return rs.map((r) => (r === found ? { ...r, quantity } : r));
+      }
+      const filled = { productId: p.id, quantity: "1", unitCost: centsToInput(p.lastCostCents ?? p.costCents) };
+      const empty = rs.find((r) => !r.productId);
+      return empty ? rs.map((r) => (r === empty ? { ...r, ...filled } : r)) : [...rs, { key: nextKey, ...filled }];
+    });
+    setNextKey((k) => k + 1);
+  });
+
   const lineTotal = (r: Row) => {
     const q = parseQuantity(r.quantity);
     const c = parseMoneyToCents(r.unitCost);
@@ -84,6 +105,7 @@ export function PurchaseForm({
     <form action={action} className="max-w-5xl space-y-6">
       <input type="hidden" name="payload" value={payload} />
       <FormMessage message={state.message} ok={state.ok} />
+      <FormMessage message={unknown ?? undefined} />
       <div className="grid gap-4 md:grid-cols-6">
         <Field label="Fornecedor" name="supplierId" hint={suppliers.length ? undefined : "Cadastre em Fornecedores"} className="md:col-span-3">
           <Select name="supplierId" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>

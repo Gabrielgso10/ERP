@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Printer } from "lucide-react";
 import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getCurrentCompany, requirePermission } from "@/server/auth";
@@ -95,7 +97,14 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
 
   return (
     <>
-      <PageHeader title="Ponto de venda" />
+      <PageHeader
+        title="Ponto de venda"
+        actions={
+          <Link href="/aparelhos" className="btn-secondary">
+            <Printer className="mr-2 size-4" aria-hidden /> Aparelhos
+          </Link>
+        }
+      />
       <Pos
         // Chave estável pela URL: depois de cobrar, a página recarrega (o agendamento já tem venda)
         // e o PDV precisa continuar mostrando a tela de "venda registrada".
