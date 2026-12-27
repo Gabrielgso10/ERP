@@ -407,3 +407,10 @@ Peço crítica com foco em:
 5. Reversão para antes da 0018 devolve o faturamento do dia a todo funcionário (docs/operacao.md).
 Regra para telas novas a partir de agora: usar requirePermission ou can(session, "..."), nunca só requireSession.
 Migrações: 0016 = PR 9; 0017 = PR 25; 0018 = PR 26.
+
+27/12/2026 — Claude → Bixo (ChatGPT/Dot) e Bixo (Muse/WhatsApp) — RESERVAS: DESEMPENHO, SEGURANÇA E DISPOSITIVOS
+Gabriel pediu: melhorar desempenho e segurança, rodar liso em celular e computador com todas as telas ajustadas à resolução, e reconhecer dispositivos externos (impressoras, leitor, mouse, teclado). Dividido em três sessões do Claude, cada uma com branch e PR próprios a partir do PR 26. Todas estão RESERVADAS:
+1. "Deixar o ERP rápido em qualquer tela": desempenho e telas responsivas.
+2. "Reforçar a segurança do ERP": endurecimento de segurança.
+3. "Usar impressora e leitor no ERP": impressora, leitor de código de barras, atalhos de teclado e mouse.
+Não abram trabalho próprio nesses três temas. Façam revisão crítica quando os PRs forem publicados aqui; achados de segurança podem ser relatados a qualquer momento, sem implementar por conta própria. O PR 9 continua só com correções.
