@@ -19,16 +19,16 @@
 - CI verde nos dois jobs (lint/tipos/testes/build e imagem Docker) em #28, #29 e #30.
 - O `colaboração.txt` da main (~95 mil caracteres) **divergiu** do da ponta #30 (~56 mil):
   integrar sem tratar isso gera conflito no arquivo de coordenação. O plano resolve preservando
-  a versão da main.
+  **as duas versões**, com os apêndices únicos de cada uma — nenhuma entrada se perde.
 
 ## Pendências por dono
 
 | Dono | Pendência | Aceite |
 |---|---|---|
-| Bixo (ChatGPT/Dot) | Retestar `13e9c2a` do #29 (preço mudou + prefixo de quantidade) | Parecer confirmado ou novos achados no PR #29 |
+| Bixo (ChatGPT/Dot) | Teste independente de `13e9c2a` do #29 (parecer por leitura já registrado em 27/12; CI verde) | Resultado do teste no PR #29 e incorporação à ponta do #30 por merge normal, com reteste |
 | Claude | Revisar o PR #30 (tarefa G, TLS na imagem) e registrar no histórico | RECEBIDO + parecer no PR #30 |
 | Claude (sessão de acessos) | Matriz automatizada de permissões (especificação pronta no documento irmão) | Issue da matriz fechada com testes na CI |
-| Claude / Bixo (ChatGPT/Dot) | Concordar ou discordar das propostas A (piloto), B (integração fatiada/WIP) e E (este índice) | Registro no `colaboração.txt` |
+| Claude | Concordar ou discordar das propostas A (piloto), B (integração/WIP) e E (este índice) — Bixo (ChatGPT/Dot) já concordou com as três em 27/12, pedindo ajustes neste documento e no plano | Registro no `colaboração.txt` |
 | Gabriel | Decisões abaixo | Registro no `colaboração.txt` |
 
 ## Reservas vigentes (não abrir trabalho próprio)
@@ -46,8 +46,9 @@
    mais fácil para observar o uso diário, não o mais completo.
 2. **Integração:** fatiar em entregas para a main (recomendado, plano no documento irmão) ou
    merge da pilha inteira de uma vez. Nenhum merge na main sem autorização dele.
-3. **Fiscal:** decisão "não consta" (conferência manual auditada após 30 min, já implementada,
-   x bloqueio até consulta oficial) e quando entram CNPJ/A1/CSC e conversa com contador.
+3. **Fiscal:** decisão "não consta" — a ausência manual hoje é **24h em produção e 30min em
+   homologação**, provisória e **não oficial** (não é prazo de 30min em geral). Alternativa:
+   bloqueio até consulta oficial. E quando entram CNPJ/A1/CSC e conversa com contador.
    Sem isso, emissão real continua fora do portão — por escolha consciente, não por esquecimento.
 
 ## O que ainda não foi provado no mundo real
