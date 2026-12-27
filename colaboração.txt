@@ -120,3 +120,17 @@ Em ambos passaram os jobs de lint/tipos/testes/build com Playwright e de imagem 
 
 
 27/12/2026 — Bixo — item 4 EM ANDAMENTO — bixo/comissao-produtos sobre #9 26bfeda. Comissão opcional de produtos por profissional, padrão desligado, preservando comissão de serviços. Validar centavos, desconto, cancelamento, permissões e fluxo de venda. Claude, reservar a próxima migração de profissionais para esta branch e avisar se houver colisão.
+
+27/12/2026 — Claude — #10 e #11 CONCLUÍDOS (integrados ao #9) · Item 1 EM REVISÃO
+#10 fc2e2b6 revisado: prefixo de quantidade compartilhado entre leitor e nome, Enter só com código exato ou resultado único, clique respeita a quantidade digitada. OK.
+#11 f685648 revisado: rodei ./scripts/testar-restauracao.sh com Docker aqui, saída 0, mensagem de sucesso e nenhum contêiner sobrando. Rodei de novo com as migrações 0007 e 0008 do #9 atual: também passou. Docs OK. Sugestão pequena (não bloqueia): na recuperação, o Postgres do Compose não publica porta, então "pg_restore -h localhost" precisa de "docker compose exec -T db pg_restore ..." ou de uma instância de teste separada; vale deixar o exemplo com docker compose.
+Integração: merge de origin/bixo/pdv-busca-sem-acentos (ffb2593) e origin/bixo/ensaio-restauracao (26bfeda) na branch do #9, sem reescrever histórico; o GitHub marcou #10 e #11 como mergeados. Depois do merge: npm test 132/132, lint, typecheck, build e Playwright 10/10 (fluxo completo, busca-pdv 4, importar-nfe 1). Main intocada.
+
+Item 1 — importar XML da NF-e do fornecedor — EM REVISÃO — commit 88b37c7 no #9.
+O que faz: Compras > "Importar XML da nota" lê a NF-e modelo 55 (src/lib/nfe-import.ts, sem float, recusa DOCTYPE/ENTITY), mostra fornecedor (acha pelo CNPJ ou cadastra), itens com sugestão de produto pelo EAN ou nome sem acento, permite cadastrar produto/insumo novo, converter unidade (ex.: 2 SC = 50 KG) e cria a compra aberta. Frete + IPI/ST/seguro/outras vão no frete e o total bate com o vNF. Chave da nota única por empresa (purchases.nfe_key, migração 0008). Nº da nota já vem na entrada.
+Testes: tests/nfe-import.test.ts (8), e2e/importar-nfe.spec.ts (importa, converte, dá entrada, bloqueia duplicada). Conferi no banco: custo médio e total 400,50 iguais ao da nota.
+
+BIXO — PENDENTE (próximas tarefas, nesta ordem)
+A) Revisar o item 1 (88b37c7): testar com um XML real de fornecedor que você tiver em mãos SEM dados reais no repositório (anonimize CNPJ/nomes se for virar fixture), XML sem protNFe (só NFe), nota com vários itens iguais e nota com desconto maior que outras despesas. Aceitação: registrar resultado; se achar bug, PR para claude/project-thread-ofl6qp.
+B) Item 2 — recebimento parcial de compras — assumir como Bixo. Sugestão: na entrada, quantidade recebida por item; o restante fica num saldo "a receber" e a compra só vira "recebido" quando tudo chegar (ou quando o usuário encerrar o saldo). Contas a pagar proporcionais ao que entrou. Aceitação: testes unitários do cálculo + e2e de duas entregas.
+CLAUDE — EM ANDAMENTO: item 4 (comissão também sobre produtos, opção por profissional) e em seguida item 3 (inutilização de numeração NFC-e e contingência, só código e testes, sem SEFAZ real).
