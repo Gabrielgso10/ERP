@@ -361,6 +361,7 @@ export const sales = pgTable(
     index("sales_company_created_idx").on(t.companyId, t.createdAt),
     index("sales_register_idx").on(t.cashRegisterId),
     index("sales_professional_idx").on(t.companyId, t.professionalId),
+    index("sales_customer_idx").on(t.customerId, t.createdAt).where(sql`customer_id is not null`),
   ],
 );
 
@@ -441,6 +442,10 @@ export const stockMovements = pgTable(
   (t) => [
     index("stock_movements_product_idx").on(t.companyId, t.productId, t.createdAt),
     index("stock_movements_company_idx").on(t.companyId, t.createdAt),
+    // Parciais: só as linhas que têm a origem ocupam espaço.
+    index("stock_movements_sale_idx").on(t.saleId).where(sql`sale_id is not null`),
+    index("stock_movements_purchase_idx").on(t.purchaseId).where(sql`purchase_id is not null`),
+    index("stock_movements_production_idx").on(t.productionId).where(sql`production_id is not null`),
   ],
 );
 

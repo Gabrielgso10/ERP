@@ -141,6 +141,13 @@
       "when": 1798401095935,
       "tag": "0019_politica_de_senha",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798402241614,
+      "tag": "0020_indices_desempenho",
+      "breakpoints": true
     }
   ]
 }

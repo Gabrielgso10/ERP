@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireManager } from "@/server/auth";
 import { lockedPeople } from "@/server/rate-limit";
 import { listTeam } from "@/server/team";
