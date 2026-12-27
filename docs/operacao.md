@@ -19,30 +19,46 @@ Guarde as três chaves num gerenciador de senhas. Sem o `FISCAL_SECRET`, um back
 Cada atualização é feita a partir de um commit identificado (SHA) cuja CI passou. Registre o SHA, a data e quem
 executou.
 
-1. **Antes:** confira se a CI do SHA está verde (lint, tipos, testes, testes de banco, e2e e imagem Docker).
-2. **Backup imediato**, além do diário:
+1. **Antes:** confira se a CI do SHA está verde (lint, tipos, testes, testes de banco, e2e e imagem Docker) e se o
+   SHA traz migração nova em `drizzle/` (isso decide a reversão, etapa 7).
+2. **Notas pendentes:** em **Notas fiscais**, não atualize com nota "a conferir", envio em andamento ou cancelamento
+   aguardando resposta. Resolva ou espere antes. Avise a equipe e escolha um horário sem vendas.
+3. **Pare as escritas** para o banco e o volume fiscal ficarem no mesmo ponto:
    ```bash
-   docker compose -f docker-compose.prod.yml exec -T db pg_dump -U erp -d erp -Fc > backups/antes-SHA.dump
-   docker run --rm -v erp_fiscal-data:/d -v "$PWD/backups":/b alpine tar czf /b/fiscal-antes-SHA.tgz -C /d .
+   docker compose -f docker-compose.prod.yml stop app
    ```
+4. **Backup imediato**, além do diário. Descubra o volume real montado em `/app/data/fiscal` (não presuma o nome:
+   um nome errado faz o Docker criar um volume vazio e o `tar` sai "válido" sem nada dentro):
+   ```bash
+   APP=$(docker compose -f docker-compose.prod.yml ps -aq app)
+   VOL=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/data/fiscal"}}{{.Name}}{{end}}{{end}}' "$APP")
+   test -n "$VOL" && docker volume inspect "$VOL" >/dev/null || { echo "volume fiscal não encontrado"; exit 1; }
+   docker compose -f docker-compose.prod.yml exec -T db pg_dump -U erp -d erp -Fc > backups/antes-SHA.dump
+   docker run --rm -v "$VOL":/d:ro -v "$PWD/backups":/b alpine tar czf /b/fiscal-antes-SHA.tgz -C /d .
+   pg_restore --list backups/antes-SHA.dump > /dev/null && tar tzf backups/fiscal-antes-SHA.tgz | head
+   sha256sum backups/antes-SHA.dump backups/fiscal-antes-SHA.tgz > backups/antes-SHA.sha256
+   ```
+   O `tar tzf` deve listar as pastas das empresas (`autorizados`, `retornos`, `logs`) se já houve envio real.
    Confirme que as três chaves do `.env` (`POSTGRES_PASSWORD`, `AUTH_SECRET`, `FISCAL_SECRET`) estão no gerenciador
-   de senhas. O nome do volume pode variar com o nome da pasta (`docker volume ls`).
-3. **Notas pendentes:** em **Notas fiscais**, não atualize com nota "a conferir", envio em andamento ou cancelamento
-   aguardando resposta. Resolva ou espere antes.
-4. **Atualizar:**
+   de senhas. Copie os três arquivos para fora do servidor. Na primeira atualização com dados reais, faça antes o
+   ensaio de "Recuperação de uma cópia autorizada" com esse backup.
+5. **Atualizar:**
    ```bash
    cd ERP && git fetch && git checkout SHA
    docker compose -f docker-compose.prod.yml up -d --build
    ```
    As migrações rodam sozinhas antes do app subir; o app só recebe tráfego depois do healthcheck (`/api/health`).
-5. **Smoke test** (2 minutos): `/api/health` responde `{"ok":true}`; entrar como dono; abrir Painel, PDV, Vendas,
+6. **Smoke test** (2 minutos): `/api/health` responde `{"ok":true}`; entrar como dono; abrir Painel, PDV, Vendas,
    Notas fiscais e Caixa; fazer uma venda de teste numa empresa de demonstração em **Simulação** e cancelá-la.
-6. **Reversão:** volte o código para o SHA anterior e rode o mesmo `up -d --build`. As migrações 0012–0016 só
-   acrescentam colunas (`needs_check`, `sending_until`, `cancel_event`, `check_log`, comissão da venda, movimento de caixa desfeito), então o
-   código anterior continua abrindo o banco. **Não** volte para uma versão anterior à 0012 se houver nota "a conferir"
-   ou cancelamento pendente: essa versão ignora essas marcas e pode emitir outro número para a mesma venda.
-   Restaurar o backup da etapa 2 só em último caso, numa base nova (veja "Recuperação"), porque apaga as vendas
-   feitas depois dele.
+7. **Reversão.** Coluna nova não quebra o código antigo, mas o código antigo **ignora** o que ela guarda. Por isso:
+   - Se o SHA novo **não** trouxe migração, volte para o SHA anterior e rode o mesmo `up -d --build`.
+   - Se trouxe, prefira **corrigir para a frente** (novo SHA com a correção). Só volte se o SHA anterior for
+     comprovadamente compatível com o que já foi gravado. Exemplos do que se perde ao voltar:
+     antes da 0016, sangria desfeita volta a contar no esperado da gaveta; antes da 0015, o relatório perde a
+     comissão gravada na venda; antes da 0013, cancelamento fiscal pendente é ignorado; antes da 0012, nota
+     "a conferir" é ignorada e pode sair outro número para a mesma venda.
+   - **Nunca** restaure o backup por cima da base em uso. Restaure numa base nova (veja "Recuperação"), confira e só
+     então planeje a troca, sabendo que apaga o que foi gravado depois do backup.
 
 Migrações atuais: `drizzle/0000` a `drizzle/0016` (0016: desfazer sangria/suprimento, aditiva). Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
 

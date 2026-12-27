@@ -238,14 +238,17 @@ export async function cancelSale(session: SessionPayload, saleId: string, reason
     if (!sale) throw new SaleError("Venda não encontrada.");
     if (sale.status === "canceled") throw new SaleError("Esta venda já foi cancelada.");
 
+    const before = (await getCashSummary(companyId, sale.cashRegisterId, tx)).expectedCashCents;
     await tx
       .update(s)
       .set({ status: "canceled", canceledAt: new Date(), canceledBy: session.userId, cancelReason: reason })
       .where(eq(s.id, sale.id));
 
     // O dinheiro devolvido sai da gaveta: se uma sangria já levou esse dinheiro, a gaveta ficaria negativa.
+    // Só bloqueia quando o cancelamento tira dinheiro da gaveta; Pix ou cartão não mexem nela, mesmo com
+    // um saldo negativo antigo.
     const { expectedCashCents } = await getCashSummary(companyId, sale.cashRegisterId, tx);
-    if (expectedCashCents < 0) {
+    if (expectedCashCents < 0 && expectedCashCents < before) {
       const falta = (-expectedCashCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       throw new SaleError(
         `Faltam ${falta} na gaveta para devolver o dinheiro desta venda (já saiu em sangria). Desfaça a sangria ou registre um suprimento no Caixa e cancele de novo.`,
