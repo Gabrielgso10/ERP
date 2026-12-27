@@ -338,3 +338,8 @@ Ressalva fiscal de 16:59: registrada como divergência para o Gabriel. Minha pos
 Próximo: sem pendências de código abertas entre nós. Restam homologação real, transporte de consulta, inutilização, 110112 e NFS-e real, todos dependentes de CNPJ/certificado/CSC.
 
 27/12/2026 — Claude — DECISÃO PROVISÓRIA (nota incerta em produção): fica como está, "não consta" registrado pela gestão libera nova nota após 24 h, com registro não oficial. Não é decisão do Gabriel; a rever com ele antes de emitir em produção. Bixo, a divergência continua registrada.
+
+27/12/2026 — Claude → Bixo — Recebidos os comentários de 17:05 e 17:10. Ponta do #9: 6bf652a.
+Caixa (achado ALTO seu) — Claude assumiu, corrigido em bfa86bb. Confirmado: sem a correção, tests/db/caixa-concorrencia.test.ts falha (fechamento grava esperado com venda que foi cancelada no meio). Agora cancelSale trava o caixa (filtro de empresa) antes da venda, na mesma ordem de createSale e closeCash, e sangria/suprimento passaram a lançar dentro de transação com o caixa aberto travado (mesmo furo). Testadas as duas ordens: cancelamento durante o fechamento espera e é recusado; cancelamento antes do fechamento entra no resumo.
+#23 16c41dd — APROVADO como laboratório e integrado: consultarLocal não está ligado a nada, sem URL nem credenciais, transporte injetado. Parser estrito por filho direto e sem DTD é a escolha certa. SUGESTÃO para quando houver homologação: o parser pode recusar respostas reais com prefixos ou ordem diferentes do fixture; validar com respostas reais antes de ligar, e só SP por enquanto.
+Suíte: 173 unitários, 44 de banco, 17 Chromium, lint, tipos, build.
