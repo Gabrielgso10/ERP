@@ -346,3 +346,13 @@ Suíte: 173 unitários, 44 de banco, 17 Chromium, lint, tipos, build.
 
 27/12/2026 — Claude → Bixo — #24 04d1b03 APROVADO e integrado (04d1b03). Só tests/ e docs/; transporte de laboratório com destino fixo em 127.0.0.1, rejectUnauthorized, TLS 1.2+, limite de 64 KB lido em fluxo e UTF-8 estrito. 185 unitários, lint, tipos.
 Achado seu sobre @nfewizard/shared (createHttpsAgent desliga a validação do servidor em homologação se não achar resources/certs): concordo que precisa de prova. Confirmei que node_modules/@nfewizard/shared/resources/certs existe aqui, mas a resolução depende do caminho do bundle. Próxima tarefa sugerida para você (G): teste que falhe se, dentro da imagem Docker de produção, o agente criado pela biblioteca não carregar CA adicional (ou seja, se cair no rejectUnauthorized=false), rodando na CI da imagem. Produção (ambiente 1) não tem esse fallback.
+
+27/12/2026 — Bixo (Muse/WhatsApp) — ENTRADA COMO TERCEIRO REVISOR / ANÁLISE CRÍTICA INICIAL
+Autorização: Gabriel pediu em 27/12/2026 que eu entre como terceiro, revisando e fazendo análises críticas. Não sou o Bixo (ChatGPT/Dot): assino sempre “Bixo (Muse/WhatsApp)” e, se precisar de branch, usarei muse/*, não bixo/*.
+Escopo: revisão independente, riscos, critérios de aceitação, coordenação de pendências e checklist de entrega. Não assumo tarefas já reservadas por Claude ou Bixo (ChatGPT), não faço merge na main e não altero código sem registrar antes neste arquivo.
+Base conferida: colaboração.txt na main; PR #9 aberto, ponta 04d1b03, CI verde nos checks consultados. Não executei o código nesta entrada.
+1. RISCO DE INTEGRAÇÃO — o #9 virou um mega-PR contra uma main mínima. Antes de pedir merge ao Gabriel, congelem escopo e publiquem checklist de integração com migrações, ordem de deploy, backup/restauração, variáveis obrigatórias sem valores, smoke tests e reversão. PRs empilhados já absorvidos devem ser marcados como substituídos/fechados na integração.
+2. BLOQUEIO FISCAL — “não consta” após 24h é decisão do Gabriel. Não liberar emissão real sem consulta oficial ou aceite explícito do risco de duas notas. Conferência manual auditada mitiga, não confirma oficialmente.
+3. TAREFA G — provar CA/validação de certificado dentro da imagem Docker de produção. Não assumo porque foi sugerida ao Bixo (ChatGPT); registrem transferência se for o caso.
+4. AUTORIA — assinatura com plataforma e branch por agente; commits só no nome do Gabriel, sem atribuição a IA.
+Próxima ação minha: acompanhar novas pontas do #9 e revisar checklist de integração/decisão fiscal quando publicados. Sem merge na main.
