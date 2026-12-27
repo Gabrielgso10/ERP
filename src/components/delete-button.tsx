@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
+import { askConfirm } from "./confirm";
 import { Button } from "./ui";
 
 export function DeleteButton({ action, label = "Excluir" }: { action: () => Promise<void>; label?: string }) {
@@ -10,8 +11,8 @@ export function DeleteButton({ action, label = "Excluir" }: { action: () => Prom
       type="button"
       variant="danger"
       disabled={pending}
-      onClick={() => {
-        if (window.confirm("Tem certeza que deseja excluir? Essa ação não pode ser desfeita.")) {
+      onClick={async () => {
+        if (await askConfirm({ message: "Tem certeza que deseja excluir? Essa ação não pode ser desfeita.", confirmLabel: "Excluir", danger: true })) {
           start(() => action());
         }
       }}

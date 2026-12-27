@@ -96,7 +96,7 @@ export default async function FinancePage({
           <span className="text-slate-600">até</span>
           <Input type="date" name="ate" defaultValue={to} />
         </label>
-        <button className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50">Filtrar</button>
+        <button className="btn-secondary">Filtrar</button>
       </form>
 
       {rows.length === 0 ? (
@@ -107,7 +107,7 @@ export default async function FinancePage({
           </Link>
         </EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>

@@ -13,7 +13,7 @@ import {
   transmitContingency,
 } from "@/server/fiscal/emit";
 import { isUuid } from "@/lib/ids";
-import type { FormState } from "@/lib/validators";
+import { formToObject, type FormState } from "@/lib/validators";
 
 /** Qualquer usuário que vende pode emitir a nota da venda. */
 export async function emitDocumentAction(saleId: string, kind: "nfce" | "nfse"): Promise<FormState> {
@@ -33,10 +33,11 @@ export async function emitDocumentAction(saleId: string, kind: "nfce" | "nfse"):
 
 /** Cancelar nota: só dono/gerente, com justificativa de 15+ caracteres. */
 export async function cancelDocumentAction(docId: string, saleId: string, _prev: FormState, form: FormData): Promise<FormState> {
+  const values = formToObject(form);
   const session = await requireManager();
-  if (!isUuid(docId)) return { message: "Nota não encontrada" };
+  if (!isUuid(docId)) return { message: "Nota não encontrada", values };
   try {
-    await cancelDocument(session, docId, String(form.get("reason") ?? ""));
+    await cancelDocument(session, docId, values.reason ?? "");
     revalidatePath(`/vendas/${saleId}`);
     revalidatePath("/notas");
     return { ok: true, message: "Nota cancelada." };
@@ -44,9 +45,9 @@ export async function cancelDocumentAction(docId: string, saleId: string, _prev:
     revalidatePath(`/vendas/${saleId}`);
     revalidatePath("/notas");
     revalidatePath("/painel");
-    if (err instanceof FiscalError) return { message: err.message };
+    if (err instanceof FiscalError) return { message: err.message, values };
     console.error(err);
-    return { message: "Erro inesperado ao cancelar a nota." };
+    return { message: "Erro inesperado ao cancelar a nota.", values };
   }
 }
 

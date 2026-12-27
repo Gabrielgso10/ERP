@@ -1,8 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { confirmSubmit } from "@/components/confirm";
 import { Button, FormMessage, Input } from "@/components/ui";
-import { formatQuantity, parseQuantity } from "@/lib/format";
+import { Qty, QtyInput } from "@/components/quantity";
+import { parseQuantity } from "@/lib/format";
+import { unitName } from "@/lib/units";
 import { inventoryAction } from "../actions";
 import { SignedQty } from "../tabs";
 
@@ -15,18 +18,16 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
   return (
     <form
       action={action}
-      onSubmit={(e) => {
-        if (!window.confirm(`Ajustar o estoque de ${filled} produto(s) para a quantidade contada?`)) e.preventDefault();
-      }}
+      onSubmit={confirmSubmit({ message: `Ajustar o estoque de ${filled} produto(s) para a quantidade contada?`, confirmLabel: "Ajustar estoque" })}
       className="space-y-4"
     >
       <FormMessage message={state.message} ok={state.ok} />
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <div className="table-card">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr>
               <th className="px-4 py-2">Produto</th>
-              <th className="px-4 py-2">Categoria</th>
+              <th className="hidden px-4 py-2 sm:table-cell">Categoria</th>
               <th className="px-4 py-2 text-right">No sistema</th>
               <th className="w-40 px-4 py-2">Contado</th>
               <th className="px-4 py-2 text-right">Diferença</th>
@@ -41,16 +42,16 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
               return (
                 <tr key={r.id}>
                   <td className="px-4 py-2">{r.name}</td>
-                  <td className="px-4 py-2 text-slate-600">{r.category}</td>
+                  <td className="hidden px-4 py-2 text-slate-600 sm:table-cell">{r.category}</td>
                   <td className="px-4 py-2 text-right">
-                    {formatQuantity(r.stockQty)} {r.unit}
+                    <Qty value={r.stockQty} unit={r.unit} />
                   </td>
                   <td className="px-4 py-2">
-                    <Input
+                    <QtyInput
                       name={name}
-                      aria-label={`Contado de ${r.name}`}
-                      inputMode="decimal"
-                      className="w-full"
+                      unit={r.unit}
+                      aria-label={`Contado de ${r.name} em ${unitName(r.unit)}`}
+                      className="min-w-32"
                       value={raw}
                       onChange={(e) => setCounts((c) => ({ ...c, [r.id]: e.target.value }))}
                     />
@@ -66,7 +67,7 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-slate-600">Observação (opcional)</span>
-          <Input name="notes" placeholder="Ex.: contagem de fim de mês" className="w-72" />
+          <Input name="notes" defaultValue={state.values?.notes} placeholder="Ex.: contagem de fim de mês" className="w-72" />
         </label>
         <Button disabled={pending || filled === 0}>{pending ? "Salvando..." : `Salvar contagem (${filled})`}</Button>
       </div>

@@ -8,8 +8,10 @@ import { Card, PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
 import { canSeeFinance } from "@/lib/config";
 import { hasModule } from "@/lib/segments";
+import { Qty, UnitTag } from "@/components/quantity";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { formatPct, margin, STOCK_REASON_LABEL } from "@/lib/stock";
+import { unitName } from "@/lib/units";
 import { isUuid } from "@/lib/ids";
 import { ProductForm } from "../product-form";
 import { deleteProduct } from "../actions";
@@ -41,11 +43,11 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
               <dt className="text-slate-500">Preço</dt>
               <dd className="text-right">{formatMoney(product.priceCents)}</dd>
               <dt className="text-slate-500">Unidade</dt>
-              <dd className="text-right">{product.unit}</dd>
+              <dd className="text-right">{unitName(product.unit)} <UnitTag unit={product.unit} /></dd>
               <dt className="text-slate-500">Categoria</dt>
               <dd className="text-right">{product.category ?? "—"}</dd>
               <dt className="text-slate-500">Em estoque</dt>
-              <dd className="text-right">{formatQuantity(product.stockQty)} {product.unit}</dd>
+              <dd className="text-right"><Qty value={product.stockQty} unit={product.unit} /></dd>
             </dl>
             <p className="mt-4 text-xs text-slate-500">Só o dono ou o gerente altera este cadastro.</p>
           </Card>
@@ -61,7 +63,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
                   <dt className="text-slate-500">Custo médio</dt>
                   <dd className="text-right">{formatMoney(product.costCents)}</dd>
                   <dt className="text-slate-500">Lucro por {product.unit}</dt>
-                  <dd className={`text-right font-medium ${mg.profitCents < 0 ? "text-red-600" : "text-emerald-700"}`}>{formatMoney(mg.profitCents)}</dd>
+                  <dd className={`text-right font-medium ${mg.profitCents < 0 ? "text-red-600" : "text-success-700"}`}>{formatMoney(mg.profitCents)}</dd>
                   <dt className="text-slate-500">Margem</dt>
                   <dd className="text-right">{formatPct(mg.marginPct)}</dd>
                 </dl>
@@ -98,7 +100,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
                       </span>
                       <span className="text-right whitespace-nowrap">
                         <SignedQty value={m.quantity} unit={product.unit} />
-                        {m.balanceAfter != null && <span className="block text-xs text-slate-500">saldo {formatQuantity(m.balanceAfter)}</span>}
+                        {m.balanceAfter != null && <span className="block text-xs text-slate-500">saldo {formatQuantity(m.balanceAfter)} {product.unit}</span>}
                       </span>
                     </li>
                   ))}

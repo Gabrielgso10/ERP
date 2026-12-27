@@ -4,7 +4,8 @@ import { SESSION_COOKIE, verifySession } from "@/lib/session";
 // Checagem otimista: só redireciona quem não tem cookie válido.
 // A autorização de verdade acontece em requireSession() no servidor.
 const PUBLIC_PATHS = ["/login", "/cadastro"];
-const OPEN_PATHS = ["/api/health"];
+// A logo aparece na tela de entrada; a rota decide sozinha de qual empresa mostrar.
+const OPEN_PATHS = ["/api/health", "/logo"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

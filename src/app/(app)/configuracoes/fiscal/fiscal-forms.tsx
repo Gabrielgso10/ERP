@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useTransition } from "react";
+import { askConfirm } from "@/components/confirm";
 import { Button, Card, Field, FormMessage, Input, Select } from "@/components/ui";
 import { FISCAL_ENV_LABELS } from "@/lib/fiscal/venda";
 import { removeCertificate, saveFiscalSettings, uploadCertificate } from "./actions";
@@ -172,8 +173,8 @@ export function CertificateForm({ subject, validTo }: { subject: string | null; 
               type="button"
               variant="secondary"
               disabled={removing}
-              onClick={() => {
-                if (window.confirm("Remover o certificado? A emissão volta para simulação.")) start(() => removeCertificate());
+              onClick={async () => {
+                if (await askConfirm({ message: "Remover o certificado? A emissão volta para simulação.", confirmLabel: "Remover certificado", danger: true })) start(() => removeCertificate());
               }}
             >
               Remover

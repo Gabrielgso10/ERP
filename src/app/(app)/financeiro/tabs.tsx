@@ -18,7 +18,7 @@ export function StatusPill({ status }: { status: "aberta" | "vence_hoje" | "atra
     aberta: "bg-slate-100 text-slate-700",
     vence_hoje: "bg-amber-100 text-amber-900",
     atrasada: "bg-red-50 text-red-700",
-    paga: "bg-emerald-100 text-emerald-800",
+    paga: "bg-success-100 text-success-800",
   } as const;
   const labels = { aberta: "Em aberto", vence_hoje: "Vence hoje", atrasada: "Atrasada", paga: "Paga" } as const;
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${styles[status]}`}>{labels[status]}</span>;

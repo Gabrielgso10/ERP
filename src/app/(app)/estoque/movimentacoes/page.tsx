@@ -5,7 +5,8 @@ import { requireManager } from "@/server/auth";
 import { listMovements } from "@/server/stock";
 import { PeriodFilter } from "@/components/period-filter";
 import { EmptyState, PageHeader, Select } from "@/components/ui";
-import { dayRange, formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
+import { Qty } from "@/components/quantity";
+import { dayRange, formatDateTime, formatMoney } from "@/lib/format";
 import { resolvePeriod } from "@/lib/finance";
 import { STOCK_REASON_LABEL, type StockReasonValue } from "@/lib/stock";
 import { isUuid } from "@/lib/ids";
@@ -61,7 +62,7 @@ export default async function MovementsPage({
       {rows.length === 0 ? (
         <EmptyState>Nenhuma movimentação no período.</EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>
@@ -88,8 +89,11 @@ export default async function MovementsPage({
                   <td className="px-4 py-2 text-right whitespace-nowrap">
                     <SignedQty value={r.quantity} unit={r.unit} />
                   </td>
-                  <td className="px-4 py-2 text-right whitespace-nowrap">{r.balanceAfter != null ? `${formatQuantity(r.balanceAfter)} ${r.unit}` : "—"}</td>
-                  <td className="px-4 py-2 text-right">{r.unitCostCents != null ? formatMoney(r.unitCostCents) : "—"}</td>
+                  <td className="px-4 py-2 text-right whitespace-nowrap">{r.balanceAfter != null ? <Qty value={r.balanceAfter} unit={r.unit} /> : "—"}</td>
+                  <td className="px-4 py-2 text-right whitespace-nowrap">
+                    {r.unitCostCents != null ? formatMoney(r.unitCostCents) : "—"}
+                    {r.unitCostCents != null && <span className="text-xs text-slate-500"> / {r.unit}</span>}
+                  </td>
                   <td className="px-4 py-2 text-slate-600">
                     {r.saleId && (
                       <Link href={`/vendas/${r.saleId}`} className="text-emerald-700 hover:underline">

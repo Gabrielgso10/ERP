@@ -46,12 +46,12 @@ export default async function PurchasePage({ params, searchParams }: { params: P
         }
       />
       {importada && !recebida && !c.receivedDate && c.status !== "cancelado" && (
-        <p role="status" className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <p role="status" className="mb-4 rounded-md bg-success-50 px-4 py-3 text-sm text-success-800">
           Compra criada a partir da nota. Confira os itens e use “Dar entrada no estoque” para somar no estoque e lançar as contas a pagar.
         </p>
       )}
       {recebida && c.receivedDate && c.status !== "cancelado" && (
-        <p role="status" className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <p role="status" className="mb-4 rounded-md bg-success-50 px-4 py-3 text-sm text-success-800">
           Entrada registrada. {c.status === "aberto" ? "Ainda há saldo a receber." : "Pedido recebido."}
         </p>
       )}

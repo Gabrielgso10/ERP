@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { confirmSubmit } from "@/components/confirm";
 import { Button, Field, FormMessage, Input, Select } from "@/components/ui";
 import { addCashMovement, closeCash, openCash, undoCashMovement } from "./actions";
 
@@ -52,9 +53,11 @@ export function CloseCashForm({ expected }: { expected: string }) {
   return (
     <form
       action={action}
-      onSubmit={(e) => {
-        if (!window.confirm("Fechar o caixa? Depois disso não será possível vender nem cancelar vendas deste caixa.")) e.preventDefault();
-      }}
+      onSubmit={confirmSubmit({
+        message: "Fechar o caixa? Depois disso não será possível vender nem cancelar vendas deste caixa.",
+        confirmLabel: "Fechar caixa",
+        danger: true,
+      })}
       className="grid gap-3 sm:grid-cols-3"
     >
       <Field label="Dinheiro contado na gaveta (R$) *" name="counted" error={state.errors?.counted} hint={`Esperado: ${expected}`}>
@@ -80,9 +83,7 @@ export function UndoMovementButton({ id, label }: { id: string; label: string })
   return (
     <form
       action={action}
-      onSubmit={(e) => {
-        if (!window.confirm(`Desfazer ${label}? Ele continua no histórico como desfeito.`)) e.preventDefault();
-      }}
+      onSubmit={confirmSubmit({ message: `Desfazer ${label}? O movimento continua no histórico como desfeito.`, confirmLabel: "Desfazer" })}
       className="inline"
     >
       <input type="hidden" name="id" value={id} />

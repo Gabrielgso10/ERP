@@ -16,7 +16,8 @@ export type SessionPayload = {
   ver: number;
 };
 
-function getKey() {
+/** Chave que assina os cookies do sistema. */
+export function getKey() {
   const secret = process.env.AUTH_SECRET;
   if (!secret || secret.length < 16) {
     throw new Error("AUTH_SECRET não definido (mínimo 16 caracteres). Veja .env.example.");

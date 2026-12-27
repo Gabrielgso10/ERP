@@ -94,7 +94,7 @@ export function ProfessionalForm({ professional, showCommission }: { professiona
 
       <fieldset className="md:col-span-6">
         <legend className="mb-2 text-sm font-medium text-slate-700">Expediente</legend>
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="table-card">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-slate-600">
               <tr>

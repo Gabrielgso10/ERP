@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { signup, uniqueEmail } from "./helpers";
+import { acceptConfirm, signup, uniqueEmail } from "./helpers";
 
 const XML = path.join(__dirname, "..", "tests", "fixtures", "nfe-fornecedor.xml");
 
@@ -31,8 +31,8 @@ test("compras: importa o XML da NF-e do fornecedor, converte saco em kg e dá en
   await expect(page.getByText("Compra criada a partir da nota.")).toBeVisible();
   await expect(page.getByLabel("Nº da nota do fornecedor")).toHaveValue("1234");
 
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Dar entrada no estoque" }).first().click();
+  await acceptConfirm(page);
   await page.waitForURL(/recebida=1/);
 
   // Importar de novo a mesma nota é bloqueado.

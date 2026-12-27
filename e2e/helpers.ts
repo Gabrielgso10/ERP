@@ -53,3 +53,8 @@ export function selfSignedPfx(cnpj: string, password: string): Buffer {
   const p12 = forge.pkcs12.toPkcs12Asn1(keys.privateKey, [cert], password, { algorithm: "3des" });
   return Buffer.from(forge.asn1.toDer(p12).getBytes(), "binary");
 }
+
+/** Responde "sim" na janela de confirmação do sistema. */
+export async function acceptConfirm(page: Page) {
+  await page.getByRole("alertdialog").locator("[data-confirm]").click();
+}

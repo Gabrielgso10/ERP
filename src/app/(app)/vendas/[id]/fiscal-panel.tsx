@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
+import { askConfirm } from "@/components/confirm";
 import { Button, Card, Field, FormMessage, Input, cx } from "@/components/ui";
 import type { FormState } from "@/lib/validators";
 import {
@@ -95,7 +96,7 @@ function label(doc: PanelDoc) {
 const KIND = { nfce: "NFC-e", nfse: "NFS-e" } as const;
 
 function statusClass(s: string) {
-  if (s === "autorizado") return "bg-emerald-100 text-emerald-800";
+  if (s === "autorizado") return "bg-success-100 text-success-800";
   if (s === "simulado") return "bg-sky-100 text-sky-800";
   if (s === "processando" || s === "contingencia") return "bg-amber-100 text-amber-800";
   if (s === "cancelado") return "bg-slate-200 text-slate-700";
@@ -115,7 +116,7 @@ function CancelDoc({ doc, saleId }: { doc: PanelDoc; saleId: string }) {
   return (
     <form action={action} className="mt-2 flex flex-wrap items-end gap-2">
       <Field label="Justificativa (mín. 15 caracteres)" name="reason" error={state.errors?.reason} className="min-w-64 flex-1">
-        <Input name="reason" minLength={15} maxLength={255} required />
+        <Input name="reason" defaultValue={state.values?.reason} minLength={15} maxLength={255} required />
       </Field>
       <Button variant="danger" disabled={pending}>
         {pending ? "Cancelando..." : "Confirmar cancelamento"}
@@ -162,7 +163,7 @@ export function FiscalPanel({
             href={`/vendas/${saleId}/cupom`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="btn-secondary"
           >
             Imprimir cupom
           </a>
@@ -209,8 +210,14 @@ export function FiscalPanel({
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() => {
-                        if (confirm("Emitir em contingência com outro número? Esta nota continua a conferir na SEFAZ.")) {
+                      onClick={async () => {
+                        if (
+                          await askConfirm({
+                            message: "Emitir em contingência com outro número? Esta nota continua a conferir na SEFAZ.",
+                            confirmLabel: "Emitir em contingência",
+                            danger: true,
+                          })
+                        ) {
                           start(async () => setResult(await contingencyNewNumberAction(doc.id)));
                         }
                       }}

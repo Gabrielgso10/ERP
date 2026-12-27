@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useTransition } from "react";
+import { askConfirm } from "@/components/confirm";
 import { Button, Field, FormMessage, Input, Select } from "@/components/ui";
 import { centsToInput, todayISO } from "@/lib/format";
 import { PAYMENT_METHODS } from "@/lib/sales";
@@ -44,8 +45,8 @@ export function ReopenButton({ id }: { id: string }) {
       type="button"
       variant="secondary"
       disabled={pending}
-      onClick={() => {
-        if (window.confirm("Desfazer a baixa? A conta volta a ficar em aberto.")) start(() => reopenEntry(id));
+      onClick={async () => {
+        if (await askConfirm({ message: "Desfazer a baixa? A conta volta a ficar em aberto.", confirmLabel: "Desfazer baixa" })) start(() => reopenEntry(id));
       }}
     >
       {pending ? "..." : "Desfazer baixa"}
@@ -55,9 +56,9 @@ export function ReopenButton({ id }: { id: string }) {
 
 export function DeleteEntryButtons({ id, hasNext }: { id: string; hasNext: boolean }) {
   const [pending, start] = useTransition();
-  const run = (scope: "esta" | "seguintes") => {
+  const run = async (scope: "esta" | "seguintes") => {
     const msg = scope === "esta" ? "Excluir esta conta?" : "Excluir esta e as próximas parcelas em aberto?";
-    if (window.confirm(`${msg} Essa ação não pode ser desfeita.`)) start(() => deleteEntry(id, scope));
+    if (await askConfirm({ message: `${msg} Essa ação não pode ser desfeita.`, confirmLabel: "Excluir", danger: true })) start(() => deleteEntry(id, scope));
   };
   return (
     <div className="flex flex-wrap gap-2">

@@ -60,7 +60,7 @@ executou.
    - **Nunca** restaure o backup por cima da base em uso. Restaure numa base nova (veja "Recuperação"), confira e só
      então planeje a troca, sabendo que apaga o que foi gravado depois do backup.
 
-Migrações atuais: `drizzle/0000` a `drizzle/0016` (0016: desfazer sangria/suprimento, aditiva). Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
+Migrações atuais: `drizzle/0000` a `drizzle/0017` (0016: desfazer sangria/suprimento, aditiva; 0017: tema de cores e logo da empresa, aditiva). Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
 
 ## Monitorar
 

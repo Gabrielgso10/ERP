@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { Button, ButtonLink, Card, Field, FormMessage, Input } from "@/components/ui";
+import { UnitTag } from "@/components/quantity";
 import { formatMoney, formatQuantity, parseQuantity } from "@/lib/format";
 import { formatPct, lineCents, margin, priceForMargin, recipeCost } from "@/lib/stock";
 import { saveRecipeAction } from "./actions";
@@ -101,7 +102,7 @@ export function RecipeForm({
                     <td className="px-3 py-2 align-top">
                       <div className="flex items-center gap-1">
                         <Input aria-label="Quantidade" inputMode="decimal" className="w-full" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} />
-                        <span className="text-xs text-slate-500">{ing?.unit}</span>
+                        {ing && <UnitTag unit={ing.unit} />}
                       </div>
                       {ing && ["KG", "L"].includes(ing.unit) && q && Number(q) < 1 && (
                         <p className="mt-1 text-xs text-slate-500">= {formatQuantity(Number(q) * 1000)} {ing.unit === "KG" ? "g" : "ml"}</p>
@@ -157,7 +158,7 @@ export function RecipeForm({
           <dt className="text-slate-500">Preço de venda</dt>
           <dd className="text-right">{formatMoney(product.priceCents)}</dd>
           <dt className="text-slate-500">Lucro por {product.unit}</dt>
-          <dd className={`text-right font-medium ${mg.profitCents < 0 ? "text-red-600" : "text-emerald-700"}`}>{formatMoney(mg.profitCents)}</dd>
+          <dd className={`text-right font-medium ${mg.profitCents < 0 ? "text-red-600" : "text-success-700"}`}>{formatMoney(mg.profitCents)}</dd>
           <dt className="text-slate-500">Margem</dt>
           <dd className="text-right">{formatPct(mg.marginPct)}</dd>
           <dt className="text-slate-500">Markup</dt>

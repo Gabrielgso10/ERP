@@ -46,7 +46,7 @@ export default async function FiscalSettingsPage() {
             {checks.map(([label, problems]) => (
               <li key={label}>
                 {problems.length === 0 ? (
-                  <span className="text-emerald-700">✓ {label}: tudo certo.</span>
+                  <span className="text-success-700">✓ {label}: tudo certo.</span>
                 ) : (
                   <span className="text-amber-800">
                     ⚠ {label}: falta {problems.join(", ")}.

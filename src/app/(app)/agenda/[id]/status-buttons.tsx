@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { askConfirm } from "@/components/confirm";
 import { useRouter } from "next/navigation";
 import { Button, FormMessage } from "@/components/ui";
 import { statusInfo, type AppointmentStatusValue } from "@/lib/agenda";
@@ -29,8 +30,12 @@ export function StatusButtons({ id, options }: { id: string; options: Appointmen
             type="button"
             variant={to === "cancelado" ? "danger" : to === "confirmado" ? "primary" : "secondary"}
             disabled={pending}
-            onClick={() => {
-              if (to === "cancelado" && !window.confirm("Cancelar este agendamento? O horário fica livre.")) return;
+            onClick={async () => {
+              if (
+                to === "cancelado" &&
+                !(await askConfirm({ message: "Cancelar este agendamento? O horário fica livre.", confirmLabel: "Cancelar agendamento", danger: true }))
+              )
+                return;
               setError(null);
               start(async () => {
                 const res = await changeStatusAction(id, to);

@@ -120,6 +120,13 @@
       "when": 1798394652208,
       "tag": "0016_desfazer_movimento_caixa",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798399261277,
+      "tag": "0017_tema_logo_empresa",
+      "breakpoints": true
     }
   ]
 }

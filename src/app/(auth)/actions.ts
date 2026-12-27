@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { rememberCompany } from "@/server/branding";
 import { createSession, destroySession, hashPassword, verifyPassword } from "@/server/auth";
 import { clientIp, loginLockMinutes, recordLoginAttempt } from "@/server/rate-limit";
 import { formToObject, loginSchema, signupSchema, zodErrors, type FormState } from "@/lib/validators";
@@ -42,6 +43,7 @@ export async function signupAction(_prev: FormState, form: FormData): Promise<Fo
   });
 
   await createSession(user);
+  await rememberCompany(user.companyId);
   redirect("/configurar");
 }
 
@@ -73,6 +75,7 @@ export async function loginAction(_prev: FormState, form: FormData): Promise<For
   await recordLoginAttempt(email, ip, true);
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, user.id));
   await createSession(user);
+  await rememberCompany(user.companyId);
   redirect(user.mustChangePassword ? "/trocar-senha" : "/painel");
 }
 

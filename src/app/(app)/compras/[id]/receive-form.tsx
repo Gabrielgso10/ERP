@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { confirmSubmit } from "@/components/confirm";
 import { Button, Field, FormMessage, Input, Select } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { addDaysISO, formatDate } from "@/lib/finance";
@@ -45,9 +46,7 @@ export function ReceiveForm({
     <>
     <form
       action={action}
-      onSubmit={(e) => {
-        if (!window.confirm("Confirmar a entrada? Os produtos entram no estoque e o custo é atualizado.")) e.preventDefault();
-      }}
+      onSubmit={confirmSubmit({ message: "Confirmar a entrada? Os produtos entram no estoque e o custo é atualizado.", confirmLabel: "Dar entrada" })}
       className="grid gap-4 md:grid-cols-4"
     >
       <div className="md:col-span-4">
@@ -123,9 +122,11 @@ export function ReceiveForm({
     </form>
     {revision > 0 && (
       <form action={action} className="mt-5 border-t pt-4"
-        onSubmit={(e) => {
-          if (!window.confirm("Encerrar sem receber o saldo restante? As entradas e contas já registradas serão mantidas.")) e.preventDefault();
-        }}>
+        onSubmit={confirmSubmit({
+          message: "Encerrar sem receber o saldo restante? As entradas e contas já registradas serão mantidas.",
+          confirmLabel: "Encerrar saldo",
+          danger: true,
+        })}>
         <input type="hidden" name="closeBalance" value="1" />
         <input type="hidden" name="revision" value={revision} />
         <input type="hidden" name="receivedDate" value={today} />

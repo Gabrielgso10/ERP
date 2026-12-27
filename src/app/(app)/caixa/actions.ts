@@ -41,7 +41,7 @@ export async function openCash(_prev: FormState, form: FormData): Promise<FormSt
       openingCents: opening.cents,
     });
   } catch (err) {
-    if (isUniqueViolation(err)) return { message: "Já existe um caixa aberto." };
+    if (isUniqueViolation(err)) return { message: "Já existe um caixa aberto.", values };
     throw err;
   }
   refresh();

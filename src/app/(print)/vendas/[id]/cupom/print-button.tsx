@@ -4,7 +4,13 @@ import { useEffect } from "react";
 
 export function PrintButton({ auto }: { auto: boolean }) {
   useEffect(() => {
-    if (auto) window.print();
+    if (!auto) return;
+    let active = true;
+    // Espera a logo carregar, senão o cupom sairia sem ela. Se ela falhar, imprime do mesmo jeito.
+    void Promise.allSettled([...document.images].map((img) => img.decode())).then(() => active && window.print());
+    return () => {
+      active = false;
+    };
   }, [auto]);
   return (
     <div className="mb-4 flex gap-2 print:hidden">

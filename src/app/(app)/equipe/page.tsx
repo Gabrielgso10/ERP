@@ -20,7 +20,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           <FormMessage ok message="Acesso criado. Passe o e-mail e a senha provisória para a pessoa; ela cria a própria senha no primeiro acesso." />
         </div>
       )}
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <div className="table-card">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr>
@@ -50,7 +50,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                         ? "bg-slate-100 text-slate-600"
                         : m.mustChangePassword
                           ? "bg-amber-100 text-amber-800"
-                          : "bg-emerald-100 text-emerald-800",
+                          : "bg-success-100 text-success-800",
                     )}
                   >
                     {!m.active ? "Desativado" : m.mustChangePassword ? "Aguardando 1º acesso" : "Ativo"}

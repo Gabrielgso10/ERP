@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { Button, Card, FormMessage, Input, Select, cx } from "@/components/ui";
+import { UnitTag } from "@/components/quantity";
 import { formatMoney, formatQuantity } from "@/lib/format";
+import { UNIT_CODES, UNITS } from "@/lib/units";
 import { formatDate } from "@/lib/finance";
 import { importNfeAction, readNfeAction, type NfePreview } from "./actions";
 
 type Product = { id: string; name: string; unit: string };
 type Line = { productId: string; quantity: string; newName: string; newUnit: string; sellable: boolean; price: string };
 
-const UNITS = ["UN", "KG", "G", "L", "ML", "CX", "PCT", "DZ"];
 const qtyInput = (q: string) => String(Number(q)).replace(".", ",");
 // Mesma regra do servidor (parseQuantity): vírgula ou ponto como decimal.
 const qtyApi = (q: string) => q.trim().replace(",", ".");
@@ -40,7 +41,7 @@ export function NfeImport({ products }: { products: Product[] }) {
           productId: r.preview.suggestions[i] ?? "novo",
           quantity: qtyInput(it.quantity),
           newName: it.description,
-          newUnit: UNITS.includes(it.unit) ? it.unit : "UN",
+          newUnit: UNIT_CODES.includes(it.unit) ? it.unit : "UN",
           sellable: true,
           price: "",
         })),
@@ -153,7 +154,7 @@ export function NfeImport({ products }: { products: Product[] }) {
         </p>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <div className="table-card">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
@@ -204,7 +205,7 @@ export function NfeImport({ products }: { products: Product[] }) {
                             <Input aria-label={`Nome do produto novo ${i + 1}`} value={l.newName} onChange={(e) => update(i, { newName: e.target.value })} />
                             <Select aria-label={`Unidade do produto novo ${i + 1}`} value={l.newUnit} onChange={(e) => update(i, { newUnit: e.target.value })}>
                               {UNITS.map((u) => (
-                                <option key={u}>{u}</option>
+                                <option key={u.code} value={u.code}>{u.code} · {u.name}</option>
                               ))}
                             </Select>
                             <label className="flex items-center gap-2 text-xs">
@@ -231,7 +232,7 @@ export function NfeImport({ products }: { products: Product[] }) {
                           onChange={(e) => update(i, { quantity: e.target.value })}
                           className="w-24"
                         />{" "}
-                        <span className="text-slate-500">{unit}</span>
+                        {unit && <UnitTag unit={unit} />}
                         {unit && it.unit !== unit && <span className="block text-xs text-amber-700">Nota em {it.unit}: confira a conversão</span>}
                       </td>
                       <td className={cx("px-3 py-2 text-right whitespace-nowrap", qty <= 0 && "text-red-600")}>

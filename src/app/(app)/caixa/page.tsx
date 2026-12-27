@@ -60,7 +60,7 @@ export default async function CashPage() {
                         {canUndo && <UndoMovementButton id={m.id} label={label} />}
                         <span
                           className={
-                            m.canceledAt ? "text-slate-400 line-through" : m.type === "sangria" ? "text-red-600" : "text-emerald-700"
+                            m.canceledAt ? "text-slate-400 line-through" : m.type === "sangria" ? "text-red-600" : "text-success-700"
                           }
                         >
                           {m.type === "sangria" ? "-" : "+"} {formatMoney(m.amountCents)}
@@ -83,7 +83,7 @@ export default async function CashPage() {
       {history.length === 0 ? (
         <EmptyState>Nenhum caixa fechado ainda.</EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>
