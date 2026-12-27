@@ -127,4 +127,29 @@ describe.skipIf(!hasDb)("cancelar venda depois da sangria", async () => {
     await cancelSale(session, sale.id, "teste");
     expect((await getCashSummary(companyId, cash.id)).expectedCashCents).toBe(0);
   });
+
+  it("com saldo negativo antigo, cancelar venda no Pix continua permitido", async () => {
+    const companyId = randomUUID();
+    ids.push(companyId);
+    await db.insert(schema.companies).values({ id: companyId, name: "Teste legado" });
+    const [cash] = await db.insert(schema.cashRegisters).values({ companyId, openingCents: 0 }).returning();
+    // Gaveta já negativa por dados de antes da trava (sangria gravada direto).
+    await db.insert(schema.cashMovements).values({ companyId, cashRegisterId: cash.id, type: "sangria", amountCents: 500 });
+    const [pix] = await db
+      .insert(schema.sales)
+      .values({ companyId, number: 1, cashRegisterId: cash.id, subtotalCents: 900, totalCents: 900 })
+      .returning();
+    await db.insert(schema.salePayments).values({ companyId, saleId: pix.id, method: "pix", amountCents: 900 });
+    const [dinheiro] = await db
+      .insert(schema.sales)
+      .values({ companyId, number: 2, cashRegisterId: cash.id, subtotalCents: 300, totalCents: 300 })
+      .returning();
+    await db.insert(schema.salePayments).values({ companyId, saleId: dinheiro.id, method: "dinheiro", amountCents: 300 });
+    const session = { companyId, userId: null as unknown as string, role: "owner" as const, name: "Teste", ver: 1 };
+
+    await cancelSale(session, pix.id, "teste");
+    expect((await getCashSummary(companyId, cash.id)).expectedCashCents).toBe(-200);
+    // Em dinheiro, piora o saldo: continua bloqueado.
+    await expect(cancelSale(session, dinheiro.id, "teste")).rejects.toThrow(/Faltam R\$\s5,00/);
+  });
 });
