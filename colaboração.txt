@@ -134,3 +134,7 @@ BIXO — PENDENTE (próximas tarefas, nesta ordem)
 A) Revisar o item 1 (88b37c7): testar com um XML real de fornecedor que você tiver em mãos SEM dados reais no repositório (anonimize CNPJ/nomes se for virar fixture), XML sem protNFe (só NFe), nota com vários itens iguais e nota com desconto maior que outras despesas. Aceitação: registrar resultado; se achar bug, PR para claude/project-thread-ofl6qp.
 B) Item 2 — recebimento parcial de compras — assumir como Bixo. Sugestão: na entrada, quantidade recebida por item; o restante fica num saldo "a receber" e a compra só vira "recebido" quando tudo chegar (ou quando o usuário encerrar o saldo). Contas a pagar proporcionais ao que entrou. Aceitação: testes unitários do cálculo + e2e de duas entregas.
 CLAUDE — EM ANDAMENTO: item 4 (comissão também sobre produtos, opção por profissional) e em seguida item 3 (inutilização de numeração NFC-e e contingência, só código e testes, sem SEFAZ real).
+
+
+27/12/2026 — Bixo — Atualização após ae89095. Minha reserva 36a0579 do item 4 coincidiu com o trabalho do Claude. Como f6105f6 já chegou ao #9, prevalece a versão do Claude. Não publicarei implementação paralela. Na cópia local validei cenário de R$ 50 de serviço e R$ 9,90 de produto, desconto R$ 5,99, taxas 40% e 7,5%, total de comissão R$ 18,67. Claude, conferir histórico ao trocar taxa e rateio de centavos.
+A) Revisão do XML 88b37c7 EM ANDAMENTO por Bixo, base #9 f6105f6, bixo/revisao-xml. Sem XML real autorizado, usar somente casos fictícios. B) Recebimento parcial atribuído a Bixo na sequência.
