@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 import type { PurchaseStatus } from "@/db/schema";
 import type { SessionPayload } from "@/lib/session";
 import { buildPayables, landedUnitCosts, purchaseInputSchema, purchaseTotals, receiveSchema, type PurchaseInput } from "@/lib/stock";
-import { applyStockMove, StockError, type Tx } from "./stock";
+import { applyStockMove, lockProducts, StockError, type Tx } from "./stock";
 
 const pu = schema.purchases;
 const pi = schema.purchaseItems;
@@ -309,6 +309,8 @@ export async function receivePurchase(
     }
     const unitCosts = landedUnitCosts(items, purchase.freightCents, purchase.discountCents);
     const byItem = new Map(lines.map((line) => [line.itemId, line]));
+    // Trava os produtos sempre na mesma ordem (id), como vendas e produção, para não haver deadlock.
+    await lockProducts(tx, companyId, items.filter((item) => byItem.has(item.id)).map((item) => item.productId));
     for (const [i, item] of items.entries()) {
       const line = byItem.get(item.id);
       if (!line) continue;
@@ -405,6 +407,7 @@ export async function cancelPurchase(session: SessionPayload, id: string, reason
       await tx.delete(fe).where(and(eq(fe.companyId, companyId), eq(fe.purchaseId, id)));
 
       const items = await tx.select().from(pi).where(and(eq(pi.purchaseId, id), eq(pi.companyId, companyId)));
+      await lockProducts(tx, companyId, items.filter((item) => Number(item.receivedQty) !== 0).map((item) => item.productId));
       for (const item of items) {
         if (Number(item.receivedQty) === 0) continue;
         if (!item.productId) throw new StockError("Produto excluído. Confira o estoque antes do estorno.");

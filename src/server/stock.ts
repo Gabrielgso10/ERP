@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { StockReason } from "@/db/schema";
 import { averageCostCents, toMilli } from "@/lib/stock";
@@ -29,6 +29,21 @@ export type StockMove = {
    */
   entryCostCents?: number | null;
 };
+
+/**
+ * Trava vários produtos de uma vez, em ordem de id. Quem mexe em mais de um produto na mesma transação
+ * chama isto antes: todas as transações pegam as travas na mesma ordem e não há deadlock.
+ */
+export async function lockProducts(tx: Tx, companyId: string, productIds: (string | null)[]) {
+  const ids = [...new Set(productIds.filter((id): id is string => Boolean(id)))].sort();
+  if (ids.length < 2) return;
+  await tx
+    .select({ id: p.id })
+    .from(p)
+    .where(and(eq(p.companyId, companyId), inArray(p.id, ids)))
+    .orderBy(asc(p.id))
+    .for("update");
+}
 
 /**
  * Único caminho para mexer no estoque: trava o produto, aplica a quantidade,

@@ -13,7 +13,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "test:e2e": "playwright test",
-    "db:migrate:prod": "node scripts/migrate.mjs"
+    "db:migrate:prod": "node scripts/migrate.mjs",
+    "test:db": "vitest run --config vitest.db.config.ts"
   },
   "dependencies": {
     "@nfewizard/nfce": "^1.2.0",

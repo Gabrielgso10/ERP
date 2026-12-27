@@ -40,6 +40,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run db:migrate:prod
+      - run: npm run test:db
       - run: npm run build
       - run: npm run typecheck
       - name: Navegador para os testes de ponta a ponta

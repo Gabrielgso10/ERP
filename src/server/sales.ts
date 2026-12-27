@@ -2,7 +2,7 @@ import "server-only";
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { SessionPayload } from "@/lib/session";
-import { applyStockMove, type Tx } from "./stock";
+import { applyStockMove, lockProducts, type Tx } from "./stock";
 import { AgendaError, linkAppointmentToSale, unlinkSaleFromAppointment } from "./agenda";
 import { lineTotalCents, validateSale, type SaleInput, saleInputSchema } from "@/lib/sales";
 
@@ -183,6 +183,8 @@ async function moveStock(
     if (!l.productId) continue;
     perProduct.set(l.productId, (perProduct.get(l.productId) ?? 0) + Math.round(Number(l.quantity) * 1000));
   }
+  // Ordem fixa das travas de estoque (id do produto), igual às compras: evita deadlock entre transações.
+  await lockProducts(tx, companyId, [...perProduct.keys()]);
   for (const [productId, milli] of perProduct) {
     const qty = ((sign * milli) / 1000).toFixed(3);
     // Produto apagado depois da venda: não há estoque para devolver.

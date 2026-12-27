@@ -4,7 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db";
 import type { SessionPayload } from "@/lib/session";
 import { fromMilli, lineCents, productionSchema, recipeCost, recipeSchema, scaleRecipe, toMilli } from "@/lib/stock";
-import { applyStockMove, StockError } from "./stock";
+import { applyStockMove, lockProducts, StockError } from "./stock";
 
 const p = schema.products;
 const ri = schema.recipeItems;
@@ -126,7 +126,10 @@ export async function produce(session: SessionPayload, raw: Record<string, strin
       .returning({ id: pr.id, number: pr.number });
 
     let total = 0;
-    for (const line of scaleRecipe(recipe, input.batches)) {
+    const scaled = scaleRecipe(recipe, input.batches);
+    // Insumos e produto pronto travados juntos, em ordem de id (mesma regra de vendas e compras).
+    await lockProducts(tx, companyId, [product.id, ...scaled.map((line) => line.ingredientId)]);
+    for (const line of scaled) {
       if (toMilli(line.consumed) === 0) continue;
       const res = await applyStockMove(tx, {
         companyId,
@@ -171,6 +174,7 @@ export async function cancelProduction(session: SessionPayload, id: string) {
       .select({ productId: m.productId, quantity: m.quantity })
       .from(m)
       .where(and(eq(m.companyId, companyId), eq(m.productionId, id), eq(m.reason, "producao")));
+    await lockProducts(tx, companyId, moves.map((mv) => mv.productId));
     for (const mv of moves) {
       await applyStockMove(tx, {
         companyId,
