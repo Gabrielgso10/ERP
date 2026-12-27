@@ -215,7 +215,7 @@ async function moveStock(
 }
 
 /** Cancela a venda e devolve os produtos ao estoque. Só enquanto o caixa da venda estiver aberto. */
-export async function cancelSale(session: SessionPayload, saleId: string, reason: string) {
+export async function cancelSale(session: SessionPayload & { permissions: readonly string[] | null }, saleId: string, reason: string) {
   const companyId = session.companyId;
   await db.transaction(async (tx) => {
     const [found] = await tx
@@ -251,6 +251,10 @@ export async function cancelSale(session: SessionPayload, saleId: string, reason
     // um saldo negativo antigo.
     const { expectedCashCents } = await getCashSummary(companyId, sale.cashRegisterId, tx);
     if (expectedCashCents < 0 && expectedCashCents < before) {
+      if (!can(session, "faturamento")) {
+        // Fechamento às cegas: o valor que falta revelaria o esperado na gaveta.
+        throw new SaleError("Não há dinheiro suficiente na gaveta para devolver esta venda. Chame o responsável pelo caixa.");
+      }
       const falta = (-expectedCashCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       throw new SaleError(
         `Faltam ${falta} na gaveta para devolver o dinheiro desta venda (já saiu em sangria). Desfaça a sangria ou registre um suprimento no Caixa e cancele de novo.`,

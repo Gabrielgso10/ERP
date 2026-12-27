@@ -10,7 +10,7 @@ import { FiscalPanel } from "./fiscal-panel";
 import { listSaleDocuments, manualCheckOptions } from "@/server/fiscal/emit";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { FISCAL_ENV_SHORT, FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
-import { can, canOpenSales, isManager } from "@/lib/permissions";
+import { can, canOpenSales, canOperateFiscal, isManager } from "@/lib/permissions";
 
 export const metadata = { title: "Venda" };
 
@@ -26,7 +26,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const activeKinds = new Set(docs.filter((d) => ["simulado", "processando", "autorizado", "contingencia"].includes(d.status)).map((d) => d.kind));
   const hasProducts = items.some((i) => i.kind === "product");
   const hasServices = items.some((i) => i.kind === "service");
-  const canEmit: ("nfce" | "nfse")[] = canceled
+  const canOperate = canOperateFiscal(session);
+  const canEmit: ("nfce" | "nfse")[] = canceled || !canOperate
     ? []
     : [
         ...(fiscal?.nfceEnabled && hasProducts && !activeKinds.has("nfce") ? (["nfce"] as const) : []),
@@ -141,6 +142,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         <FiscalPanel
           saleId={sale.id}
           canEmit={canEmit}
+          canOperate={canOperate}
           canCancel={isManager(session.role)}
           hint={
             !fiscal || (!fiscal.nfceEnabled && !fiscal.nfseEnabled)

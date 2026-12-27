@@ -116,7 +116,7 @@ function CancelDoc({ doc, saleId }: { doc: PanelDoc; saleId: string }) {
   return (
     <form action={action} className="mt-2 flex flex-wrap items-end gap-2">
       <Field label="Justificativa (mín. 15 caracteres)" name="reason" error={state.errors?.reason} className="min-w-64 flex-1">
-        <Input name="reason" minLength={15} maxLength={255} required />
+        <Input name="reason" defaultValue={state.values?.reason} minLength={15} maxLength={255} required />
       </Field>
       <Button variant="danger" disabled={pending}>
         {pending ? "Cancelando..." : "Confirmar cancelamento"}
@@ -132,12 +132,15 @@ export function FiscalPanel({
   saleId,
   docs,
   canEmit,
+  canOperate,
   canCancel,
   hint,
 }: {
   saleId: string;
   docs: PanelDoc[];
   canEmit: ("nfce" | "nfse")[];
+  /** Emitir, reenviar e contingência. Sem isso o painel só mostra as notas. */
+  canOperate: boolean;
   canCancel: boolean;
   hint?: string;
 }) {
@@ -197,7 +200,7 @@ export function FiscalPanel({
                   Baixar {["autorizado", "cancelado", "contingencia"].includes(doc.status) ? "XML" : "dados (JSON)"}
                 </Link>
                 {canCancel && !doc.needsCheck && ((doc.kind === "nfce" && doc.status === "autorizado") || doc.status === "simulado") && <CancelDoc doc={doc} saleId={saleId} />}
-                {doc.needsCheck && doc.status === "processando" && (
+                {canOperate && doc.needsCheck && doc.status === "processando" && (
                   <>
                     <button
                       type="button"
@@ -236,7 +239,7 @@ export function FiscalPanel({
                 {doc.kind === "nfse" && doc.status === "autorizado" && canCancel && (
                   <span>Cancelamento de NFS-e indisponível. Consulte o portal emissor.</span>
                 )}
-                {doc.status === "contingencia" && (
+                {canOperate && doc.status === "contingencia" && (
                   <button
                     type="button"
                     disabled={pending}

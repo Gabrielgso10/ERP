@@ -306,7 +306,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               label="Resultado até hoje" icon={Scale}
               value={formatMoney(monthResult)}
               tone={monthResult < 0 ? "bad" : "good"}
-              sub={`Previsto no fim do mês: ${formatMoney(monthProjected)}`}
+              sub={<>Previsto no fim do mês: <span className="whitespace-nowrap">{formatMoney(monthProjected)}</span></>}
               href="/financeiro/fluxo?periodo=mes"
             />}
           </div>

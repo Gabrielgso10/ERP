@@ -67,15 +67,16 @@ export async function receivePurchaseAction(id: string, _prev: FormState, form: 
 }
 
 export async function cancelPurchaseAction(id: string, _prev: FormState, form: FormData): Promise<FormState> {
+  const values = formToObject(form);
   const session = await buyer();
-  if (!session) return { message: "Seu acesso não permite cancelar compras." };
-  const reason = String(form.get("reason") ?? "").trim();
-  if (reason.length < 3) return { errors: { reason: "Explique o motivo" } };
-  if (!isUuid(id)) return { message: "Compra não encontrada." };
+  if (!session) return { message: "Seu acesso não permite cancelar compras.", values };
+  const reason = (values.reason ?? "").trim();
+  if (reason.length < 3) return { errors: { reason: "Explique o motivo" }, values };
+  if (!isUuid(id)) return { message: "Compra não encontrada.", values };
   try {
     await cancelPurchase(session, id, reason);
   } catch (err) {
-    if (err instanceof StockError) return { message: err.message };
+    if (err instanceof StockError) return { message: err.message, values };
     throw err;
   }
   refresh();

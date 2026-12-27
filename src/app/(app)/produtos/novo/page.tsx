@@ -12,7 +12,7 @@ export default async function NewProductPage() {
   return (
     <>
       <PageHeader title="Novo produto" />
-      <ProductForm categories={categories} showCost={can(session, "custos")} />
+      <ProductForm categories={categories} showCost={can(session, "custos")} canSetStock={can(session, "estoque")} />
     </>
   );
 }
