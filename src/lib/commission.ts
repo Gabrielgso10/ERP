@@ -19,3 +19,8 @@ export function bpsToInput(bps: number): string {
 export function commissionCents(servicesCents: number, bps: number): number {
   return Math.round((servicesCents * bps) / 10000);
 }
+
+/** Comissão total: percentual próprio sobre serviços e outro sobre produtos. */
+export function totalCommissionCents(servicesCents: number, servicesBps: number, productsCents: number, productsBps: number): number {
+  return commissionCents(servicesCents, servicesBps) + commissionCents(productsCents, productsBps);
+}

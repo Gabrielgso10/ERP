@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bpsToInput, commissionCents, parsePercentToBps } from "@/lib/commission";
+import { bpsToInput, commissionCents, parsePercentToBps, totalCommissionCents } from "@/lib/commission";
 import { onboardingPending, onboardingSteps, type OnboardingInput } from "@/lib/onboarding";
 
 describe("comissão", () => {
@@ -25,6 +25,10 @@ describe("comissão", () => {
     expect(commissionCents(10000, 4000)).toBe(4000);
     expect(commissionCents(3333, 3750)).toBe(1250);
     expect(commissionCents(5000, 0)).toBe(0);
+  });
+  it("soma serviços e produtos com percentuais próprios", () => {
+    expect(totalCommissionCents(10000, 4000, 5000, 1000)).toBe(4500);
+    expect(totalCommissionCents(10000, 4000, 5000, 0)).toBe(4000);
   });
 });
 

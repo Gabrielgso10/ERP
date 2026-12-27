@@ -13,6 +13,7 @@ type Prof = {
   color: string;
   active: boolean;
   commissionBps: number;
+  productCommissionBps: number;
   hours: { weekday: number; startMin: number; endMin: number }[];
 };
 
@@ -51,6 +52,22 @@ export function ProfessionalForm({ professional, showCommission }: { professiona
           className="md:col-span-2"
         >
           <Input name="commission" inputMode="decimal" placeholder="ex.: 40" defaultValue={v("commission", bpsToInput(professional?.commissionBps ?? 0))} />
+        </Field>
+      )}
+      {showCommission && (
+        <Field
+          label="Comissão sobre produtos (%)"
+          name="productCommission"
+          error={e.productCommission}
+          hint="Produtos vendidos na mesma venda do profissional."
+          className="md:col-span-2"
+        >
+          <Input
+            name="productCommission"
+            inputMode="decimal"
+            placeholder="ex.: 10"
+            defaultValue={v("productCommission", bpsToInput(professional?.productCommissionBps ?? 0))}
+          />
         </Field>
       )}
       <fieldset className="md:col-span-6">

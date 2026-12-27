@@ -414,6 +414,8 @@ export const professionals = pgTable(
     color: text("color").notNull().default("#10b981"),
     /** Comissão sobre serviços, em centésimos de ponto percentual (40% = 4000). */
     commissionBps: integer("commission_bps").notNull().default(0),
+    /** Comissão sobre produtos vendidos pelo profissional (pomada, shampoo...), mesma escala. */
+    productCommissionBps: integer("product_commission_bps").notNull().default(0),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     active: boolean("active").notNull().default(true),
     ...timestamps,

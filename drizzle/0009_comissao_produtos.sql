@@ -1,0 +1,1 @@
+ALTER TABLE "professionals" ADD COLUMN "product_commission_bps" integer DEFAULT 0 NOT NULL;

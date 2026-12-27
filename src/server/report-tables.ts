@@ -70,7 +70,7 @@ export async function buildReport(companyId: string, view: ReportView, from: str
           { label: "Produtos", kind: "money" },
           { label: "Total", kind: "money" },
           { label: "Ticket médio", kind: "money" },
-          { label: "Comissão (serviços)", kind: "money" },
+          { label: "Comissão", kind: "money" },
           { label: "% do total", kind: "percent" },
         ],
         rows: withShare(

@@ -64,6 +64,13 @@
       "when": 1798344836744,
       "tag": "0008_importar_nfe",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798345504655,
+      "tag": "0009_comissao_produtos",
+      "breakpoints": true
     }
   ]
 }
