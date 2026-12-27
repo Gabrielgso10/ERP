@@ -255,6 +255,7 @@ export const purchaseInputSchema = z.object({
   items: z
     .array(
       z.object({
+        originalId: z.string().uuid().optional(),
         productId: z.string().uuid("Escolha o produto"),
         quantity: positiveQty("Quantidade"),
         unitCost: moneyField("Custo"),
@@ -266,8 +267,9 @@ export const purchaseInputSchema = z.object({
 export type PurchaseInput = z.input<typeof purchaseInputSchema>;
 
 /** Soma itens + frete - desconto; devolve erro de regra se o total ficar negativo. */
-export function purchaseTotals(items: { quantity: string; unitCostCents: number }[], freightCents: number, discountCents: number) {
-  const lines = items.map((i) => lineCents(i.quantity, i.unitCostCents));
+export function purchaseTotals(items: { quantity: string; unitCostCents: number; invoiceTotalCents?: number }[], freightCents: number, discountCents: number) {
+  // O preço unitário arredondado não recompõe necessariamente o vProd da nota.
+  const lines = items.map((i) => i.invoiceTotalCents ?? lineCents(i.quantity, i.unitCostCents));
   const subtotalCents = lines.reduce((a, b) => a + b, 0);
   const totalCents = subtotalCents + freightCents - discountCents;
   return { lines, subtotalCents, totalCents, error: totalCents < 0 ? "O desconto é maior que o valor da compra." : null };

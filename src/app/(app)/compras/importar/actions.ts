@@ -5,9 +5,10 @@ import { redirect } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { requireSession } from "@/server/auth";
+import { getCurrentCompany, requireSession } from "@/server/auth";
 import { importNfePurchase, purchaseByNfeKey } from "@/server/purchases";
 import { StockError } from "@/server/stock";
+import { hasModule } from "@/lib/segments";
 import { isManager } from "@/lib/permissions";
 import { parseSupplierNfe, purchaseExtras, suggestProduct, unitCostFor, type SupplierNfe } from "@/lib/nfe-import";
 import { parseMoneyToCents, parseQuantity, todayISO } from "@/lib/format";
@@ -27,7 +28,7 @@ export type ReadNfeResult = { ok: true; preview: NfePreview } | { ok: false; err
 
 async function manager() {
   const session = await requireSession();
-  return isManager(session.role) ? session : null;
+  return isManager(session.role) && hasModule(await getCurrentCompany(), "compras") ? session : null;
 }
 
 /** Lê o XML enviado e devolve a prévia, sem gravar nada. */
@@ -87,7 +88,7 @@ export async function readNfeAction(form: FormData): Promise<ReadNfeResult> {
 const lineSchema = z.object({
   productId: z.union([z.literal("novo"), z.string().uuid("Escolha o produto de cada item")]),
   quantity: z.string(),
-  totalCents: z.number().int().min(0),
+  totalCents: z.number().int().min(0).max(2147483647),
   newName: z.string().optional(),
   newUnit: z.string().optional(),
   newNcm: z.string().nullable().optional(),
@@ -137,7 +138,11 @@ export async function importNfeAction(_prev: ImportNfeState, form: FormData): Pr
     if (l.productId === "novo" && l.sellable && (!priceCents || priceCents <= 0)) {
       return { message: `Informe o preço de venda do item ${i + 1} (${l.newName ?? "produto novo"}).` };
     }
+    if (Number(quantity) >= 1e11 || unitCostFor(l.totalCents, quantity) > 2147483647) {
+      return { message: `Quantidade ou custo acima do limite no item ${i + 1}.` };
+    }
     lines.push({
+      totalCents: l.totalCents,
       productId: l.productId,
       quantity,
       unitCostCents: unitCostFor(l.totalCents, quantity),

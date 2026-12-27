@@ -69,3 +69,18 @@ describe("sugestão de produto e custo", () => {
     expect(unitCostFor(19100, "2.000")).toBe(9550);
   });
 });
+
+describe("limites da importação", () => {
+  it("recusa valor corrompido, excedente e soma incompatível", () => {
+    for (const amount of ["abc", "-1.00", "21474836.48", "190.99"]) {
+      expect(parseSupplierNfe(xml.replace("191.00", amount)).ok).toBe(false);
+    }
+  });
+  it("recusa mais de 300 linhas antes de montar a prévia", () => {
+    const det = xml.match(/<det nItem="1">[\s\S]*?<\/det>/)![0];
+    expect(parseSupplierNfe(xml.replace(det, det.repeat(300)))).toMatchObject({ ok: false, error: expect.stringContaining("300") });
+  });
+  it("recusa XML acima de 2 MB", () => {
+    expect(parseSupplierNfe(xml + " ".repeat(2 * 1024 * 1024))).toMatchObject({ ok: false });
+  });
+});

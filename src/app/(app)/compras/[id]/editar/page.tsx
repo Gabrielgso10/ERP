@@ -32,7 +32,7 @@ export default async function EditPurchasePage({ params }: { params: Promise<{ i
           freight: c.freightCents ? centsToInput(c.freightCents) : "",
           discount: c.discountCents ? centsToInput(c.discountCents) : "",
           notes: c.notes ?? "",
-          items: data.items.filter((i) => i.productId).map((i) => ({ productId: i.productId!, quantity: i.quantity, unitCostCents: i.unitCostCents })),
+          items: data.items.filter((i) => i.productId).map((i) => ({ id: i.id, totalCents: i.totalCents, productId: i.productId!, quantity: i.quantity, unitCostCents: i.unitCostCents })),
         }}
       />
     </>

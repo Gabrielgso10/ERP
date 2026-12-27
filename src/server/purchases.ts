@@ -21,7 +21,7 @@ async function purchaseCategory(tx: Tx, companyId: string) {
   return names.find((n) => /fornecedor|mercadoria/i.test(n)) ?? names.find((n) => /insumo/i.test(n)) ?? "Fornecedores / mercadorias";
 }
 
-async function buildLines(tx: Tx, companyId: string, input: ReturnType<typeof purchaseInputSchema.parse>) {
+async function buildLines(tx: Tx, companyId: string, input: ReturnType<typeof purchaseInputSchema.parse>, invoiceTotals?: (number | undefined)[]) {
   const ids = [...new Set(input.items.map((i) => i.productId))];
   const products = await tx
     .select({ id: schema.products.id, name: schema.products.name, unit: schema.products.unit })
@@ -33,7 +33,8 @@ async function buildLines(tx: Tx, companyId: string, input: ReturnType<typeof pu
     if (!prod) throw new StockError("Um dos produtos não existe mais.");
     return { productId: prod.id, description: prod.name, unit: prod.unit, quantity: it.quantity, unitCostCents: it.unitCost, position };
   });
-  const totals = purchaseTotals(lines, input.freight, input.discount);
+  const totals = purchaseTotals(lines.map((line, i) => ({ ...line, invoiceTotalCents: invoiceTotals?.[i] })), input.freight, input.discount);
+  if (totals.totalCents > 2147483647 || totals.subtotalCents > 2147483647) throw new StockError("Valor da compra acima do limite.");
   if (totals.error) throw new StockError(totals.error);
   return { lines: lines.map((l, i) => ({ ...l, totalCents: totals.lines[i] })), totals };
 }
@@ -64,14 +65,14 @@ async function insertPurchase(
   tx: Tx,
   session: SessionPayload,
   input: ReturnType<typeof parseInput>,
-  extra: { invoiceNumber?: string | null; nfeKey?: string | null } = {},
+  extra: { invoiceNumber?: string | null; nfeKey?: string | null; invoiceTotals?: number[] } = {},
 ) {
   const companyId = session.companyId;
   {
     // Serializa a numeração das compras da empresa.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"purchases:" + companyId}))`);
     const supplierId = await validSupplier(tx, companyId, input.supplierId);
-    const { lines, totals } = await buildLines(tx, companyId, input);
+    const { lines, totals } = await buildLines(tx, companyId, input, extra.invoiceTotals);
     const [{ next }] = await tx
       .select({ next: sql<number>`coalesce(max(${pu.number}), 0)::int + 1` })
       .from(pu)
@@ -106,6 +107,7 @@ export type NfeImportLine = {
   productId: string | "novo";
   quantity: string;
   unitCostCents: number;
+  totalCents: number;
   newProduct?: { name: string; unit: string; ncm: string | null; barcode: string | null; sellable: boolean; priceCents: number };
 };
 
@@ -167,12 +169,24 @@ export async function importNfePurchase(session: SessionPayload, input: NfeImpor
     }
 
     const items: { productId: string; quantity: string; unitCost: number }[] = [];
+    // Reutilizar o cadastro dentro desta nota, mantendo os lotes em linhas separadas.
+    const createdByEan = new Map<string, { id: string; product: NonNullable<NfeImportLine["newProduct"]> }>();
     for (const line of input.lines) {
       let productId = line.productId;
       if (productId === "novo") {
         const np = line.newProduct;
         if (!np || np.name.trim().length < 2) throw new StockError("Informe o nome do produto novo.");
         if (np.sellable && np.priceCents <= 0) throw new StockError(`Informe o preço de venda de "${np.name}".`);
+        const prior = np.barcode ? createdByEan.get(np.barcode) : undefined;
+        if (prior) {
+          const other = prior.product;
+          if (np.name !== other.name || np.unit !== other.unit || np.sellable !== other.sellable ||
+              np.priceCents !== other.priceCents || np.ncm !== other.ncm) {
+            throw new StockError("O mesmo código de barras tem cadastros diferentes. Confira os itens antes de importar.");
+          }
+          items.push({ productId: prior.id, quantity: line.quantity, unitCost: line.unitCostCents });
+          continue;
+        }
         const [created] = await tx
           .insert(schema.products)
           .values({
@@ -186,6 +200,7 @@ export async function importNfePurchase(session: SessionPayload, input: NfeImpor
             costCents: line.unitCostCents,
           })
           .returning({ id: schema.products.id });
+        if (np.barcode) createdByEan.set(np.barcode, { id: created.id, product: np });
         productId = created.id;
       }
       items.push({ productId, quantity: line.quantity, unitCost: line.unitCostCents });
@@ -200,7 +215,7 @@ export async function importNfePurchase(session: SessionPayload, input: NfeImpor
       notes: `Importada do XML da NF-e ${input.number}${input.series ? ` série ${input.series}` : ""}. Chave ${input.key}.`,
       items,
     });
-    return insertPurchase(tx, session, parsed, { invoiceNumber: input.number || null, nfeKey: input.key });
+    return insertPurchase(tx, session, parsed, { invoiceNumber: input.number || null, nfeKey: input.key, invoiceTotals: input.lines.map((l) => l.totalCents) });
   });
 }
 
@@ -217,7 +232,18 @@ export async function updatePurchase(session: SessionPayload, id: string, raw: P
     if (!cur) throw new StockError("Compra não encontrada.");
     if (cur.status !== "aberto") throw new StockError("Só dá para editar pedidos que ainda não foram recebidos.");
     const supplierId = await validSupplier(tx, companyId, input.supplierId);
-    const { lines, totals } = await buildLines(tx, companyId, input);
+    // Editar a data ou as observações não deve recalcular linhas originais da NF-e.
+    const previous = await tx.select().from(pi).where(and(eq(pi.companyId, companyId), eq(pi.purchaseId, id)));
+    const byId = new Map(previous.map((item) => [item.id, item]));
+    const originalTotals = input.items.map((item) => {
+      if (!item.originalId) return undefined;
+      const old = byId.get(item.originalId);
+      if (!old) throw new StockError("Pedido alterado. Recarregue antes de salvar.");
+      byId.delete(item.originalId);
+      return old.productId === item.productId && old.quantity === item.quantity && old.unitCostCents === item.unitCost
+        ? old.totalCents : undefined;
+    });
+    const { lines, totals } = await buildLines(tx, companyId, input, originalTotals);
     await tx
       .update(pu)
       .set({
