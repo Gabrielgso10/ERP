@@ -134,6 +134,13 @@
       "when": 1798399527525,
       "tag": "0018_permissoes_por_usuario",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798401095935,
+      "tag": "0019_politica_de_senha",
+      "breakpoints": true
     }
   ]
 }

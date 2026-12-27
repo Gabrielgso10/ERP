@@ -5,10 +5,12 @@ import { redirect } from "next/navigation";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { hashPassword, requireManager } from "@/server/auth";
+import { companyNames, hashPassword, requireManager } from "@/server/auth";
+import { recordAccessEvent } from "@/server/access-events";
+import { unlockPerson } from "@/server/rate-limit";
 import { listTeam } from "@/server/team";
 import { isUuid } from "@/lib/ids";
-import { canManageMember, normalizePermissions, validateMemberChange, type Role } from "@/lib/permissions";
+import { canManageMember, normalizePermissions, passwordProblem, validateMemberChange, type Role } from "@/lib/permissions";
 import { formToObject, passwordField, zodErrors, type FormState } from "@/lib/validators";
 
 const u = schema.users;
@@ -51,6 +53,8 @@ export async function createMember(_prev: FormState, form: FormData): Promise<Fo
   if (data.role === "owner" && session.role !== "owner") {
     return { errors: { role: "Só um dono pode cadastrar outro dono." }, values: noPassword(form) };
   }
+  const weak = passwordProblem(data.password, { name: data.name, email: data.email, company: await companyNames() });
+  if (weak) return { errors: { password: weak }, values: noPassword(form) };
   const permissions = readPermissions(form, data.role);
   if (permissions?.length === 0) return { errors: { permissions: NO_PERMISSION }, values: noPassword(form) };
   const [exists] = await db.select({ id: u.id }).from(u).where(eq(u.email, data.email)).limit(1);
@@ -73,7 +77,7 @@ export async function createMember(_prev: FormState, form: FormData): Promise<Fo
 async function loadTarget(companyId: string, id: string) {
   if (!isUuid(id)) return null;
   const [row] = await db
-    .select({ id: u.id, role: u.role, active: u.active, name: u.name })
+    .select({ id: u.id, role: u.role, active: u.active, name: u.name, email: u.email })
     .from(u)
     .where(and(eq(u.id, id), eq(u.companyId, companyId)))
     .limit(1);
@@ -119,19 +123,40 @@ export async function resetMemberPassword(id: string, _prev: FormState, form: Fo
   const session = await requireManager();
   const target = await loadTarget(session.companyId, id);
   if (!target) return { message: "Pessoa não encontrada" };
+  // A própria senha só muda em Minha conta, que pede a senha atual.
+  if (target.id === session.userId) return { message: "Para trocar a sua senha, use Minha conta." };
   const problem = canManageMember({ id: session.userId, role: session.role }, target);
   if (problem) return { message: problem };
   const parsed = passwordField.safeParse(String(form.get("password") ?? ""));
   if (!parsed.success) return { errors: { password: parsed.error.issues[0].message } };
+  const weak = passwordProblem(parsed.data, { name: target.name, email: target.email, company: await companyNames() });
+  if (weak) return { errors: { password: weak } };
 
-  await db
-    .update(u)
-    .set({
-      passwordHash: await hashPassword(parsed.data),
-      mustChangePassword: target.id !== session.userId,
-      sessionVersion: sql`${u.sessionVersion} + 1`,
-    })
-    .where(and(eq(u.id, id), eq(u.companyId, session.companyId)));
-  revalidatePath("/equipe");
+  const passwordHash = await hashPassword(parsed.data);
+  await db.transaction(async (tx) => {
+    await tx
+      .update(u)
+      .set({ passwordHash, mustChangePassword: true, sessionVersion: sql`${u.sessionVersion} + 1` })
+      .where(and(eq(u.id, id), eq(u.companyId, session.companyId)));
+    // Quem esqueceu a senha costuma chegar aqui já bloqueado.
+    await unlockPerson(target, tx);
+    await recordAccessEvent({ companyId: session.companyId, userId: target.id, actorId: session.userId, event: "senha_restaurada" }, tx);
+  });
+  revalidatePath("/equipe", "layout");
   return { ok: true, message: `Senha provisória definida. ${target.name} vai criar a própria senha no próximo acesso.` };
+}
+
+/** Libera quem errou a senha demais, sem trocar a senha. */
+export async function unlockMember(id: string): Promise<FormState> {
+  const session = await requireManager();
+  const target = await loadTarget(session.companyId, id);
+  if (!target) return { message: "Pessoa não encontrada" };
+  const problem = canManageMember({ id: session.userId, role: session.role }, target);
+  if (problem) return { message: problem };
+  await db.transaction(async (tx) => {
+    await unlockPerson(target, tx);
+    await recordAccessEvent({ companyId: session.companyId, userId: target.id, actorId: session.userId, event: "desbloqueado" }, tx);
+  });
+  revalidatePath("/equipe", "layout");
+  return { ok: true, message: `${target.name} já pode tentar entrar de novo.` };
 }

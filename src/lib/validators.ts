@@ -52,7 +52,7 @@ const checkbox = z
   .optional()
   .transform((v) => v === "on" || v === "true");
 
-/** Senha nova: mínimo 8 caracteres, com letras e números (ver src/lib/permissions.ts). */
+/** Senha nova. O que depende da pessoa (nome, e-mail, empresa) as ações conferem com passwordProblem. */
 export const passwordField = z.string().superRefine((v, ctx) => {
   const problem = passwordProblem(v);
   if (problem) ctx.addIssue({ code: "custom", message: problem });

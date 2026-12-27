@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { createSession, hashPassword, requireSession, requireSignedIn, verifyPassword } from "@/server/auth";
+import { companyNames, createSession, hashPassword, requireSession, requireSignedIn, verifyPassword } from "@/server/auth";
+import { recordAccessEvent } from "@/server/access-events";
+import { rememberDevice } from "@/server/device";
+import { newRecoveryCode, recoveryCodeHash } from "@/lib/recovery";
+import { passwordProblem } from "@/lib/permissions";
 import { forgive, lockMessage, reservePasswordCheck } from "@/server/rate-limit";
 import { formToObject, passwordField, zodErrors, type FormState } from "@/lib/validators";
 
@@ -35,6 +39,8 @@ export async function changeOwnPassword(_prev: FormState, form: FormData): Promi
     return { errors: { current: "Senha atual incorreta" } };
   }
   await forgive(attempt);
+  const weak = passwordProblem(parsed.data.password, { name: user.name, email: user.email, company: await companyNames() });
+  if (weak) return { errors: { password: weak } };
   const [updated] = await db
     .update(u)
     .set({
@@ -45,8 +51,31 @@ export async function changeOwnPassword(_prev: FormState, form: FormData): Promi
     .where(eq(u.id, user.id))
     .returning();
   await createSession(updated);
+  await rememberDevice(updated);
   if (form.get("forced") === "1") redirect("/painel");
   return { ok: true, message: "Senha alterada. Os outros aparelhos foram desconectados." };
+}
+
+/**
+ * Gera o código de recuperação do dono (o anterior deixa de valer). Pede a senha: quem achar o
+ * computador aberto não pode levar uma chave da conta. O código volta só nesta resposta.
+ */
+export async function createRecoveryCode(_prev: FormState & { code?: string }, form: FormData): Promise<FormState & { code?: string }> {
+  const session = await requireSession();
+  if (session.role !== "owner") return { message: "O código de recuperação é só do administrador (dono)." };
+  const attempt = await reservePasswordCheck(session.userId);
+  if (attempt.lockMinutes > 0) return { errors: { recoveryPassword: lockMessage(attempt.lockMinutes) } };
+  const [user] = await db.select().from(u).where(eq(u.id, session.userId)).limit(1);
+  if (!user || !(await verifyPassword(String(form.get("recoveryPassword") ?? "").slice(0, 200), user.passwordHash))) {
+    return { errors: { recoveryPassword: "Senha incorreta" } };
+  }
+  await forgive(attempt);
+  const code = newRecoveryCode();
+  await db.transaction(async (tx) => {
+    await tx.update(u).set({ recoveryCodeHash: recoveryCodeHash(code) }).where(eq(u.id, user.id));
+    await recordAccessEvent({ companyId: user.companyId, userId: user.id, actorId: user.id, event: "codigo_gerado" }, tx);
+  });
+  return { ok: true, code };
 }
 
 export async function updateOwnProfile(_prev: FormState, form: FormData): Promise<FormState> {

@@ -61,7 +61,7 @@ executou.
    - **Nunca** restaure o backup por cima da base em uso. Restaure numa base nova (veja "Recuperação"), confira e só
      então planeje a troca, sabendo que apaga o que foi gravado depois do backup.
 
-Migrações atuais: `drizzle/0000` a `drizzle/0018` (0016: desfazer sangria/suprimento, aditiva; 0017: tema de cores e logo da empresa, aditiva; 0018: acessos por usuário, aditiva). Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
+Migrações atuais: `drizzle/0000` a `drizzle/0019` (0019: código de recuperação e histórico de senha; 0016: desfazer sangria/suprimento, aditiva; 0017: tema de cores e logo da empresa, aditiva; 0018: acessos por usuário, aditiva). Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
 
 ## Monitorar
 
@@ -117,12 +117,26 @@ o horário do backup e o tempo de recuperação. Valide o acesso pelo aplicativo
 de planejar a troca. Preserve a base anterior até a conferência. Recupere separadamente
 as chaves guardadas e o volume fiscal quando necessário.
 
+## Dono sem acesso
+
+1. **Outro dono** restaura a senha em Equipe.
+2. **Código de recuperação**, gerado antes em Minha conta: na tela de entrada, "Esqueci minha senha". Vale uma vez e funciona
+   mesmo com o login bloqueado.
+3. **No servidor**, depois de confirmar quem está pedindo:
+   `docker compose -f docker-compose.prod.yml run --rm migrate node scripts/restaurar-senha.mjs EMAIL`.
+   Mostra uma senha provisória, que será trocada no próximo acesso.
+
 ## Segurança já ligada
 
 - Senhas com bcrypt; mínimo 8 caracteres com letras e números.
-  Combinações óbvias (`senha123`, `padaria2026`) são recusadas ao criar ou trocar a senha.
+  Combinações óbvias (`senha123`, `padaria2026`) e senhas com nome, e-mail ou nome da empresa são recusadas ao criar,
+  trocar ou restaurar. Senhas já em uso continuam valendo até a próxima troca. Não há troca obrigatória por prazo.
 - Bloqueio de login em 15 minutos: 5 erros no mesmo e-mail a partir do mesmo endereço, 15 no mesmo e-mail somando
   todos os endereços, ou 30 no mesmo endereço. A troca de senha também limita os erros na senha atual (5).
+- O bloqueio termina sozinho em até 15 minutos. Em **Equipe**, o administrador (ou o gerente, menos para donos)
+  desbloqueia na hora ou restaura a senha; fica registrado quem fez e quando. O limite por endereço não é zerado.
+- Aparelho em que a pessoa já entrou tem contagem própria (cookie assinado, 90 dias, cancelado quando a senha muda):
+  errar a senha de propósito em outro lugar não tranca a pessoa no aparelho dela.
 - Até 10 contas novas por hora do mesmo endereço (`SIGNUP_LIMIT_PER_HOUR` muda o limite, por exemplo num treinamento).
 - Senha provisória só abre a tela de criar a senha: nenhuma outra tela, ação ou arquivo responde antes disso.
 - Sessão revogável: trocar senha, mudar papel ou desativar alguém derruba as sessões dessa pessoa na hora.

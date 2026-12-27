@@ -113,6 +113,12 @@ export const getCurrentCompany = cache(async () => {
   return company;
 });
 
+/** Nomes da empresa que não podem aparecer nas senhas da equipe (política de senha). */
+export async function companyNames(): Promise<string> {
+  const { name, tradeName } = await getCurrentCompany();
+  return `${name} ${tradeName ?? ""}`;
+}
+
 /** Página ou ação que exige uma permissão: quem não tem volta para o painel (que é aberto a todos). */
 export async function requirePermission(permission: Permission): Promise<CurrentSession> {
   const session = await requireSession();

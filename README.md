@@ -9,9 +9,9 @@ Versão **1.0** em revisão. Use simulação para testes. A emissão fiscal real
 
 - Cadastro de empresa + login (cada empresa só enxerga os próprios dados)
 - **Equipe e acessos** (`/equipe`): o administrador (dono) ou o gerente cadastra os usuários com senha provisória (a pessoa
-  cria a dela no 1º acesso), escolhe o tipo de acesso, desativa e redefine senha. Mudar os acessos vale no próximo
+  cria a dela no 1º acesso), escolhe o tipo de acesso, desativa, restaura senha e desbloqueia quem errou demais. Mudar os acessos vale no próximo
   clique; desativar ou trocar o papel derruba a sessão na hora.
-  **Minha conta** (`/conta`): trocar nome e senha e sair de todos os aparelhos
+  **Minha conta** (`/conta`): trocar nome e senha, gerar o código de recuperação (dono) e sair de todos os aparelhos
 - **Tipos de acesso**: administrador (tudo), gerente (tudo menos mexer em donos), **caixa** (bipa, consulta preços,
   vende, abre e fecha o caixa; não vê faturamento nem insumos), **estoquista** (cadastra produtos, ajusta estoque e faz
   inventário), **atendente** (vende, agenda e atende) ou personalizado, marcando item por item o que a pessoa acessa.
