@@ -118,6 +118,14 @@ export function canSeeAllProducts(who: Access): boolean {
   return (["produtos", "estoque", "producao", "compras", "custos"] as const).some((p) => can(who, p));
 }
 
+/**
+ * Emitir, reenviar ou pôr em contingência uma nota tem consequência fiscal: "Ver o faturamento" só lê.
+ * Vale junto com o alcance da venda (saleScope).
+ */
+export function canOperateFiscal(who: Access): boolean {
+  return can(who, "vender") || can(who, "notas");
+}
+
 /** Abre a tela de vendas (todas com `faturamento`; só as próprias sem ele). */
 export function canOpenSales(who: Access): boolean {
   return can(who, "vender") || can(who, "faturamento");

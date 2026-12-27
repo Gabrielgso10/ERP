@@ -22,6 +22,10 @@ export async function saveProduct(id: string | null, _prev: FormState, form: For
   if (!can(session, "produtos")) return { message: "Seu acesso não permite cadastrar ou alterar produtos.", values: formToObject(form) };
   const parsed = productSchema.safeParse(formToObject(form));
   if (!parsed.success) return { errors: zodErrors(parsed.error), values: formToObject(form) };
+  // Quantidade é de quem controla o estoque; quem só cadastra cria o produto zerado.
+  if (!id && Number(parsed.data.stockQty) !== 0 && !can(session, "estoque")) {
+    return { message: "Seu acesso não permite informar a quantidade em estoque.", values: formToObject(form) };
+  }
   const { price, cost, stockQty, ...rest } = parsed.data;
   // Quem não vê custo também não grava: o campo nem aparece, e o custo atual não pode ser zerado.
   const values = { ...rest, priceCents: price, ...(can(session, "custos") ? { costCents: cost } : {}) };

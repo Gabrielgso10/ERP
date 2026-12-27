@@ -10,7 +10,7 @@ describe.skipIf(!process.env.DATABASE_URL)("comissão no fechamento", async () =
   const { buildReport } = await import("@/server/report-tables");
   const companyId = randomUUID(), other = randomUUID(), professionalId = randomUUID(), outsider = randomUUID();
   const service = randomUUID(), product = randomUUID();
-  const session = { companyId, userId: null as unknown as string, role: "owner" as const, name: "Teste", ver: 1 };
+  const session = { companyId, userId: null as unknown as string, role: "owner" as const, permissions: null, name: "Teste", ver: 1 };
   const input = {
     professionalId,
     items: [{ kind: "service" as const, id: service, quantity: 1 }, { kind: "product" as const, id: product, quantity: 1 }],

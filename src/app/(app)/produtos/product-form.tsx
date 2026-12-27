@@ -12,7 +12,7 @@ const qty = (v?: string) => (v == null ? "" : String(Number(v)).replace(".", ","
 
 type FormProduct = Omit<Product, "costCents"> & { costCents: number | null };
 
-export function ProductForm({ product, categories = [], showCost }: { product?: FormProduct; categories?: string[]; showCost: boolean }) {
+export function ProductForm({ product, categories = [], showCost, canSetStock = false }: { product?: FormProduct; categories?: string[]; showCost: boolean; canSetStock?: boolean }) {
   const [state, action, pending] = useActionState(saveProduct.bind(null, product?.id ?? null), {});
   const v = (k: string, d?: string | number | null) => state.values?.[k] ?? (d == null ? "" : String(d));
   const e = state.errors ?? {};
@@ -59,7 +59,7 @@ export function ProductForm({ product, categories = [], showCost }: { product?: 
           </p>
           <p className="text-xs text-slate-500">Muda por venda, compra, produção, ajuste ou inventário</p>
         </div>
-      ) : (
+      ) : canSetStock && (
         <Field label="Estoque inicial" name="stockQty" error={e.stockQty} className="md:col-span-2">
           <Input name="stockQty" inputMode="decimal" defaultValue={v("stockQty", "")} />
         </Field>
