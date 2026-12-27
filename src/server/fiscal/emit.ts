@@ -1,4 +1,5 @@
 import "server-only";
+import { protocoloCancelamento } from "@/lib/fiscal/cancelamento";
 import { isDeepStrictEqual } from "node:util";
 import { originalNfce, snapshotNfce } from "@/lib/fiscal/original";
 import { randomInt } from "node:crypto";
@@ -455,7 +456,7 @@ export async function contingencyWithNewNumber(session: { companyId: string; use
       status: "erro",
       sendingUntil: null,
       message:
-        "Sem resposta da SEFAZ; a venda saiu em contingência com outro número. Confira esta chave na consulta pública: se estiver autorizada, cancele esta nota; se não constar, o número deve ser inutilizado.",
+        "Sem resposta da SEFAZ; a venda saiu em contingência com outro número. Confira esta chave na consulta pública: confira também a substituta com a gestão antes de qualquer cancelamento ou inutilização.",
     })
     .where(
       and(
@@ -603,8 +604,6 @@ export async function cancelDocument(
   session: { companyId: string; userId: string },
   docId: string,
   reason: string,
-  /** Nota a conferir que a SEFAZ autorizou, mas foi substituída pela contingência: protocolo da consulta pública. */
-  confirmedProtocol?: string,
 ) {
   let xJust: string;
   try {
@@ -618,67 +617,72 @@ export async function cancelDocument(
     .where(and(eq(d.companyId, session.companyId), eq(d.id, docId)))
     .limit(1);
   if (!doc) throw new FiscalError("Nota não encontrada.");
-  const replaced = doc.status === "erro" && doc.needsCheck && doc.kind === "nfce";
-  if (replaced) {
-    if (!confirmedProtocol || !/^\d{15}$/.test(confirmedProtocol)) {
-      throw new FiscalError("Informe o protocolo de autorização (15 dígitos) que aparece na consulta pública da chave.");
-    }
-    doc.protocol = confirmedProtocol;
-  } else if (doc.status !== "autorizado" && doc.status !== "simulado") {
-    throw new FiscalError("Só dá para cancelar nota autorizada (ou simulada).");
+  const scope = and(eq(d.companyId, session.companyId), eq(d.id, doc.id), eq(d.status, doc.status));
+  const canceled = { status: "cancelado" as const, needsCheck: false, cancelReason: xJust, message: "Cancelada" };
+  if (doc.status === "simulado" && doc.environment === "simulacao") {
+    const [result] = await db.update(d).set({ ...canceled, canceledAt: new Date() }).where(scope).returning();
+    if (!result) throw new FiscalError("Nota alterada. Atualize a página.");
+    return result;
   }
-
-  if (doc.status === "autorizado" || replaced) {
-    const settings = await getFiscalSettings(session.companyId);
-    if (!settings) throw new FiscalError("Configuração fiscal não encontrada.");
-    if (!doc.accessKey) throw new FiscalError("Nota sem chave de acesso.");
-    try {
-      if (doc.kind === "nfce") {
-        if (!doc.protocol) throw new Error("Nota sem protocolo de autorização.");
-        const { CODIGO_UF, dataHoraBrasilia, AMBIENTE } = await import("@/lib/fiscal/emissor");
-        const client = await nfceClient(settings);
-        await client.NFCE_Cancelamento({
-          idLote: Date.now(),
-          evento: [
-            {
-              cOrgao: CODIGO_UF[(settings.state ?? "").toUpperCase()],
-              tpAmb: AMBIENTE[doc.environment === "producao" ? "producao" : "homologacao"],
-              CNPJ: (settings.cnpj ?? "").replace(/\D/g, ""),
-              chNFe: doc.accessKey,
-              dhEvento: dataHoraBrasilia(new Date()),
-              tpEvento: "110111",
-              nSeqEvento: 1,
-              verEvento: "1.00",
-              detEvento: { descEvento: "Cancelamento", nProt: doc.protocol, xJust },
-            },
-          ],
-        });
-      } else {
-        const { dataHoraBrasilia, AMBIENTE } = await import("@/lib/fiscal/emissor");
-        const client = await nfseClient(settings);
-        await client.RegistrarEvento({
-          chaveAcesso: doc.accessKey,
-          pedRegEvento: {
-            infPedReg: {
-              tpAmb: AMBIENTE[doc.environment === "producao" ? "producao" : "homologacao"],
-              verAplic: "ERP 1.0",
-              dhEvento: dataHoraBrasilia(new Date()),
-              chNFSe: doc.accessKey,
-              e101101: { xDesc: "Cancelamento de NFS-e", cMotivo: 9, xMotivo: xJust },
-            },
-          },
-        });
-      }
-    } catch (err) {
-      throw new FiscalError(`O cancelamento foi recusado: ${(err as Error).message}`);
-    }
+  if (doc.status === "erro" && doc.needsCheck) {
+    throw new FiscalError("Cancelamento por substituição indisponível. Confira as duas chaves com a gestão.");
   }
+  if (doc.kind !== "nfce") throw new FiscalError("Cancelamento de NFS-e indisponível. Consulte o portal emissor.");
+  if (doc.status !== "autorizado" || doc.needsCheck || doc.cancelEvent || doc.environment === "simulacao") {
+    throw new FiscalError("Nota indisponível para cancelamento. Confira a situação fiscal antes de prosseguir.");
+  }
+  const settings = await getFiscalSettings(session.companyId);
+  const { CODIGO_UF, dataHoraBrasilia, AMBIENTE } = await import("@/lib/fiscal/emissor");
+  const issuer = settings?.cnpj?.replace(/\D/g, "");
+  const uf = CODIGO_UF[settings?.state?.toUpperCase() ?? ""];
+  const key = doc.accessKey;
+  if (!settings || settings.environment !== doc.environment || !issuer || !key || !/^\d{44}$/.test(key) ||
+      key.slice(6, 20) !== issuer || key.slice(20, 22) !== "65" || key.slice(0, 2) !== String(uf) ||
+      !doc.protocol || !/^[123]\d{14}(?:\d{2})?$/.test(doc.protocol)) {
+    throw new FiscalError("Confira ambiente, emitente, chave e protocolo da NFC-e.");
+  }
+  const client = await nfceClient(settings).catch(() => {
+    throw new FiscalError("Não foi possível preparar o emissor. Confira a configuração fiscal.");
+  });
+  const now = new Date();
+  const request = { lote: now.getTime(), ambiente: AMBIENTE[doc.environment], chave: key };
+  const attempt = { ...request, tipo: "110111", sequencia: 1, autor: session.userId, data: now.toISOString(), motivo: xJust };
+  // Reserva persistente antes do efeito externo. Timeout ou interrupção não libera nova chamada.
+  const pending = "Cancelamento sem confirmação. Consulte a chave e os eventos na SEFAZ antes de prosseguir.";
+  const [reserved] = await db.update(d)
+    .set({ cancelEvent: attempt, needsCheck: true, message: pending })
+    .where(and(scope, eq(d.needsCheck, false), isNull(d.cancelEvent), eq(d.accessKey, key),
+      eq(d.environment, doc.environment), eq(d.protocol, doc.protocol)))
+    .returning({ id: d.id });
+  if (!reserved) throw new FiscalError("Nota alterada ou cancelamento já solicitado. Atualize a página.");
 
-  const [updated] = await db
-    .update(d)
-    .set({ status: "cancelado", needsCheck: false, protocol: doc.protocol, canceledAt: new Date(), cancelReason: xJust, message: "Cancelada" })
-    .where(and(eq(d.id, doc.id), eq(d.status, doc.status)))
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let protocol: string | null;
+  try {
+    const result = await Promise.race([
+      client.NFCE_Cancelamento({
+        idLote: request.lote,
+        evento: [{
+          cOrgao: uf, tpAmb: request.ambiente, CNPJ: issuer, chNFe: key, dhEvento: dataHoraBrasilia(now),
+          tpEvento: attempt.tipo, nSeqEvento: attempt.sequencia, verEvento: "1.00",
+          detEvento: { descEvento: "Cancelamento", nProt: doc.protocol, xJust },
+        }],
+      }),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 35000); }),
+    ]);
+    protocol = protocoloCancelamento(result, request);
+  } catch {
+    throw new FiscalError(pending);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!protocol || protocol === doc.protocol) throw new FiscalError(pending);
+  const [updated] = await db.update(d)
+    .set({ ...canceled, canceledAt: new Date(), cancelEvent: { ...attempt, protocolo: protocol },
+      message: `Cancelamento confirmado. Protocolo do evento: ${protocol}.` })
+    .where(and(scope, eq(d.needsCheck, true), eq(d.cancelEvent, attempt)))
     .returning();
+  if (!updated) throw new FiscalError(pending);
   return updated;
 }
 

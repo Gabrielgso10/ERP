@@ -37,7 +37,7 @@ const CONFIG: FiscalConfig = {
   certValidTo: new Date("2030-01-01"),
 };
 
-const settings = { environment: "homologacao" as string, nfceEnabled: true, nfseEnabled: false, nfceSeries: "1", dpsSeries: "1", autoEmit: false };
+const settings = { cnpj: CONFIG.cnpj, state: CONFIG.state, environment: "homologacao" as string, nfceEnabled: true, nfseEnabled: false, nfceSeries: "1", dpsSeries: "1", autoEmit: false };
 
 vi.mock("@/server/fiscal/settings", () => ({
   getFiscalSettings: async () => settings,
@@ -69,6 +69,7 @@ vi.mock("@/lib/fiscal/venda", async (importOriginal) => {
 type Handler = (payload: Json) => Promise<Json[]>;
 const calls: Json[] = [];
 let autorizacao: Handler = async () => [];
+let cancelar: (p: Json) => Promise<Json> = async () => ({});
 let transmissao: Handler = async () => [];
 
 vi.mock("@/server/fiscal/clients", () => ({
@@ -80,7 +81,7 @@ vi.mock("@/server/fiscal/clients", () => ({
       return autorizacao(p);
     },
     NFCE_TransmitirContingencia: async (p: Json) => transmissao(p),
-    NFCE_Cancelamento: async () => ({}),
+    NFCE_Cancelamento: (p: Json) => cancelar(p),
   }),
   contingencyPayloadFromXml: async (xml: string) => JSON.parse(xml),
   nfseClient: async () => ({}),
@@ -117,6 +118,7 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
 
   beforeEach(() => {
     calls.length = 0;
+    cancelar = async () => ({});
     settings.environment = "homologacao";
     autorizacao = async (p) => answer("100", "Autorizado o uso da NF-e", p, { nProt: "135260000000001" });
     transmissao = async (p) => answer("100", "Autorizado o uso da NF-e", p, { nProt: "135260000000002" });
@@ -128,6 +130,114 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
       await db.delete(schema.sales).where(eq(schema.sales.companyId, id));
       await db.delete(schema.companies).where(eq(schema.companies.id, id));
     }
+  });
+
+  const motivo = "Venda registrada em duplicidade";
+  function retorno(p: Json, extra: Json = {}) {
+    return { response: [{
+      cStat: "128", idLote: String(p.idLote), tpAmb: "2",
+      retEvento: { infEvento: {
+        tpAmb: "2", cStat: "135", chNFe: p.evento[0].chNFe, tpEvento: "110111",
+        nSeqEvento: "1", nProt: "135260000000555", ...extra,
+      } },
+    }] };
+  }
+
+  it.each([
+    ["vazio", async () => ({})],
+    ["só lote", async () => ({ response: [{ cStat: "128" }] })],
+    ["chave", async (p: Json) => retorno(p, { chNFe: "9".repeat(44) })],
+    ["ambiente", async (p: Json) => retorno(p, { tpAmb: "1" })],
+    ["tipo", async (p: Json) => retorno(p, { tpEvento: "110112" })],
+    ["sequência", async (p: Json) => retorno(p, { nSeqEvento: "2" })],
+    ["protocolo", async (p: Json) => retorno(p, { nProt: "123" })],
+    ["protocolo da autorização", async (p: Json) => retorno(p, { nProt: "135260000000001" })],
+    ["outro lote", async (p: Json) => retorno({ ...p, idLote: 1 })],
+    ["múltiplos eventos", async (p: Json) => {
+      const value = retorno(p);
+      const batch = value.response[0];
+      return { response: [{ ...batch, retEvento: [batch.retEvento, batch.retEvento] }] };
+    }],
+    ["rejeição", async (p: Json) => retorno(p, { cStat: "573" })],
+    ["não vinculado", async (p: Json) => retorno(p, { cStat: "136" })],
+    ["timeout", async () => { throw new Error("ETIMEDOUT privado"); }],
+  ] as const)("cancelamento %s exige conciliação e bloqueia repetição", async (_, responder) => {
+    const { session, saleId } = await newSale();
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const send = vi.fn(responder);
+    cancelar = send;
+    await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/sem confirmação/);
+    await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/indisponível/);
+    expect(send).toHaveBeenCalledTimes(1);
+    const [after] = await docs(saleId);
+    expect(after).toMatchObject({ status: "autorizado", needsCheck: true, canceledAt: null, protocol: doc.protocol });
+    expect(after.message).not.toContain("privado");
+    expect((await emit.emitForSale(session, saleId, "nfce")).id).toBe(doc.id);
+  });
+
+  it("resposta após o prazo não confirma nem libera a reserva", async () => {
+    const { session, saleId } = await newSale();
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const entered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    cancelar = async (p) => {
+      entered.resolve();
+      await finish.promise;
+      return retorno(p);
+    };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const result = expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/sem confirmação/);
+      await entered.promise;
+      await vi.advanceTimersByTimeAsync(35001);
+      await result;
+    } finally {
+      vi.useRealTimers();
+      finish.resolve();
+    }
+    await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/indisponível/);
+    expect((await docs(saleId))[0]).toMatchObject({ status: "autorizado", needsCheck: true, canceledAt: null });
+  });
+
+  it("cancelamento único, vinculado e com protocolo próprio", async () => {
+    const { session, saleId } = await newSale();
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const entered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    let sent = 0;
+    cancelar = async (p) => {
+      sent++;
+      entered.resolve();
+      await finish.promise;
+      return retorno(p);
+    };
+    await expect(emit.cancelDocument({ ...session, companyId: randomUUID() }, doc.id, motivo)).rejects.toThrow(/não encontrada/);
+    const a = emit.cancelDocument(session, doc.id, motivo);
+    await entered.promise;
+    await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/indisponível/);
+    finish.resolve();
+    const result = await a;
+    expect(sent).toBe(1);
+    expect(result).toMatchObject({
+      status: "cancelado", needsCheck: false, protocol: doc.protocol,
+      cancelEvent: { protocolo: "135260000000555", chave: doc.accessKey, tipo: "110111" },
+    });
+  });
+
+  it("bloqueia ambiente trocado, substituição e NFS-e antes de chamar o cliente", async () => {
+    const { session, saleId } = await newSale();
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const table = schema.fiscalDocuments;
+    const send = vi.fn(async () => ({}));
+    cancelar = send;
+    settings.environment = "producao";
+    await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/ambiente/);
+    settings.environment = "homologacao";
+    await db.update(table).set({ status: "erro", needsCheck: true }).where(eq(table.id, doc.id));
+    await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/substituição/);
+    await db.update(table).set({ kind: "nfse", status: "autorizado", needsCheck: false }).where(eq(table.id, doc.id));
+    await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/NFS-e/);
+    expect(send).not.toHaveBeenCalled();
   });
 
   it.each(["204", "539", "100", ""])("resposta %s sem protocolo mantém a chave para conferência", async (code) => {

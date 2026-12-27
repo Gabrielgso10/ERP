@@ -65,8 +65,9 @@ O número de uma nota que pode ter chegado à SEFAZ nunca volta em contingência
   (a 704 de atraso é checada antes da duplicidade) e a nota continua a conferir.
 - **Emitir em contingência com outro número**: para o cliente que não pode esperar. A nota incerta vira
   **Substituída: conferir** e a venda ganha uma NFC-e em contingência com número novo.
-- Gestão: **Não consta na SEFAZ** (depois de consultar a chave no portal; o número fica para inutilizar) ou, se a
-  substituída estiver autorizada, **Está autorizada: cancelar** com o protocolo da consulta pública.
+- Gestão: **Não consta na SEFAZ** exige conferência. Uma ausência pontual não comprova
+  que o número esteja livre para inutilização. Para notas substituídas, confira ambas as chaves
+  e o evento específico na UF. O ERP não oferece cancelamento comum para esses casos.
 
 Painel e Notas fiscais mostram as notas a conferir até alguém resolver.
 
@@ -117,3 +118,34 @@ o sistema só aceita remontagem se os dados inteiros coincidirem com o registro 
 Em caso de divergência, confira a situação oficial antes de prosseguir. Não altere a
 venda ou o cadastro para forçar o reenvio. Ao retornar a uma versão anterior do ERP,
 suspenda os reenvios até que o leitor do novo formato esteja disponível.
+
+### Cancelamento da NFC-e
+
+Aplique a migração 0013 antes do código. Ela cria `fiscal_documents.cancel_event`
+sem preencher registros antigos. Não use o código anterior para cancelar ou resolver
+pendências após a atualização. A versão antiga ignora a reserva da tentativa.
+
+A gestão pode solicitar cancelamento ordinário de NFC-e autorizada da empresa no
+mesmo ambiente, CNPJ e UF. O ERP registra a solicitação antes da chamada. A reserva
+não expira automaticamente. Uma interrupção do servidor pode ocorrer antes ou depois
+do envio. Nesse caso o registro indica uma tentativa, não prova de transmissão.
+
+O cliente @nfewizard/nfce 1.2.0 devolve `response[]` com o conteúdo de `retEnvEvento`.
+O ERP confere o lote 128, ambiente e identificador, e exige um único evento 135
+vinculado à chave, ambiente, tipo 110111, sequência 1 e protocolo de evento próprio.
+O protocolo de autorização continua em `protocol`. O protocolo do evento, quando
+confirmado, fica em `cancel_event`, com o autor, justificativa e dados da tentativa.
+Proteja o acesso a esses dados. Não escreva dados pessoais na justificativa.
+
+Se o retorno estiver ausente, rejeitado ou divergente, ou se o limite local de 35 s
+for atingido, a nota mantém o último estado confirmado e aparece a conferir. O cliente
+pode concluir a requisição após o limite. Não há novo envio automático. Confira os
+eventos e protocolos pela chave no ambiente correto com a gestão. A conciliação
+automática ainda não está disponível. Não desbloqueie a nota editando o banco.
+A simulação continua local. Ação indisponível para NFS-e real e cancelamento por
+substituição (110112), que exige validação própria da substituta. A inutilização
+de numeração é outra operação e não resolve um cancelamento pendente.
+
+Referência: [MOC, Recepção de Evento, leiaute de retorno R03–R51](https://moc.sped.fazenda.pr.gov.br/NFe_NFCe/RecepcaoEventoGeral.html).
+Antes da liberação fiscal, validar a resposta efetiva de cada autorizador em
+homologação, a conciliação e a recuperação de uma tentativa interrompida.

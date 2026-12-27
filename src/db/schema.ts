@@ -817,6 +817,8 @@ export const fiscalDocuments = pgTable(
     needsCheck: boolean("needs_check").notNull().default(false),
     /** Reserva de envio: enquanto no futuro, outra tela não transmite a mesma nota. */
     sendingUntil: timestamp("sending_until", { withTimezone: true }),
+    /** Tentativa de cancelamento fiscal. Sem protocolo, exige conciliação antes de outro envio. */
+    cancelEvent: jsonb("cancel_event"),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     canceledAt: timestamp("canceled_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),

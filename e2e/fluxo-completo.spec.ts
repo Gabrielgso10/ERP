@@ -58,6 +58,13 @@ test("padaria: cadastro, caixa, venda, nota em simulação e cupom", async ({ pa
   // Lista de notas.
   await page.goto("/notas");
   await expect(page.getByRole("cell", { name: /NFC-e 1\/1/ })).toBeVisible();
+
+  await page.goto(saleUrl);
+  await page.getByRole("button", { name: "Cancelar nota", exact: true }).click();
+  await page.fill('[name="reason"]', "Cancelamento em simulação");
+  await page.getByRole("button", { name: "Confirmar cancelamento" }).click();
+  await expect(page.getByText("Motivo do cancelamento: Cancelamento em simulação")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancelar nota", exact: true })).toHaveCount(0);
 });
 
 test("homologação com certificado: carrega o emissor real e registra a resposta", async ({ page }) => {

@@ -145,7 +145,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             !fiscal || (!fiscal.nfceEnabled && !fiscal.nfseEnabled)
               ? "A emissão de notas está desligada. Ligue em Configurações > Nota fiscal."
               : canceled && authorizedOpen
-                ? "Esta venda foi cancelada, mas a nota continua autorizada. Cancele a nota também."
+                ? "Venda cancelada. Confira a situação fiscal da nota e as opções de cancelamento com a gestão."
                 : undefined
           }
           docs={docs.map((d) => ({

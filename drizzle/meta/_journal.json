@@ -92,6 +92,13 @@
       "when": 1798359931067,
       "tag": "0012_conferir_envio",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798360031067,
+      "tag": "0013_cancelamento_fiscal",
+      "breakpoints": true
     }
   ]
 }
