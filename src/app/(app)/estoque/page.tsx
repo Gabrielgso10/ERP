@@ -6,8 +6,8 @@ import { ButtonLink, Card, EmptyState, Input, PageHeader, Select, cx } from "@/c
 import { RowLink } from "@/components/row-link";
 import { Pagination } from "@/components/pagination";
 import { pageNumber, pageWindow } from "@/lib/pagination";
-import { ScanToSearch } from "@/components/scan-to-search";
 import { Qty } from "@/components/quantity";
+import { ScanToSearch } from "@/components/scan-to-search";
 import { formatMoney } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { hasModule } from "@/lib/segments";

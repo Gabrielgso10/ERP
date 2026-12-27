@@ -39,6 +39,18 @@ describe("leitor de código de barras", () => {
     expect(b.push({ key: "Enter", time: t + 5 }).scan).toBe("CAF-01");
   });
 
+  it("num campo, rajada de digitação não vira leitura, mas o leitor e o EAN continuam valendo", () => {
+    const read = (text: string, gap: number) => {
+      const b = new ScanBuffer();
+      const t = type(b, text, gap);
+      return b.push({ key: "Enter", time: t + gap, inField: true }).scan;
+    };
+    expect(read("1500", 45)).toBeNull();
+    expect(read("coxinha", 40)).toBeNull();
+    expect(read("CAF-01", 10)).toBe("CAF-01");
+    expect(read("7891234567895", 50)).toBe("7891234567895");
+  });
+
   it("um engasgo no meio não corta o código", () => {
     const b = new ScanBuffer();
     b.push({ key: "7", time: 1000 });

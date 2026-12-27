@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent } from "react";
+import { getDeviceSettings } from "./device-settings";
 import { SCAN_MAX_GAP_MS, ScanBuffer } from "@/lib/scanner";
 
 type TextField = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -38,12 +39,13 @@ export function useScanner(onScan: (code: string, ctx: { field: TextField | null
 
     const onKeyDown = (e: KeyboardEvent) => {
       clearTimeout(timer);
-      if (e.isComposing) return buffer.reset();
+      if (e.isComposing || !getDeviceSettings().scanner) return buffer.reset();
       const { started, scan } = buffer.push({
         key: e.key,
         time: e.timeStamp,
         repeat: e.repeat,
         modified: e.ctrlKey || e.altKey || e.metaKey,
+        inField: isField(document.activeElement),
       });
       if (started) {
         // O evento chega antes de o caractere entrar no campo.

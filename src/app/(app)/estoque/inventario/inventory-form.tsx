@@ -9,7 +9,7 @@ import { errorBeep, useScanner } from "@/components/use-scanner";
 import { findByCode } from "@/lib/scanner";
 import { formatQuantity, parseQuantity } from "@/lib/format";
 import { normalizeText } from "@/lib/search";
-import { unitName } from "@/lib/units";
+import { isMeasured, unitName } from "@/lib/units";
 import { inventoryAction } from "../actions";
 import { SignedQty } from "../tabs";
 
@@ -52,7 +52,7 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
       input.focus({ preventScroll: true });
       input.scrollIntoView({ block: "center" });
     }
-    if (["KG", "G", "L", "ML"].includes(row.unit)) {
+    if (isMeasured(row.unit)) {
       setScanned({ ok: true, message: `${row.name}: digite a quantidade em ${row.unit}.` });
       return;
     }

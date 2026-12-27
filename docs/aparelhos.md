@@ -43,5 +43,12 @@ Fontes: [WebUSB](https://caniuse.com/webusb), [driver no Windows](https://celliv
 
 ## Conferir com aparelho de verdade
 
-Os testes automáticos usam leitor e impressora simulados. Antes de vender, confira em cada modelo: acentos, corte do papel,
-QR Code da NFC-e lido por um celular, logo e gaveta.
+Os testes automáticos usam leitor e impressora simulados. Antes de liberar emissão fiscal em produção, homologue cada modelo
+de impressora e largura de papel: leiaute do DANFE NFC-e completo e legível, QR Code lido por um celular, acentos, logo, corte
+e gaveta.
+
+Quando a impressora para de responder, o ERP não sabe o que já foi impresso: ele derruba a conexão, pede para olhar o cupom e a
+gaveta e recusa novos envios enquanto o anterior não terminar. A venda já está registrada em qualquer caso.
+
+O leitor é reconhecido pelo ritmo das teclas, o que não é uma garantia. Dentro de campos a regra é mais dura, e o
+reconhecimento pode ser desligado por aparelho.
