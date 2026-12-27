@@ -6,6 +6,7 @@ import { db, schema } from "@/db";
 import type { PurchaseStatus } from "@/db/schema";
 import type { SessionPayload } from "@/lib/session";
 import { buildPayables, landedUnitCosts, purchaseInputSchema, purchaseTotals, receiveSchema, type PurchaseInput } from "@/lib/stock";
+import { fromPage, type Page } from "./paging";
 import { applyStockMove, lockProducts, StockError, type Tx } from "./stock";
 
 const pu = schema.purchases;
@@ -433,7 +434,9 @@ export async function cancelPurchase(session: SessionPayload, id: string, reason
 
 /* ------------------------------- consultas ------------------------------ */
 
-export async function listPurchases(companyId: string, f: { status?: PurchaseStatus; supplierId?: string; q?: string } = {}) {
+export type PurchaseFilter = { status?: PurchaseStatus; supplierId?: string; q?: string };
+
+function purchasesWhere(companyId: string, f: PurchaseFilter) {
   const conds: SQL[] = [eq(pu.companyId, companyId)];
   if (f.status) conds.push(eq(pu.status, f.status));
   if (f.supplierId) conds.push(eq(pu.supplierId, f.supplierId));
@@ -444,7 +447,22 @@ export async function listPurchases(companyId: string, f: { status?: PurchaseSta
       sql`(${schema.suppliers.name} ilike ${like} or ${pu.invoiceNumber} ilike ${like} or ${pu.number}::text = ${term} or exists (select 1 from purchase_items x where x.company_id = ${companyId} and x.purchase_id = ${pu.id} and x.description ilike ${like}))`,
     );
   }
-  return db
+  return and(...conds);
+}
+
+const purchaseSupplier = (companyId: string) => and(eq(schema.suppliers.id, pu.supplierId), eq(schema.suppliers.companyId, companyId));
+
+export async function countPurchases(companyId: string, f: PurchaseFilter = {}) {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(pu)
+    .leftJoin(schema.suppliers, purchaseSupplier(companyId))
+    .where(purchasesWhere(companyId, f));
+  return row.n;
+}
+
+export async function listPurchases(companyId: string, f: PurchaseFilter, page: Page) {
+  const query = db
     .select({
       id: pu.id,
       number: pu.number,
@@ -459,10 +477,11 @@ export async function listPurchases(companyId: string, f: { status?: PurchaseSta
       itemCount: sql<number>`(select count(*)::int from purchase_items x where x.company_id = ${companyId} and x.purchase_id = ${pu.id})`,
     })
     .from(pu)
-    .leftJoin(schema.suppliers, and(eq(schema.suppliers.id, pu.supplierId), eq(schema.suppliers.companyId, companyId)))
-    .where(and(...conds))
+    .leftJoin(schema.suppliers, purchaseSupplier(companyId))
+    .where(purchasesWhere(companyId, f))
     .orderBy(desc(pu.number))
-    .limit(500);
+    .$dynamic();
+  return fromPage(query, page);
 }
 
 export async function getPurchase(companyId: string, id: string) {

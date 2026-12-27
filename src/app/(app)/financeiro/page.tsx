@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { requirePermission } from "@/server/auth";
-import { listEntries, openTotals, type EntryFilter } from "@/server/finance";
+import { entriesTotals, listEntries, openTotals, type EntryFilter } from "@/server/finance";
 import { ButtonLink, Card, EmptyState, Input, PageHeader, cx } from "@/components/ui";
+import { Pagination } from "@/components/pagination";
+import { pageNumber, pageWindow } from "@/lib/pagination";
 import { formatMoney } from "@/lib/format";
-import { financeStatus, formatDate, sumBy } from "@/lib/finance";
+import { financeStatus, formatDate } from "@/lib/finance";
 import { FinanceTabs, StatusPill } from "./tabs";
 import { QuickSettle } from "./quick-settle";
 
@@ -19,7 +21,7 @@ const SITUATIONS = [
 export default async function FinancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ tipo?: string; situacao?: string; de?: string; ate?: string; q?: string }>;
+  searchParams: Promise<{ tipo?: string; situacao?: string; de?: string; ate?: string; q?: string; pagina?: string }>;
 }) {
   const session = await requirePermission("financeiro");
   const sp = await searchParams;
@@ -29,12 +31,14 @@ export default async function FinancePage({
   const from = valid(sp.de);
   const to = valid(sp.ate);
 
-  const [rows, totals] = await Promise.all([
-    listEntries(session.companyId, { type, situation, from, to, q: sp.q }),
+  const page = pageNumber(sp.pagina);
+  const filter: EntryFilter = { type, situation, from, to, q: sp.q };
+  const [rows, listTotals, totals] = await Promise.all([
+    listEntries(session.companyId, filter, pageWindow(page)),
+    entriesTotals(session.companyId, filter),
     openTotals(session.companyId, type),
   ]);
   const isPay = type === "pagar";
-  const listTotal = sumBy(rows, (r) => (r.entry.paidDate ? (r.entry.paidAmountCents ?? 0) : r.entry.amountCents));
   const qs = (extra: Record<string, string>) =>
     "/financeiro?" + new URLSearchParams({ tipo: type, ...(sp.q ? { q: sp.q } : {}), ...extra }).toString();
 
@@ -107,6 +111,7 @@ export default async function FinancePage({
           </Link>
         </EmptyState>
       ) : (
+        <>
         <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
@@ -157,14 +162,16 @@ export default async function FinancePage({
             <tfoot className="bg-slate-50 font-medium">
               <tr>
                 <td className="px-4 py-2" colSpan={4}>
-                  {rows.length} conta(s)
+                  {listTotals.count} conta(s) no filtro
                 </td>
-                <td className="px-4 py-2 text-right tabular-nums">{formatMoney(listTotal)}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{formatMoney(listTotals.totalCents)}</td>
                 <td colSpan={2}></td>
               </tr>
             </tfoot>
           </table>
         </div>
+        <Pagination basePath="/financeiro" params={{ tipo: type, situacao: situation, de: from, ate: to, q: sp.q }} page={page} total={listTotals.count} />
+        </>
       )}
     </>
   );

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { getCurrentCompany, requirePermission } from "@/server/auth";
-import { stockPosition, type StockFilter } from "@/server/stock";
+import { stockPosition, stockTotals, type StockFilter } from "@/server/stock";
 import { categorySuggestions } from "@/server/setup";
 import { ButtonLink, Card, EmptyState, Input, PageHeader, Select, cx } from "@/components/ui";
+import { Pagination } from "@/components/pagination";
+import { pageNumber, pageWindow } from "@/lib/pagination";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { hasModule } from "@/lib/segments";
@@ -11,7 +13,7 @@ import { StockTabs } from "./tabs";
 
 export const metadata = { title: "Estoque" };
 
-export default async function StockPage({ searchParams }: { searchParams: Promise<{ q?: string; categoria?: string; situacao?: string; tipo?: string }> }) {
+export default async function StockPage({ searchParams }: { searchParams: Promise<{ q?: string; categoria?: string; situacao?: string; tipo?: string; pagina?: string }> }) {
   const session = await requirePermission("estoque");
   const company = await getCurrentCompany();
   const sp = await searchParams;
@@ -21,10 +23,13 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
     situacao: sp.situacao === "baixo" || sp.situacao === "zerado" ? sp.situacao : "todos",
     tipo: sp.tipo === "venda" || sp.tipo === "insumo" ? sp.tipo : "todos",
   };
-  const [rows, categories] = await Promise.all([stockPosition(session.companyId, filter), categorySuggestions(session.companyId, "produto")]);
-  const value = rows.reduce((a, r) => a + (toMilli(r.stockQty) > 0 ? lineCents(r.stockQty, r.costCents) : 0), 0);
-  const low = rows.filter(isLowStock).length;
-  const zero = rows.filter((r) => toMilli(r.stockQty) <= 0).length;
+  const page = pageNumber(sp.pagina);
+  const [rows, totals, categories] = await Promise.all([
+    stockPosition(session.companyId, filter, pageWindow(page)),
+    stockTotals(session.companyId, filter),
+    categorySuggestions(session.companyId, "produto"),
+  ]);
+  const { low, zero } = totals;
   const compras = hasModule(company, "compras") && can(session, "compras");
   const costs = can(session, "custos");
 
@@ -44,8 +49,8 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       <div className="mb-4 grid gap-4 sm:grid-cols-3">
         <Card>
           <p className="text-sm text-slate-500">{costs ? "Valor em estoque (pelo custo)" : "Produtos no filtro"}</p>
-          <p className="text-2xl font-semibold">{costs ? formatMoney(value) : rows.length}</p>
-          {costs && <p className="text-xs text-slate-500">{rows.length} produto(s) no filtro</p>}
+          <p className="text-2xl font-semibold">{costs ? formatMoney(totals.valueCents) : totals.count}</p>
+          {costs && <p className="text-xs text-slate-500">{totals.count} produto(s) no filtro</p>}
         </Card>
         <Link href="/estoque?situacao=baixo">
           <Card className="transition hover:border-emerald-400">
@@ -95,6 +100,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       {rows.length === 0 ? (
         <EmptyState>Nenhum produto com esse filtro.</EmptyState>
       ) : (
+        <>
         <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
@@ -137,6 +143,8 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             </tbody>
           </table>
         </div>
+        <Pagination basePath="/estoque" params={{ q: sp.q, categoria: sp.categoria, situacao: sp.situacao, tipo: sp.tipo }} page={page} total={totals.count} />
+        </>
       )}
     </>
   );

@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { and, asc, eq } from "drizzle-orm";
-import { db, schema } from "@/db";
 import { requirePermission } from "@/server/auth";
-import { listMovements } from "@/server/stock";
+import { getProduct } from "@/server/products";
+import { countMovements, listMovements, type MovementFilter } from "@/server/stock";
+import { LookupField } from "@/components/combobox";
+import { Pagination } from "@/components/pagination";
 import { PeriodFilter } from "@/components/period-filter";
 import { EmptyState, PageHeader, Select } from "@/components/ui";
 import { dayRange, formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
+import { pageNumber, pageWindow } from "@/lib/pagination";
 import { resolvePeriod } from "@/lib/finance";
 import { STOCK_REASON_LABEL, type StockReasonValue } from "@/lib/stock";
 import { can } from "@/lib/permissions";
@@ -17,7 +19,7 @@ export const metadata = { title: "Movimentações de estoque" };
 export default async function MovementsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ produto?: string; motivo?: string; periodo?: string; de?: string; ate?: string }>;
+  searchParams: Promise<{ produto?: string; motivo?: string; periodo?: string; de?: string; ate?: string; pagina?: string }>;
 }) {
   const session = await requirePermission("estoque");
   const sp = await searchParams;
@@ -25,12 +27,14 @@ export default async function MovementsPage({
   const { from, to, preset } = resolvePeriod(sp, "mes");
   const productId = sp.produto && isUuid(sp.produto) ? sp.produto : undefined;
   const reason = sp.motivo && sp.motivo in STOCK_REASON_LABEL ? (sp.motivo as StockReasonValue) : undefined;
-  const p = schema.products;
-  const [rows, products] = await Promise.all([
-    listMovements(session.companyId, { productId, reason, from: dayRange(from)!.from, to: dayRange(to)!.to }),
-    db.select({ id: p.id, name: p.name }).from(p).where(and(eq(p.companyId, session.companyId))).orderBy(asc(p.name)).limit(5000),
+  const page = pageNumber(sp.pagina);
+  const filter: MovementFilter = { productId, reason, from: dayRange(from)!.from, to: dayRange(to)!.to };
+  const [rows, total, product] = await Promise.all([
+    listMovements(session.companyId, filter, pageWindow(page)),
+    countMovements(session.companyId, filter),
+    productId ? getProduct(session.companyId, productId) : null,
   ]);
-  const productName = productId ? products.find((x) => x.id === productId)?.name : null;
+  const productName = product?.name;
 
   return (
     <>
@@ -39,14 +43,7 @@ export default async function MovementsPage({
       <PeriodFilter basePath="/estoque/movimentacoes" from={from} to={to} preset={preset} keep={{ produto: productId, motivo: reason }}>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-slate-600">Produto</span>
-          <Select name="produto" defaultValue={productId ?? ""}>
-            <option value="">Todos</option>
-            {products.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </Select>
+          <LookupField key={productId ?? ""} name="produto" kind="produtos" initial={product && { id: product.id, name: product.name }} placeholder="Todos" />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-slate-600">Motivo</span>
@@ -63,6 +60,7 @@ export default async function MovementsPage({
       {rows.length === 0 ? (
         <EmptyState>Nenhuma movimentação no período.</EmptyState>
       ) : (
+        <>
         <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
@@ -116,6 +114,8 @@ export default async function MovementsPage({
             </tbody>
           </table>
         </div>
+        <Pagination basePath="/estoque/movimentacoes" params={{ produto: productId, motivo: reason, ...(preset ? { periodo: preset } : { de: from, ate: to }) }} page={page} total={total} />
+        </>
       )}
     </>
   );

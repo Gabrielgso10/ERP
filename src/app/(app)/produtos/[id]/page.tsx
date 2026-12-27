@@ -28,7 +28,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
   const stock = can(session, "estoque");
   const [categories, moves] = await Promise.all([
     categorySuggestions(session.companyId, "produto"),
-    stock ? listMovements(session.companyId, { productId: product.id }, 8) : Promise.resolve([]),
+    stock ? listMovements(session.companyId, { productId: product.id }, { limit: 8, offset: 0 }) : Promise.resolve([]),
   ]);
   const mg = margin(product.priceCents, product.costCents);
 

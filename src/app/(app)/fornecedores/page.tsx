@@ -3,27 +3,35 @@ import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requirePermission } from "@/server/auth";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
+import { Pagination } from "@/components/pagination";
 import { SearchBox } from "@/components/search-box";
+import { countRows } from "@/server/paging";
+import { pageNumber, pageWindow } from "@/lib/pagination";
 import { formatMoney, formatPhone } from "@/lib/format";
 import { formatDate } from "@/lib/finance";
 
 export const metadata = { title: "Fornecedores" };
 
-export default async function SuppliersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function SuppliersPage({ searchParams }: { searchParams: Promise<{ q?: string; pagina?: string }> }) {
   const session = await requirePermission("compras");
-  const { q } = await searchParams;
+  const { q, pagina } = await searchParams;
   const t = schema.suppliers;
   const term = q?.trim();
-  const rows = await db
+  const where = and(eq(t.companyId, session.companyId), term ? or(ilike(t.name, `%${term}%`), ilike(t.contactName, `%${term}%`), ilike(t.document, `%${term}%`)) : undefined);
+  const page = pageNumber(pagina);
+  const { limit, offset } = pageWindow(page);
+  const list = db
     .select({
       supplier: t,
       lastPurchase: sql<string | null>`(select max(c.received_date)::text from purchases c where c.supplier_id = ${t.id} and c.status = 'recebido')`,
       totalCents: sql<number>`(select coalesce(sum(c.total_cents), 0)::bigint from purchases c where c.supplier_id = ${t.id} and c.status = 'recebido')`,
     })
     .from(t)
-    .where(and(eq(t.companyId, session.companyId), term ? or(ilike(t.name, `%${term}%`), ilike(t.contactName, `%${term}%`), ilike(t.document, `%${term}%`)) : undefined))
-    .orderBy(asc(t.name))
-    .limit(500);
+    .where(where)
+    .orderBy(asc(t.name), asc(t.id))
+    .limit(limit)
+    .offset(offset);
+  const [rows, total] = await Promise.all([list, countRows(t, where)]);
 
   return (
     <>
@@ -32,6 +40,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
       {rows.length === 0 ? (
         <EmptyState>{q ? "Nenhum fornecedor encontrado." : "Nenhum fornecedor cadastrado ainda."}</EmptyState>
       ) : (
+        <>
         <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
@@ -64,6 +73,8 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
             </tbody>
           </table>
         </div>
+        <Pagination basePath="/fornecedores" params={{ q }} page={page} total={total} />
+        </>
       )}
     </>
   );

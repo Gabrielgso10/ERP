@@ -28,7 +28,7 @@ import { customersWithBirthday } from "@/server/customer-history";
 import { countToday } from "@/server/agenda";
 import { revenueByDay, revenueByItem, revenueSummary } from "@/server/reports";
 import { cashFlow, openTotals } from "@/server/finance";
-import { lowStockProducts } from "@/server/stock";
+import { countLowStock, lowStockProducts } from "@/server/stock";
 import { formatDateTime, formatMoney, formatQuantity, todayISO } from "@/lib/format";
 import { onboardingPending, onboardingSteps } from "@/lib/onboarding";
 import { addMonths, daysInMonth, eachDay, monthEnd, monthStart, percentChange, sumBy } from "@/lib/finance";
@@ -107,13 +107,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const prevDay = Math.min(Number(today.slice(8)), daysInMonth(Number(prevFrom.slice(0, 4)), Number(prevFrom.slice(5, 7))));
   const prevTo = `${prevFrom.slice(0, 8)}${String(prevDay).padStart(2, "0")}`;
 
-  const [counts, lowStock, day, month, prevMonth, daily, top, receber, pagar, flow, withBirthday] = await Promise.all([
+  const onlyForSale = !canSeeAllProducts(session);
+  const agenda = has("agenda") && can(session, "agenda");
+  const fd = schema.fiscalDocuments;
+  const [counts, lowStock, nLow, day, month, prevMonth, daily, top, receber, pagar, flow, withBirthday, agendaToday, [toCheck], [contingency]] = await Promise.all([
     Promise.all(
       [schema.customers, schema.products, schema.services].map((t) =>
         db.select({ n: count() }).from(t).where(eq(t.companyId, company.id)).then((r) => r[0].n),
       ),
     ),
-    products ? lowStockProducts(company.id, 50, !canSeeAllProducts(session)) : [],
+    products ? lowStockProducts(company.id, 10, onlyForSale) : [],
+    products ? countLowStock(company.id, onlyForSale) : 0,
     revenue ? revenueSummary(company.id, today, today) : null,
     reports ? revenueSummary(company.id, mFrom, today) : null,
     reports ? revenueSummary(company.id, prevFrom, prevTo) : null,
@@ -123,23 +127,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     finance ? openTotals(company.id, "pagar", today) : null,
     finance ? cashFlow(company.id, mFrom, monthEnd(today)) : [],
     clients ? customersWithBirthday(company.id) : [],
+    agenda ? countToday(company.id, today) : null,
+    // NFC-e em contingência tem prazo para transmitir: avisa no painel de quem vende.
+    db.select({ n: count() }).from(fd).where(and(eq(fd.companyId, company.id), eq(fd.needsCheck, true))),
+    db.select({ n: count(), oldest: min(fd.createdAt) }).from(fd).where(and(eq(fd.companyId, company.id), eq(fd.status, "contingencia"))),
   ]);
   const birthdays = upcomingBirthdays(withBirthday, today, 7);
   const from = company.tradeName ?? company.name;
   const [nCustomers, nProducts, nServices] = counts;
-  const agendaToday = has("agenda") && can(session, "agenda") ? await countToday(company.id, today) : null;
   const isNew = nCustomers + nProducts + nServices < 3;
   const steps = manager ? await loadOnboarding(company.id, { produtos: has("produtos"), servicos: has("servicos"), agenda: has("agenda") }, nProducts, nServices, Boolean(company.logoVersion), t) : [];
   const showSteps = onboardingPending(steps);
-  // NFC-e em contingência tem prazo para transmitir: avisa no painel de quem vende.
-  const [toCheck] = await db
-    .select({ n: count() })
-    .from(schema.fiscalDocuments)
-    .where(and(eq(schema.fiscalDocuments.companyId, company.id), eq(schema.fiscalDocuments.needsCheck, true)));
-  const [contingency] = await db
-    .select({ n: count(), oldest: min(schema.fiscalDocuments.createdAt) })
-    .from(schema.fiscalDocuments)
-    .where(and(eq(schema.fiscalDocuments.companyId, company.id), eq(schema.fiscalDocuments.status, "contingencia")));
 
   // Sem números do negócio, o painel vira a porta de entrada para as telas da pessoa.
   const shortcuts = groupNav(navFor(company, session)).flatMap((g) => g.items).filter((i) => i.href !== "/painel");
@@ -283,7 +281,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <Stat
             label="Estoque baixo"
             icon={lowStock.length ? PackageX : PackageCheck}
-            value={lowStock.length ? `${lowStock.length} produto(s)` : "Tudo em ordem"}
+            value={nLow ? `${nLow} produto(s)` : "Tudo em ordem"}
             tone={lowStock.length ? "bad" : undefined}
             sub={lowStock.length ? "No estoque mínimo ou abaixo" : "Nenhum produto no mínimo"}
             href={can(session, "estoque") ? "/estoque?situacao=baixo" : "/produtos"}
@@ -378,7 +376,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <p className="text-sm text-slate-500">Nenhum produto abaixo do estoque mínimo.</p>
             ) : (
               <ul className="divide-y divide-slate-100 text-sm">
-                {lowStock.slice(0, 10).map((item) => (
+                {lowStock.map((item) => (
                   <li key={item.id} className="flex justify-between py-2">
                     <Link href={`/produtos/${item.id}`} className="hover:underline">
                       {item.name}

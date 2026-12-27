@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { fromPage, type Page } from "@/server/paging";
 import { dayRange, TIME_ZONE, todayISO } from "@/lib/format";
 import { buildCashFlow, DEFAULT_CATEGORIES, type FinanceTypeValue } from "@/lib/finance";
 
@@ -15,7 +16,7 @@ export type EntryFilter = {
   q?: string;
 };
 
-export async function listEntries(companyId: string, filter: EntryFilter) {
+function entriesWhere(companyId: string, filter: EntryFilter) {
   const today = todayISO();
   const conds = [eq(f.companyId, companyId), eq(f.type, filter.type)];
   // Pagas filtram pela data do pagamento; as demais, pelo vencimento.
@@ -30,13 +31,31 @@ export async function listEntries(companyId: string, filter: EntryFilter) {
     const like = `%${term}%`;
     conds.push(sql`(${f.description} ilike ${like} or ${f.category} ilike ${like} or ${f.counterparty} ilike ${like} or ${schema.customers.name} ilike ${like})`);
   }
-  return db
+  return and(...conds);
+}
+
+export async function listEntries(companyId: string, filter: EntryFilter, page: Page) {
+  const query = db
     .select({ entry: f, customerName: schema.customers.name })
     .from(f)
     .leftJoin(schema.customers, eq(schema.customers.id, f.customerId))
-    .where(and(...conds))
-    .orderBy(filter.situation === "pagas" ? desc(f.paidDate) : asc(f.dueDate), asc(f.description))
-    .limit(1000);
+    .where(entriesWhere(companyId, filter))
+    .orderBy(filter.situation === "pagas" ? desc(f.paidDate) : asc(f.dueDate), asc(f.description), asc(f.id))
+    .$dynamic();
+  return fromPage(query, page);
+}
+
+/** Quantidade e soma do filtro inteiro (pagas somam o valor pago), não só da página mostrada. */
+export async function entriesTotals(companyId: string, filter: EntryFilter) {
+  const [row] = await db
+    .select({
+      count: sql<number>`count(*)::int`,
+      total: sql<string>`coalesce(sum(case when ${f.paidDate} is not null then coalesce(${f.paidAmountCents}, 0) else ${f.amountCents} end), 0)::bigint`,
+    })
+    .from(f)
+    .leftJoin(schema.customers, eq(schema.customers.id, f.customerId))
+    .where(entriesWhere(companyId, filter));
+  return { count: row.count, totalCents: Number(row.total) };
 }
 
 export async function getEntry(companyId: string, id: string) {

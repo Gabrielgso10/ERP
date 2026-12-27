@@ -32,7 +32,7 @@ export default async function ProductionDetailPage({ params, searchParams }: { p
   const x = row.production;
   const manager = isManager(session.role);
   const costs = can(session, "custos");
-  const moves = await listMovements(session.companyId, { productionId: id }, 200);
+  const moves = await listMovements(session.companyId, { productionId: id }, { limit: 200, offset: 0 });
   const mg = margin(row.priceCents, x.unitCostCents);
 
   return (

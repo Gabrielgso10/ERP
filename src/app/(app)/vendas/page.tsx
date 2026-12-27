@@ -2,8 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/server/auth";
 import { can, canOpenSales } from "@/lib/permissions";
-import { listSales, saleScope } from "@/server/sales";
+import { listSales, salesTotals, saleScope } from "@/server/sales";
 import { ButtonLink, Card, EmptyState, Input, PageHeader } from "@/components/ui";
+import { Pagination } from "@/components/pagination";
+import { pageNumber, pageWindow } from "@/lib/pagination";
 import { dayRange, formatDateTime, formatMoney, todayISO } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
 import { paymentLabel } from "@/lib/sales";
@@ -13,7 +15,7 @@ export const metadata = { title: "Vendas" };
 export default async function SalesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ de?: string; ate?: string; caixa?: string }>;
+  searchParams: Promise<{ de?: string; ate?: string; caixa?: string; pagina?: string }>;
 }) {
   const session = await requireSession();
   if (!canOpenSales(session)) redirect("/painel");
@@ -27,9 +29,9 @@ export default async function SalesPage({
   const from = de ? dayRange(de)?.from : undefined;
   const to = ate ? dayRange(ate)?.to : undefined;
 
-  const rows = await listSales(session.companyId, { from, to, cashRegisterId: caixa, scope: saleScope(session) });
-  const completed = rows.filter((r) => r.status === "completed");
-  const total = completed.reduce((s, r) => s + r.totalCents, 0);
+  const page = pageNumber(sp.pagina);
+  const filter = { from, to, cashRegisterId: caixa, scope: saleScope(session) };
+  const [rows, totals] = await Promise.all([listSales(session.companyId, filter, pageWindow(page)), salesTotals(session.companyId, filter)]);
 
   return (
     <>
@@ -52,15 +54,15 @@ export default async function SalesPage({
           <div className="mb-4 grid gap-4 sm:grid-cols-3">
             <Card>
               <p className="text-sm text-slate-500">Vendas</p>
-              <p className="text-2xl font-semibold">{completed.length}</p>
+              <p className="text-2xl font-semibold">{totals.completed}</p>
             </Card>
             <Card>
               <p className="text-sm text-slate-500">Total</p>
-              <p className="text-2xl font-semibold">{formatMoney(total)}</p>
+              <p className="text-2xl font-semibold">{formatMoney(totals.totalCents)}</p>
             </Card>
             <Card>
               <p className="text-sm text-slate-500">Ticket médio</p>
-              <p className="text-2xl font-semibold">{formatMoney(completed.length ? Math.round(total / completed.length) : 0)}</p>
+              <p className="text-2xl font-semibold">{formatMoney(totals.completed ? Math.round(totals.totalCents / totals.completed) : 0)}</p>
             </Card>
           </div>
         </>
@@ -71,6 +73,7 @@ export default async function SalesPage({
       {rows.length === 0 ? (
         <EmptyState>{money ? "Nenhuma venda no período." : "Você não registrou vendas nas últimas 24 horas."}</EmptyState>
       ) : (
+        <>
         <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
@@ -107,6 +110,8 @@ export default async function SalesPage({
             </tbody>
           </table>
         </div>
+        <Pagination basePath="/vendas" params={{ de, ate, caixa }} page={page} total={totals.rows} />
+        </>
       )}
     </>
   );

@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { requirePermission } from "@/server/auth";
-import { listPurchases } from "@/server/purchases";
+import { countPurchases, listPurchases } from "@/server/purchases";
 import { countLowStock } from "@/server/stock";
 import { ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";
+import { Pagination } from "@/components/pagination";
 import { SearchBox } from "@/components/search-box";
+import { pageNumber, pageWindow } from "@/lib/pagination";
 import { formatMoney } from "@/lib/format";
 import { formatDate } from "@/lib/finance";
 import type { PurchaseStatus } from "@/db/schema";
@@ -18,12 +20,15 @@ const FILTERS = [
   { value: "todas", label: "Todas" },
 ] as const;
 
-export default async function PurchasesPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
+export default async function PurchasesPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; pagina?: string }> }) {
   const session = await requirePermission("compras");
   const sp = await searchParams;
   const status = (FILTERS.find((f) => f.value === sp.status)?.value ?? "todas") as PurchaseStatus | "todas";
-  const [rows, low] = await Promise.all([
-    listPurchases(session.companyId, { status: status === "todas" ? undefined : status, q: sp.q }),
+  const page = pageNumber(sp.pagina);
+  const filter = { status: status === "todas" ? undefined : status, q: sp.q };
+  const [rows, total, low] = await Promise.all([
+    listPurchases(session.companyId, filter, pageWindow(page)),
+    countPurchases(session.companyId, filter),
     countLowStock(session.companyId),
   ]);
 
@@ -68,6 +73,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
           </Link>
         </EmptyState>
       ) : (
+        <>
         <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
@@ -104,6 +110,8 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
             </tbody>
           </table>
         </div>
+        <Pagination basePath="/compras" params={{ status: filter.status, q: sp.q }} page={page} total={total} />
+        </>
       )}
     </>
   );

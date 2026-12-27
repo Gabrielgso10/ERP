@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { getCurrentCompany, requirePermission } from "@/server/auth";
-import { listCustomers } from "@/server/customers";
+import { countCustomers, listCustomers } from "@/server/customers";
 import { customersWithBirthday } from "@/server/customer-history";
 import { Badge, ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";
+import { Pagination } from "@/components/pagination";
 import { SearchBox } from "@/components/search-box";
+import { pageNumber, pageWindow } from "@/lib/pagination";
 import { formatDocument, formatPhone, todayISO } from "@/lib/format";
 import { formatDayMonth } from "@/lib/finance";
 import { birthdayInfo, birthdayLabel, birthdayMessage, upcomingBirthdays, whatsappLink } from "@/lib/customers";
@@ -11,11 +13,11 @@ import { companyTerms } from "@/lib/segments";
 
 export const metadata = { title: "Clientes" };
 
-export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; ver?: string }> }) {
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; ver?: string; pagina?: string }> }) {
   const session = await requirePermission("clientes");
   const company = await getCurrentCompany();
   const t = companyTerms(company);
-  const { q, ver } = await searchParams;
+  const { q, ver, pagina } = await searchParams;
   const today = todayISO();
   const birthdays = ver === "aniversariantes";
 
@@ -94,7 +96,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     );
   }
 
-  const rows = await listCustomers(session.companyId, q);
+  const page = pageNumber(pagina);
+  const [rows, total] = await Promise.all([listCustomers(session.companyId, q, pageWindow(page)), countCustomers(session.companyId, q)]);
   return (
     <>
       {header}
@@ -103,6 +106,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       {rows.length === 0 ? (
         <EmptyState>{q ? `Nenhum ${t.cliente.toLowerCase()} encontrado.` : `Nenhum ${t.cliente.toLowerCase()} cadastrado ainda.`}</EmptyState>
       ) : (
+        <>
         <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
@@ -147,6 +151,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             </tbody>
           </table>
         </div>
+        <Pagination basePath="/clientes" params={{ q }} page={page} total={total} />
+        </>
       )}
     </>
   );

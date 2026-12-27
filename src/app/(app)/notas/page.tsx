@@ -5,8 +5,10 @@ import { requirePermission } from "@/server/auth";
 import { isManager } from "@/lib/permissions";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";
+import { Pagination } from "@/components/pagination";
 import { PeriodFilter } from "@/components/period-filter";
 import { dayRange, formatDateTime, formatMoney } from "@/lib/format";
+import { pageNumber, pageWindow } from "@/lib/pagination";
 import { resolvePeriod } from "@/lib/finance";
 import { FISCAL_ENV_LABELS, FISCAL_ENV_SHORT, FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
 import { TransmitPending } from "./transmit-pending";
@@ -16,7 +18,7 @@ export const metadata = { title: "Notas fiscais" };
 export default async function FiscalDocumentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string; de?: string; ate?: string }>;
+  searchParams: Promise<{ periodo?: string; de?: string; ate?: string; pagina?: string }>;
 }) {
   const session = await requirePermission("notas");
   const sp = await searchParams;
@@ -24,6 +26,8 @@ export default async function FiscalDocumentsPage({
   const from = dayRange(fromIso)!.from;
   const to = dayRange(toIso)!.to;
   const d = schema.fiscalDocuments;
+  const page = pageNumber(sp.pagina);
+  const { limit, offset } = pageWindow(page);
 
   const [settings, rows] = await Promise.all([
     getFiscalSettings(session.companyId),
@@ -32,8 +36,9 @@ export default async function FiscalDocumentsPage({
       .from(d)
       .innerJoin(schema.sales, eq(schema.sales.id, d.saleId))
       .where(and(eq(d.companyId, session.companyId), gte(d.createdAt, from), lt(d.createdAt, to)))
-      .orderBy(desc(d.createdAt))
-      .limit(1000),
+      .orderBy(desc(d.createdAt), desc(d.id))
+      .limit(limit)
+      .offset(offset),
   ]);
   // Contingência pendente aparece sempre, qualquer que seja o período filtrado.
   const [pendingCont] = await db
@@ -51,6 +56,7 @@ export default async function FiscalDocumentsPage({
   const [totals] = await db
     .select({
       authorized: sql<number>`coalesce(sum(${d.totalCents}) filter (where ${d.status} = 'autorizado' and ${d.environment} = 'producao'), 0)::int`,
+      rows: sql<number>`count(*)::int`,
       count: sql<number>`count(*) filter (where ${d.status} = 'autorizado' and ${d.environment} = 'producao')::int`,
     })
     .from(d)
@@ -93,6 +99,7 @@ export default async function FiscalDocumentsPage({
       {rows.length === 0 ? (
         <EmptyState>Nenhuma nota no período. As notas são emitidas pela tela de cada venda ou sozinhas no PDV.</EmptyState>
       ) : (
+        <>
         <div className="mt-4 table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
@@ -146,6 +153,8 @@ export default async function FiscalDocumentsPage({
             </tbody>
           </table>
         </div>
+        <Pagination basePath="/notas" params={preset ? { periodo: preset } : { de: fromIso, ate: toIso }} page={page} total={totals.rows} />
+        </>
       )}
     </>
   );

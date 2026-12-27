@@ -1,20 +1,27 @@
 import Link from "next/link";
 import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { companyTerms } from "@/lib/segments";
-import { listProducts } from "@/server/products";
+import { countProducts, listProducts } from "@/server/products";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
+import { Pagination } from "@/components/pagination";
 import { SearchBox } from "@/components/search-box";
+import { pageNumber, pageWindow } from "@/lib/pagination";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import { can, canSeeAllProducts } from "@/lib/permissions";
 import { formatPct, isLowStock, margin } from "@/lib/stock";
 
 export const metadata = { title: "Produtos" };
 
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; pagina?: string }> }) {
   const session = await requirePermission("consulta");
   const t = companyTerms(await getCurrentCompany());
-  const { q } = await searchParams;
-  const rows = await listProducts(session.companyId, q, !canSeeAllProducts(session));
+  const { q, pagina } = await searchParams;
+  const page = pageNumber(pagina);
+  const onlyForSale = !canSeeAllProducts(session);
+  const [rows, total] = await Promise.all([
+    listProducts(session.companyId, q, onlyForSale, pageWindow(page)),
+    countProducts(session.companyId, q, onlyForSale),
+  ]);
   const costs = can(session, "custos");
 
   return (
@@ -24,6 +31,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       {rows.length === 0 ? (
         <EmptyState>{q ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}</EmptyState>
       ) : (
+        <>
         <div className="table-card">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
@@ -66,6 +74,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             </tbody>
           </table>
         </div>
+        <Pagination basePath="/produtos" params={{ q }} page={page} total={total} />
+        </>
       )}
     </>
   );

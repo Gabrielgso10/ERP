@@ -2,6 +2,7 @@ import "server-only";
 import { saleCommissions } from "@/lib/commission";
 import { and, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { fromPage, type Page } from "./paging";
 import { can, canOpenSales, type Access } from "@/lib/permissions";
 import type { SessionPayload } from "@/lib/session";
 import { applyStockMove, lockProducts, type Tx } from "./stock";
@@ -292,13 +293,16 @@ export async function canReachSale(who: Access & { userId: string; companyId: st
 
 export type SalesFilter = { from?: Date; to?: Date; cashRegisterId?: string; scope?: SaleScope };
 
-export async function listSales(companyId: string, filter: SalesFilter = {}) {
+function salesWhere(companyId: string, filter: SalesFilter) {
   const conds: (SQL | undefined)[] = [eq(s.companyId, companyId), inScope(filter.scope)];
   if (filter.from) conds.push(gte(s.createdAt, filter.from));
   if (filter.to) conds.push(lt(s.createdAt, filter.to));
   if (filter.cashRegisterId) conds.push(eq(s.cashRegisterId, filter.cashRegisterId));
+  return and(...conds);
+}
 
-  const rows = await db
+export async function listSales(companyId: string, filter: SalesFilter = {}, page: Page = { limit: 500, offset: 0 }) {
+  const query = db
     .select({
       id: s.id,
       number: s.number,
@@ -310,10 +314,23 @@ export async function listSales(companyId: string, filter: SalesFilter = {}) {
     })
     .from(s)
     .leftJoin(schema.customers, eq(schema.customers.id, s.customerId))
-    .where(and(...conds))
-    .orderBy(desc(s.createdAt))
-    .limit(500);
-  return rows;
+    .where(salesWhere(companyId, filter))
+    .orderBy(desc(s.createdAt), desc(s.id))
+    .$dynamic();
+  return fromPage(query, page);
+}
+
+/** Totais do filtro inteiro, não só da página mostrada. */
+export async function salesTotals(companyId: string, filter: SalesFilter = {}) {
+  const [row] = await db
+    .select({
+      rows: sql<number>`count(*)::int`,
+      completed: sql<number>`(count(*) filter (where ${s.status} = 'completed'))::int`,
+      total: sql<string>`coalesce(sum(${s.totalCents}) filter (where ${s.status} = 'completed'), 0)::bigint`,
+    })
+    .from(s)
+    .where(salesWhere(companyId, filter));
+  return { rows: row.rows, completed: row.completed, totalCents: Number(row.total) };
 }
 
 export async function getSale(companyId: string, id: string, scope: SaleScope = null) {

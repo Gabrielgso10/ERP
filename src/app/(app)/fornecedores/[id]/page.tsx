@@ -20,7 +20,7 @@ export default async function EditSupplierPage({ params }: { params: Promise<{ i
   const t = schema.suppliers;
   const [supplier] = await db.select().from(t).where(and(eq(t.companyId, session.companyId), eq(t.id, id)));
   if (!supplier) notFound();
-  const purchases = await listPurchases(session.companyId, { supplierId: id });
+  const purchases = await listPurchases(session.companyId, { supplierId: id }, { limit: 100, offset: 0 });
 
   return (
     <>
