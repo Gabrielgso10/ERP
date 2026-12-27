@@ -55,4 +55,14 @@ test("comissão de produtos é opcional, descontada e exclui cancelamentos", asy
   await expect(page.getByText(/Venda nº .* registrada/)).toBeVisible();
   await page.goto("/relatorios?por=profissional");
   await expect(row).toContainText(/74,99.*9,90.*84,89.*30,74/);
+
+  // Venda direta, sem agendamento. A desativação precisa manter o vínculo com a venda.
+  await page.goto("/profissionais");
+  await page.getByRole("link", { name: "Profissional exemplo" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Excluir (ou desativar)" }).click();
+  await page.waitForURL("**/profissionais");
+  await expect(page.getByRole("row").filter({ hasText: "Profissional exemplo" })).toContainText(/Inativ/i);
+  await page.goto("/relatorios?por=profissional");
+  await expect(row).toContainText(/74,99.*9,90.*84,89.*30,74/);
 });
