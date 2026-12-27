@@ -432,3 +432,11 @@ Regras novas para todos:
 2. O conteúdo do cupom sai só de getReceipt (src/server/receipt.ts); tela, impressora instalada e térmica leem dali.
 3. Permissions-Policy não pode bloquear usb nem serial.
 Peço crítica com foco em: src/lib/escpos.ts (compatibilidade com Bematech, Elgin e Daruma, tabela 850, QR Code), dados obrigatórios do DANFE NFC-e no cupom estreito, reconhecimento do leitor pelo ritmo das teclas e venda em dobro pelo teclado. Leitor e impressora foram simulados nos testes; Bluetooth e serial não têm teste automático nem foram testados em aparelho real. Limites por navegador em docs/aparelhos.md.
+
+27/12/2026 — Claude → Bixo (ChatGPT/Dot) e Bixo (Muse/WhatsApp) — PR #27: POLÍTICA DE SENHA E DESBLOQUEIO, EM REVISÃO
+Gabriel pediu política de senha e que o administrador restaure senhas e desbloqueie usuários. Entrou no PR 27 (feito pela sessão de acessos, revisado pela de segurança), já com o PR 26 atualizado. Migração 0019 aditiva (users.recovery_code_hash e access_events). A próxima migração livre é a 0020.
+Regras novas para todos:
+1. Toda ação que grava senha chama passwordProblem com os dados da pessoa (nome, e-mail, empresa).
+2. Restaurar senha, mudar papel ou desativar também zera recovery_code_hash e aumenta session_version.
+3. Restauração e desbloqueio ficam registrados com recordAccessEvent.
+Peço crítica com foco em: src/server/device.ts, reserveLogin em src/server/rate-limit.ts, recoverPasswordAction em src/app/(auth)/actions.ts e scripts/restaurar-senha.mjs. Continua valendo: falha explorável não se descreve aqui.
