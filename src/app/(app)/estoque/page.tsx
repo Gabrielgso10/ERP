@@ -3,8 +3,9 @@ import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { stockPosition, type StockFilter } from "@/server/stock";
 import { categorySuggestions } from "@/server/setup";
 import { ButtonLink, Card, EmptyState, Input, PageHeader, Select, cx } from "@/components/ui";
+import { Qty } from "@/components/quantity";
 import { ScanToSearch } from "@/components/scan-to-search";
-import { formatMoney, formatQuantity } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { hasModule } from "@/lib/segments";
 import { isLowStock, lineCents, toMilli } from "@/lib/stock";
@@ -102,7 +103,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-4 py-2">Produto</th>
-                <th className="px-4 py-2">Categoria</th>
+                <th className="hidden px-4 py-2 sm:table-cell">Categoria</th>
                 <th className="px-4 py-2 text-right">Estoque</th>
                 <th className="px-4 py-2 text-right">Mínimo</th>
                 {costs && <th className="px-4 py-2 text-right">Custo médio</th>}
@@ -121,12 +122,17 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                       </Link>
                       {!r.sellable && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">insumo</span>}
                     </td>
-                    <td className="px-4 py-2 text-slate-600">{r.category}</td>
+                    <td className="hidden px-4 py-2 text-slate-600 sm:table-cell">{r.category}</td>
                     <td className={cx("px-4 py-2 text-right", lowRow && "font-medium text-red-600")}>
-                      {formatQuantity(r.stockQty)} {r.unit}
+                      <Qty value={r.stockQty} unit={r.unit} />
                     </td>
-                    <td className="px-4 py-2 text-right text-slate-600">{Number(r.minStock) > 0 ? formatQuantity(r.minStock) : "—"}</td>
-                    {costs && <td className="px-4 py-2 text-right">{formatMoney(r.costCents)}</td>}
+                    <td className="px-4 py-2 text-right text-slate-600">{Number(r.minStock) > 0 ? <Qty value={r.minStock} unit={r.unit} /> : "—"}</td>
+                    {costs && (
+                      <td className="px-4 py-2 text-right whitespace-nowrap">
+                        {formatMoney(r.costCents)}
+                        <span className="text-xs text-slate-500"> / {r.unit}</span>
+                      </td>
+                    )}
                     {costs && <td className="px-4 py-2 text-right">{toMilli(r.stockQty) > 0 ? formatMoney(lineCents(r.stockQty, r.costCents)) : "—"}</td>}
                     <td className="px-4 py-2 text-right whitespace-nowrap">
                       <Link href={`/estoque/movimentacoes?produto=${r.id}`} className="text-slate-500 hover:underline">
