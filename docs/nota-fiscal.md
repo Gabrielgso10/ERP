@@ -171,9 +171,40 @@ textuais. Nenhum deles autentica a origem, faz requisições ou modifica o banco
   110111, sequência 1, recibo individual 135 e protocolo de evento distinto
   do protocolo de autorização. Consulte o [MOC Recepção de Evento](https://moc.sped.fazenda.pr.gov.br/NFe_NFCe/RecepcaoEventoGeral.html).
 - Duplicidade 204, ausência 217, rejeição, contradição, evento 110112, formato
-  legado ou múltiplos eventos permanecem inconclusivos. Uma ausência pontual
-  não permite remover a pendência, reutilizar o número ou pedir inutilização.
+  legado ou múltiplos eventos permanecem inconclusivos para o avaliador.
   A inutilização é um procedimento independente e segue indisponível.
+
+O fluxo manual existente é separado. Em produção, após 24 horas, a gestão pode
+registrar “não consta” e liberar outra emissão com número novo. A espera é uma
+regra local provisória. A ausência não comprova recusa da primeira nota. Existe
+risco de duas autorizações para a mesma venda. Rever antes de usar em produção.
+
+#### Adaptador de laboratório
+
+`src/server/fiscal/consulta-local.ts` fica fora das rotas e ações do ERP.
+Sem uma função de transporte injetada, retorna inativo. Só prepara SOAP 1.2 para
+a chave de SP no ambiente 2. Nenhuma URL de serviço, certificado, cliente HTTP
+ou gravação de banco está configurada. O namespace XML identifica o contrato.
+A operação `NFeConsultaProtocolo4/nfeConsultaNF` segue a [NT 2016.002](https://www.nfe.fazenda.gov.br/PORTal/exibirArquivo.aspx?AspxAutoDetectCookieSupport=1&conteudo=FqiYXBVYKrc%3D#page=10)
+e as constantes WSDL_V4_SP do pacote instalado. O WSDL publicado pelo autorizador
+não foi consultado. Não extrapolar o formato para outras UFs.
+
+O transporte de teste recebe corpo, Content-Type e AbortSignal. O prazo de
+cinco segundos e o limite de 64 KiB são limites locais. O parser restringe
+estrutura, ordem, versões e namespaces. Rejeita DTD, entidades declaradas,
+grupos repetidos, eventos e assinaturas. Só aceita o subconjunto simples de
+autorização para avaliação. O XML de cancelamento fica inconclusivo até haver
+validação específica de assinatura e vínculo. Não há validação XSD em execução.
+
+A auditoria devolvida contém motivo, instante e oficial=false. Não contém XML,
+protocolo ou dados do emitente. A evidência é separada e não deve ir para logs.
+O chamador futuro precisará persistir a auditoria com vínculo interno autorizado.
+
+Execute `npm test -- tests/consulta-local.test.ts tests/consulta-nfce.test.ts`.
+As mensagens de tests/fixtures/pedido-consulta-sp.xml e consulta-sp.xml são
+sintéticas. Os elementos internos consSitNFe e retConsSitNFe foram conferidos
+offline com os respectivos XSD v4.00 de @nfewizard/shared/resources/schemas.
+Isso não valida a comunicação com o autorizador.
 
 #### Critérios antes de conectar
 
