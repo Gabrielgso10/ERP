@@ -15,7 +15,7 @@ export default async function EditPurchasePage({ params }: { params: Promise<{ i
   if (!isUuid(id)) notFound();
   const data = await getPurchase(session.companyId, id);
   if (!data) notFound();
-  if (data.purchase.status !== "aberto") redirect(`/compras/${id}`);
+  if (data.purchase.status !== "aberto" || data.purchase.receivedDate) redirect(`/compras/${id}`);
   const { suppliers, products } = await purchaseFormData(session.companyId);
   const c = data.purchase;
   return (

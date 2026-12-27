@@ -1,6 +1,7 @@
 import "server-only";
+import { calculateReceipt } from "@/lib/receipts";
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { PurchaseStatus } from "@/db/schema";
 import type { SessionPayload } from "@/lib/session";
@@ -225,12 +226,12 @@ export async function updatePurchase(session: SessionPayload, id: string, raw: P
   const companyId = session.companyId;
   await db.transaction(async (tx) => {
     const [cur] = await tx
-      .select({ status: pu.status })
+      .select({ status: pu.status, receivedDate: pu.receivedDate })
       .from(pu)
       .where(and(eq(pu.companyId, companyId), eq(pu.id, id)))
       .for("update");
     if (!cur) throw new StockError("Compra não encontrada.");
-    if (cur.status !== "aberto") throw new StockError("Só dá para editar pedidos que ainda não foram recebidos.");
+    if (cur.status !== "aberto" || cur.receivedDate) throw new StockError("Só dá para editar pedidos que ainda não foram recebidos.");
     const supplierId = await validSupplier(tx, companyId, input.supplierId);
     // Editar a data ou as observações não deve recalcular linhas originais da NF-e.
     const previous = await tx.select().from(pi).where(and(eq(pi.companyId, companyId), eq(pi.purchaseId, id)));
@@ -256,8 +257,8 @@ export async function updatePurchase(session: SessionPayload, id: string, raw: P
         totalCents: totals.totalCents,
         notes: input.notes,
       })
-      .where(eq(pu.id, id));
-    await tx.delete(pi).where(eq(pi.purchaseId, id));
+      .where(and(eq(pu.companyId, companyId), eq(pu.id, id)));
+    await tx.delete(pi).where(and(eq(pi.purchaseId, id), eq(pi.companyId, companyId)));
     await tx.insert(pi).values(lines.map((l) => ({ ...l, companyId, purchaseId: id })));
   });
 }
@@ -285,41 +286,70 @@ export async function receivePurchase(
       .for("update");
     if (!purchase) throw new StockError("Compra não encontrada.");
     if (purchase.status !== "aberto") throw new StockError("Esta compra já foi recebida ou cancelada.");
-    const items = await tx.select().from(pi).where(eq(pi.purchaseId, id)).orderBy(asc(pi.position));
+    const items = await tx.select().from(pi).where(and(eq(pi.purchaseId, id), eq(pi.companyId, companyId))).orderBy(asc(pi.position));
     if (!items.length) throw new StockError("A compra não tem itens.");
 
+    // O bloqueio acima serializa entregas. Um segundo envio da mesma tela fica obsoleto.
+    if (raw.revision !== String(purchase.receipts.length)) {
+      throw new StockError("Outra entrega foi registrada. Atualize a página e confira o saldo.");
+    }
+    if (raw.closeBalance === "1") {
+      if (!purchase.receipts.length) throw new StockError("Sem entregas. Cancele o pedido em vez de encerrar o saldo.");
+      await tx.update(pu).set({ status: "recebido", balanceClosed: true })
+        .where(and(eq(pu.companyId, companyId), eq(pu.id, id)));
+      return { payables: 0 };
+    }
+
+    const quantities = Object.fromEntries(items.map((item) => [item.id, raw["qty-" + item.id]]));
+    const receipt = calculateReceipt(items, purchase.freightCents, purchase.discountCents, quantities);
+    if ("error" in receipt) throw new StockError(receipt.error);
+    const { amountCents, lines, complete } = receipt;
+    if (opts.createPayables && r.payment === "prazo" && amountCents > 0 && r.installments > amountCents) {
+      throw new StockError("Reduza o número de parcelas. Cada parcela deve ter ao menos um centavo.");
+    }
     const unitCosts = landedUnitCosts(items, purchase.freightCents, purchase.discountCents);
+    const byItem = new Map(lines.map((line) => [line.itemId, line]));
     for (const [i, item] of items.entries()) {
-      if (!item.productId) continue;
+      const line = byItem.get(item.id);
+      if (!line) continue;
+      if (!item.productId) throw new StockError("Produto excluído. Não é possível dar entrada neste item.");
       await applyStockMove(tx, {
         companyId,
         productId: item.productId,
-        quantity: item.quantity,
+        quantity: line.quantity,
         reason: "compra",
         purchaseId: id,
         userId: session.userId,
         entryCostCents: unitCosts[i],
         notes: r.invoiceNumber ? `NF ${r.invoiceNumber}` : null,
       });
+      await tx.update(pi).set({ receivedQty: line.cumulative })
+        .where(and(eq(pi.companyId, companyId), eq(pi.id, item.id)));
     }
 
-    await tx
-      .update(pu)
-      .set({ status: "recebido", receivedDate: r.receivedDate, receivedBy: session.userId, invoiceNumber: r.invoiceNumber })
-      .where(eq(pu.id, id));
+    await tx.update(pu).set({
+      status: complete ? "recebido" : "aberto",
+      receivedDate: r.receivedDate,
+      receivedBy: session.userId,
+      invoiceNumber: r.invoiceNumber,
+      receipts: [...purchase.receipts, {
+        date: r.receivedDate, userId: session.userId, invoice: r.invoiceNumber, amountCents,
+        lines: lines.map(({ itemId, quantity }) => ({ itemId, quantity })),
+      }],
+    }).where(and(eq(pu.companyId, companyId), eq(pu.id, id)));
 
     let payables = 0;
-    if (opts.createPayables && r.payment !== "nada" && purchase.totalCents > 0) {
+    if (opts.createPayables && r.payment !== "nada" && amountCents > 0) {
       let supplierName: string | null = null;
       if (purchase.supplierId) {
-        const [s] = await tx.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, purchase.supplierId));
+        const [s] = await tx.select({ name: schema.suppliers.name }).from(schema.suppliers).where(and(eq(schema.suppliers.id, purchase.supplierId), eq(schema.suppliers.companyId, companyId)));
         supplierName = s?.name ?? null;
       }
       const category = await purchaseCategory(tx, companyId);
       const parts =
         r.payment === "avista"
-          ? [{ installment: 1, dueDate: r.receivedDate, amountCents: purchase.totalCents }]
-          : buildPayables(purchase.totalCents, r.firstDueDate!, r.installments, r.intervalDays);
+          ? [{ installment: 1, dueDate: r.receivedDate, amountCents }]
+          : buildPayables(amountCents, r.firstDueDate!, r.installments, r.intervalDays);
       const groupId = parts.length > 1 ? randomUUID() : null;
       const paidToday = r.payment === "avista";
       await tx.insert(schema.financeEntries).values(
@@ -356,36 +386,37 @@ export async function cancelPurchase(session: SessionPayload, id: string, reason
   const companyId = session.companyId;
   await db.transaction(async (tx) => {
     const [purchase] = await tx
-      .select({ status: pu.status, number: pu.number })
+      .select({ status: pu.status, receivedDate: pu.receivedDate, number: pu.number })
       .from(pu)
       .where(and(eq(pu.companyId, companyId), eq(pu.id, id)))
       .for("update");
     if (!purchase) throw new StockError("Compra não encontrada.");
     if (purchase.status === "cancelado") throw new StockError("Esta compra já foi cancelada.");
 
-    if (purchase.status === "recebido") {
+    if (purchase.receivedDate) {
       const fe = schema.financeEntries;
-      const paid = await tx
-        .select({ id: fe.id })
+      const entries = await tx
+        .select({ paidDate: fe.paidDate })
         .from(fe)
-        .where(and(eq(fe.companyId, companyId), eq(fe.purchaseId, id), isNotNull(fe.paidDate)))
-        .limit(1);
-      if (paid.length)
+        .where(and(eq(fe.companyId, companyId), eq(fe.purchaseId, id)))
+        .for("update");
+      if (entries.some((entry) => entry.paidDate))
         throw new StockError("Esta compra tem parcela paga no financeiro. Estorne o pagamento lá antes de cancelar a compra.");
       await tx.delete(fe).where(and(eq(fe.companyId, companyId), eq(fe.purchaseId, id)));
 
-      const items = await tx.select().from(pi).where(eq(pi.purchaseId, id));
+      const items = await tx.select().from(pi).where(and(eq(pi.purchaseId, id), eq(pi.companyId, companyId)));
       for (const item of items) {
-        if (!item.productId) continue;
+        if (Number(item.receivedQty) === 0) continue;
+        if (!item.productId) throw new StockError("Produto excluído. Confira o estoque antes do estorno.");
         const [exists] = await tx
           .select({ id: schema.products.id })
           .from(schema.products)
           .where(and(eq(schema.products.companyId, companyId), eq(schema.products.id, item.productId)));
-        if (!exists) continue;
+        if (!exists) throw new StockError("Produto não encontrado para estorno.");
         await applyStockMove(tx, {
           companyId,
           productId: item.productId,
-          quantity: (-Number(item.quantity)).toFixed(3),
+          quantity: (-Number(item.receivedQty)).toFixed(3),
           reason: "cancelamento_compra",
           purchaseId: id,
           userId: session.userId,
@@ -393,7 +424,7 @@ export async function cancelPurchase(session: SessionPayload, id: string, reason
         });
       }
     }
-    await tx.update(pu).set({ status: "cancelado", canceledAt: new Date(), cancelReason: reason }).where(eq(pu.id, id));
+    await tx.update(pu).set({ status: "cancelado", canceledAt: new Date(), cancelReason: reason }).where(and(eq(pu.companyId, companyId), eq(pu.id, id)));
   });
 }
 
@@ -407,7 +438,7 @@ export async function listPurchases(companyId: string, f: { status?: PurchaseSta
   if (term) {
     const like = `%${term}%`;
     conds.push(
-      sql`(${schema.suppliers.name} ilike ${like} or ${pu.invoiceNumber} ilike ${like} or ${pu.number}::text = ${term} or exists (select 1 from purchase_items x where x.purchase_id = ${pu.id} and x.description ilike ${like}))`,
+      sql`(${schema.suppliers.name} ilike ${like} or ${pu.invoiceNumber} ilike ${like} or ${pu.number}::text = ${term} or exists (select 1 from purchase_items x where x.company_id = ${companyId} and x.purchase_id = ${pu.id} and x.description ilike ${like}))`,
     );
   }
   return db
@@ -418,13 +449,14 @@ export async function listPurchases(companyId: string, f: { status?: PurchaseSta
       orderDate: pu.orderDate,
       expectedDate: pu.expectedDate,
       receivedDate: pu.receivedDate,
+      balanceClosed: pu.balanceClosed,
       totalCents: pu.totalCents,
       invoiceNumber: pu.invoiceNumber,
       supplierName: schema.suppliers.name,
-      itemCount: sql<number>`(select count(*)::int from purchase_items x where x.purchase_id = ${pu.id})`,
+      itemCount: sql<number>`(select count(*)::int from purchase_items x where x.company_id = ${companyId} and x.purchase_id = ${pu.id})`,
     })
     .from(pu)
-    .leftJoin(schema.suppliers, eq(schema.suppliers.id, pu.supplierId))
+    .leftJoin(schema.suppliers, and(eq(schema.suppliers.id, pu.supplierId), eq(schema.suppliers.companyId, companyId)))
     .where(and(...conds))
     .orderBy(desc(pu.number))
     .limit(500);
@@ -434,13 +466,13 @@ export async function getPurchase(companyId: string, id: string) {
   const [row] = await db
     .select({ purchase: pu, supplierName: schema.suppliers.name, supplierPhone: schema.suppliers.phone })
     .from(pu)
-    .leftJoin(schema.suppliers, eq(schema.suppliers.id, pu.supplierId))
+    .leftJoin(schema.suppliers, and(eq(schema.suppliers.id, pu.supplierId), eq(schema.suppliers.companyId, companyId)))
     .where(and(eq(pu.companyId, companyId), eq(pu.id, id)))
     .limit(1);
   if (!row) return null;
   const fe = schema.financeEntries;
   const [items, payables] = await Promise.all([
-    db.select().from(pi).where(eq(pi.purchaseId, id)).orderBy(asc(pi.position)),
+    db.select().from(pi).where(and(eq(pi.purchaseId, id), eq(pi.companyId, companyId))).orderBy(asc(pi.position)),
     db
       .select()
       .from(fe)
@@ -455,7 +487,7 @@ export async function lastCosts(companyId: string) {
   const rows = await db.execute<{ product_id: string; unit_cost_cents: number }>(sql`
     select distinct on (x.product_id) x.product_id, x.unit_cost_cents
     from purchase_items x join purchases c on c.id = x.purchase_id
-    where c.company_id = ${companyId} and c.status = 'recebido' and x.product_id is not null
-    order by x.product_id, c.received_date desc, c.number desc`);
+    where c.company_id = ${companyId} and x.company_id = c.company_id and c.status <> 'cancelado' and x.received_qty > 0 and x.product_id is not null
+    order by x.product_id, c.received_date desc, c.number desc, x.position desc`);
   return new Map(rows.rows.map((r) => [r.product_id, Number(r.unit_cost_cents)]));
 }

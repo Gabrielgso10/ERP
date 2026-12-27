@@ -97,7 +97,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                   </td>
                   <td className="px-4 py-2 text-right">{formatMoney(r.totalCents)}</td>
                   <td className="px-4 py-2">
-                    <PurchaseStatusPill status={r.status} />
+                    <PurchaseStatusPill status={r.status} received={!!r.receivedDate} closed={r.balanceClosed} />
                   </td>
                 </tr>
               ))}

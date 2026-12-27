@@ -34,7 +34,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
         title={`Compra nº ${c.number}`}
         actions={
           <>
-            {c.status === "aberto" && (
+            {c.status === "aberto" && !c.receivedDate && (
               <ButtonLink href={`/compras/${c.id}/editar`} variant="secondary">
                 Editar pedido
               </ButtonLink>
@@ -45,22 +45,22 @@ export default async function PurchasePage({ params, searchParams }: { params: P
           </>
         }
       />
-      {importada && !recebida && (
+      {importada && !recebida && !c.receivedDate && c.status !== "cancelado" && (
         <p role="status" className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
           Compra criada a partir da nota. Confira os itens e use “Dar entrada no estoque” para somar no estoque e lançar as contas a pagar.
         </p>
       )}
-      {recebida && (
+      {recebida && c.receivedDate && c.status !== "cancelado" && (
         <p role="status" className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          Entrada feita: os produtos já estão no estoque{data.payables.length ? ` e ${data.payables.length} conta(s) a pagar foram lançadas` : ""}.
+          Entrada registrada. {c.status === "aberto" ? "Ainda há saldo a receber." : "Pedido recebido."}
         </p>
       )}
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
         <div className="space-y-6">
           <Card>
             <div className="mb-4 flex flex-wrap items-center gap-3">
-              <PurchaseStatusPill status={c.status} />
-              <span className="text-2xl font-semibold">{formatMoney(c.totalCents)}</span>
+              <PurchaseStatusPill status={c.status} received={!!c.receivedDate} closed={c.balanceClosed} />
+              <span className="text-2xl font-semibold">Pedido: {formatMoney(c.totalCents)}</span>
               <span className="text-sm text-slate-500">
                 {data.supplierName ? (
                   <Link href={`/fornecedores/${c.supplierId}`} className="text-emerald-700 hover:underline">
@@ -117,6 +117,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                       </td>
                       <td className="py-2 text-right">
                         {formatQuantity(i.quantity)} {i.unit}
+                        {c.receivedDate && <span className="block text-xs text-slate-600">Recebido: {formatQuantity(i.receivedQty)}</span>}
                       </td>
                       <td className="py-2 text-right">{formatMoney(i.unitCostCents)}</td>
                       <td className="py-2 text-right text-slate-600">{formatMoney(landed[idx])}</td>
@@ -164,16 +165,33 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             <Card>
               <h2 className="mb-1 font-semibold">Mercadoria chegou? Dar entrada</h2>
               <p className="mb-4 text-sm text-slate-500">
-                Confira as quantidades e os custos (edite o pedido se algo veio diferente). Os produtos entram no estoque e o custo médio é
-                atualizado{finance ? "; o valor vira conta a pagar no financeiro" : ""}.
+                Informe o que chegou agora. Use zero para itens que não chegaram. A primeira entrada bloqueia a edição do pedido.
               </p>
-              <ReceiveForm id={c.id} totalCents={c.totalCents} today={today} finance={finance} invoiceNumber={c.invoiceNumber} />
+              <ReceiveForm key={c.receipts.length} id={c.id} revision={c.receipts.length}
+                items={data.items} freight={c.freightCents} discount={c.discountCents}
+                today={today} finance={finance} invoiceNumber={c.invoiceNumber} />
             </Card>
           )}
         </div>
 
         <div className="space-y-6">
-          {c.status === "recebido" && finance && (
+          {c.receipts.length > 0 && (
+            <Card>
+              <h2 className="font-semibold">Histórico de entregas</h2>
+              {c.receipts.map((entry, index) => (
+                <div key={index} className="mt-2 border-t pt-2 text-sm">
+                  <p>{formatDate(entry.date)} · {formatMoney(entry.amountCents)} {entry.invoice && `· NF ${entry.invoice}`}</p>
+                  {entry.lines.map((line) => {
+                    const item = data.items.find((i) => i.id === line.itemId);
+                    return <p key={line.itemId}>{item?.description}: {formatQuantity(line.quantity)} {item?.unit}</p>;
+                  })}
+                </div>
+              ))}
+              <p className="mt-2 font-medium">Total das entregas: {formatMoney(c.receipts.reduce((sum, r) => sum + r.amountCents, 0))}</p>
+              {c.balanceClosed && <p>Saldo encerrado sem nova entrada ou cobrança.</p>}
+            </Card>
+          )}
+          {c.receivedDate && c.status !== "cancelado" && finance && (
             <Card>
               <h2 className="mb-3 font-semibold">Contas a pagar</h2>
               {data.payables.length === 0 ? (
@@ -198,13 +216,13 @@ export default async function PurchasePage({ params, searchParams }: { params: P
           )}
           {c.status !== "cancelado" && (
             <Card>
-              <h2 className="mb-1 font-semibold">{c.status === "recebido" ? "Estornar compra" : "Cancelar pedido"}</h2>
+              <h2 className="mb-1 font-semibold">{c.receivedDate ? "Estornar compra" : "Cancelar pedido"}</h2>
               <p className="mb-3 text-sm text-slate-500">
-                {c.status === "recebido"
+                {c.receivedDate
                   ? "Tira do estoque o que entrou e apaga as contas a pagar em aberto. Se alguma parcela já foi paga, estorne o pagamento no financeiro antes."
                   : "O pedido fica como cancelado e nada muda no estoque."}
               </p>
-              <CancelPurchaseForm id={c.id} received={c.status === "recebido"} />
+              <CancelPurchaseForm id={c.id} received={!!c.receivedDate} />
             </Card>
           )}
         </div>
