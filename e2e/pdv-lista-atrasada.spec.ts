@@ -58,6 +58,7 @@ async function scan(page: Page, code: string) {
 
 const LATE = "2000000000060";
 const LATER = "2000000000059";
+let company = "";
 let proxy: Awaited<ReturnType<typeof slowProxy>>;
 
 test.beforeEach(async ({ page, baseURL }) => {
@@ -71,6 +72,7 @@ test.beforeEach(async ({ page, baseURL }) => {
      from generate_series(1, 60) i, users u where u.email = $1`,
     [email],
   );
+  company = (await db.query("select company_id from users where email = $1", [email])).rows[0].company_id;
   await db.end();
   await openCashRegister(page);
   proxy = await slowProxy(baseURL!, LATE);
@@ -129,4 +131,62 @@ test("conexão cortada no meio da lista: avisa, guarda a leitura e recupera ao t
   await expect(page.getByLabel("Quantidade de Zeta 60")).toHaveValue("1");
   await expect(page.getByLabel("Quantidade de Coxinha")).toHaveValue("1");
   await expect(page.getByText("A lista de produtos não chegou inteira.")).toHaveCount(0);
+});
+
+/** Outra pessoa muda o preço no cadastro enquanto a venda está aberta. */
+async function changePrice(name: string, cents: number) {
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  await db.query("update products set price_cents = $1 where company_id = $2 and name = $3", [cents, company, name]);
+  await db.end();
+}
+
+test("preço mudou no cadastro: não registra, mostra o novo e só vende depois de confirmar, mesmo com a lista atrasada", async ({ page }) => {
+  await proxy.release();
+  await page.getByRole("button", { name: "Remover Coxinha" }).click();
+  await scan(page, LATE);
+  await expect(page.getByLabel("Quantidade de Zeta 60")).toHaveValue("1");
+  await page.getByRole("button", { name: "+ Dinheiro" }).click();
+  await page.getByLabel("Valor", { exact: true }).fill("20");
+  await changePrice("Zeta 60", 1500);
+
+  const finish = page.getByRole("button", { name: "Finalizar venda" });
+  const cart = page.locator("#pdv-carrinho");
+  await finish.click();
+  await expect(page.getByText(/não foi registrada: o preço mudou.*Zeta 60 de R\$\s10,00 para R\$\s15,00/)).toBeVisible();
+  await expect(cart.getByText(/R\$\s15,00 \/ UN/)).toBeVisible();
+
+  // A lista nova ainda está presa no caminho: tirar e ler de novo traz o preço velho, e a venda é recusada outra vez.
+  await page.getByRole("button", { name: "Remover Zeta 60" }).click();
+  await scan(page, LATE);
+  await expect(cart.getByText(/R\$\s10,00 \/ UN/)).toBeVisible();
+  await finish.click();
+  await expect(cart.getByText(/R\$\s15,00 \/ UN/)).toBeVisible();
+  await expect(page.getByText(/registrada$/)).toHaveCount(0);
+
+  await finish.click();
+  await expect(page.getByText(/Venda nº 1 registrada/)).toBeVisible();
+  await expect(page.getByText(/Troco: R\$\s5,00/)).toBeVisible();
+});
+
+test("quantidade esquecida na busca não passa para a próxima venda", async ({ page }) => {
+  await proxy.release();
+  const search = page.locator("[name=search]");
+  await search.fill("3*");
+  await page.getByRole("button", { name: "Limpar" }).click();
+  await expect(search).toHaveValue("");
+  await scan(page, LATE);
+  await expect(page.getByLabel("Quantidade de Zeta 60")).toHaveValue("1");
+
+  // Também depois de uma venda concluída com o prefixo esquecido.
+  await page.getByRole("button", { name: "+ Pix" }).click();
+  await search.fill("3*");
+  await page.getByRole("button", { name: "Finalizar venda" }).click();
+  await expect(page.getByText(/Venda nº 1 registrada/)).toBeVisible();
+  await scan(page, LATER);
+  await expect(page.getByLabel("Quantidade de Zeta 59")).toHaveValue("1");
+  // Dentro da mesma venda o prefixo continua valendo.
+  await search.fill("3*");
+  await scan(page, LATER);
+  await expect(page.getByLabel("Quantidade de Zeta 59")).toHaveValue("4");
 });

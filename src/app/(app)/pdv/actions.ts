@@ -1,7 +1,7 @@
 "use server";
 
 import { requireSession } from "@/server/auth";
-import { createSale, SaleError } from "@/server/sales";
+import { createSale, PriceChangedError, SaleError, type CurrentPrice } from "@/server/sales";
 import { autoEmitForSale } from "@/server/fiscal/emit";
 import { can } from "@/lib/permissions";
 import type { SaleInput } from "@/lib/sales";
@@ -16,7 +16,8 @@ export type FinalizeResult =
       /** Notas emitidas sozinhas (se a emissão automática estiver ligada). */
       fiscal: { kind: "nfce" | "nfse"; ok: boolean; message: string }[];
     }
-  | { ok: false; message: string };
+  /** `prices`: a venda não foi gravada porque estes preços mudaram no cadastro. */
+  | { ok: false; message: string; prices?: CurrentPrice[] };
 
 export async function finalizeSale(input: SaleInput): Promise<FinalizeResult> {
   const session = await requireSession();
@@ -31,6 +32,7 @@ export async function finalizeSale(input: SaleInput): Promise<FinalizeResult> {
     });
     return { ok: true, ...sale, fiscal };
   } catch (err) {
+    if (err instanceof PriceChangedError) return { ok: false, message: err.message, prices: err.prices };
     if (err instanceof SaleError) return { ok: false, message: err.message };
     throw err;
   }

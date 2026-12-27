@@ -115,10 +115,13 @@ const cents = (label: string) =>
     return c;
   });
 
-/** O que o PDV envia ao servidor. Preços NÃO vêm do navegador: o servidor busca no cadastro. */
+/**
+ * O que o PDV envia ao servidor. O preço cobrado NÃO vem do navegador: o servidor busca no cadastro.
+ * `shownPriceCents` é o preço que estava na tela, só para recusar a venda se ele mudou.
+ */
 export const saleInputSchema = z.object({
   items: z
-    .array(z.object({ kind: z.enum(["product", "service"]), id: uuid, quantity: qty }))
+    .array(z.object({ kind: z.enum(["product", "service"]), id: uuid, quantity: qty, shownPriceCents: z.number().int().min(0) }))
     .min(1, "Adicione pelo menos um item.")
     .max(200, "Venda com itens demais."),
   customerId: uuid.nullable().optional().transform((v) => v ?? null),
