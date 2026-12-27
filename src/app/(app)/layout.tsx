@@ -2,12 +2,14 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentCompany, requireSession } from "@/server/auth";
-import { LogOut } from "lucide-react";
+import { ImagePlus, LogOut } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { ConfirmHost } from "@/components/confirm";
 import { NavProgress } from "@/components/nav-progress";
-import { groupNav, navFor } from "@/lib/config";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { CompanyLogo } from "@/components/company-logo";
+import { APP_NAME, groupNav, navFor } from "@/lib/config";
+import { isManager, ROLE_LABELS } from "@/lib/permissions";
+import { themeOf } from "@/lib/themes";
 import { logoutAction } from "../(auth)/actions";
 import { AppNav } from "./nav-links";
 
@@ -19,12 +21,35 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!company.onboardedAt && session.role !== "staff") redirect("/configurar");
   const groups = groupNav(navFor(company, session.role));
 
-  const header = (
-    <div className="min-w-0">
-      <Link href="/painel" className="block">
-        <Brand className="text-lg" markClassName="size-6" />
+  const companyName = company.tradeName ?? company.name;
+  const header = company.logoVersion ? (
+    <div className="flex min-w-0 items-center gap-3 md:flex-col md:items-stretch md:gap-2">
+      <Link href="/painel" className="shrink-0 rounded-md" title="Ir para o painel">
+        <CompanyLogo version={company.logoVersion} name={companyName} className="h-10 max-w-32 md:h-16 md:w-full md:max-w-none" />
       </Link>
-      <p className="mt-0.5 truncate text-xs text-emerald-100/60">{company.tradeName ?? company.name}</p>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold">{companyName}</p>
+        <p className="text-xs text-emerald-100/70">{APP_NAME}</p>
+      </div>
+    </div>
+  ) : (
+    <div className="flex min-w-0 items-center gap-3">
+      {isManager(session.role) && (
+        <Link
+          href="/configuracoes#aparencia"
+          aria-label="Adicionar a logo da empresa"
+          title="Adicionar a logo da empresa"
+          className="grid size-10 shrink-0 place-items-center rounded-md border border-dashed border-white/30 text-emerald-50/75 hover:border-honey hover:text-honey"
+        >
+          <ImagePlus className="size-5" aria-hidden />
+        </Link>
+      )}
+      <div className="min-w-0">
+        <Link href="/painel" className="block">
+          <Brand className="text-base" markClassName="size-5" />
+        </Link>
+        <p className="mt-0.5 truncate text-xs text-emerald-100/70">{companyName}</p>
+      </div>
     </div>
   );
   const initials = session.name
@@ -54,11 +79,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 md:flex-row">
+    <div data-app-theme data-theme={themeOf(company.theme)} className="flex min-h-screen flex-col bg-slate-50 text-slate-900 md:flex-row print:flex-col">
       <Suspense>
         <NavProgress />
       </Suspense>
       <AppNav groups={groups} header={header} footer={footer} />
+      {/* Ao imprimir uma tela, o menu some e a folha leva a identificação da empresa. */}
+      <div className="hidden items-center gap-3 border-b border-slate-300 pb-3 print:mb-4 print:flex">
+        {company.logoVersion && <CompanyLogo version={company.logoVersion} name={companyName} className="h-14 max-w-48" />}
+        <strong>{companyName}</strong>
+      </div>
       <main className="page-enter min-w-0 flex-1 p-4 md:p-8 print:p-0">{children}</main>
       <ConfirmHost />
     </div>

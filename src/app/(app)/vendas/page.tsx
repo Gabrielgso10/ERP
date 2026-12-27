@@ -88,7 +88,7 @@ export default async function SalesPage({
                     {r.status === "canceled" ? (
                       <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">Cancelada</span>
                     ) : (
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">Concluída</span>
+                      <span className="rounded-full bg-success-100 px-2 py-0.5 text-xs font-medium text-success-800">Concluída</span>
                     )}
                   </td>
                 </tr>

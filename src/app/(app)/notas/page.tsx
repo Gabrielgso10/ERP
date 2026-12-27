@@ -120,7 +120,7 @@ export default async function FiscalDocumentsPage({
                       className={cx(
                         "rounded-full px-2 py-0.5 text-xs font-medium",
                         doc.status === "autorizado"
-                          ? "bg-emerald-100 text-emerald-800"
+                          ? "bg-success-100 text-success-800"
                           : doc.status === "rejeitado" || doc.status === "erro"
                             ? "bg-red-100 text-red-700"
                             : doc.status === "contingencia"

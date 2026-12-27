@@ -50,7 +50,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                         ? "bg-slate-100 text-slate-600"
                         : m.mustChangePassword
                           ? "bg-amber-100 text-amber-800"
-                          : "bg-emerald-100 text-emerald-800",
+                          : "bg-success-100 text-success-800",
                     )}
                   >
                     {!m.active ? "Desativado" : m.mustChangePassword ? "Aguardando 1º acesso" : "Ativo"}

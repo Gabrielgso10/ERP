@@ -2,13 +2,16 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Brand } from "@/components/brand";
 import { SampleReceipt } from "@/components/receipt";
+import { DEFAULT_THEME } from "@/lib/themes";
 import { getSession } from "@/server/auth";
+import { rememberedBranding } from "@/server/branding";
 
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
   // Já logado (sessão válida no banco): vai para o painel.
   if (await getSession()) redirect("/painel");
+  const brand = await rememberedBranding();
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
+    <div data-theme={brand?.theme ?? DEFAULT_THEME} className="grid min-h-screen bg-slate-50 text-slate-900 lg:grid-cols-2">
       <aside className="hidden flex-col overflow-hidden bg-emerald-950 p-12 text-white lg:flex">
         <Link href="/" className="self-start">
           <Brand className="text-2xl" markClassName="size-9" />

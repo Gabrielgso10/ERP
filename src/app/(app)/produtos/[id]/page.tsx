@@ -61,7 +61,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
                   <dt className="text-slate-500">Custo médio</dt>
                   <dd className="text-right">{formatMoney(product.costCents)}</dd>
                   <dt className="text-slate-500">Lucro por {product.unit}</dt>
-                  <dd className={`text-right font-medium ${mg.profitCents < 0 ? "text-red-600" : "text-emerald-700"}`}>{formatMoney(mg.profitCents)}</dd>
+                  <dd className={`text-right font-medium ${mg.profitCents < 0 ? "text-red-600" : "text-success-700"}`}>{formatMoney(mg.profitCents)}</dd>
                   <dt className="text-slate-500">Margem</dt>
                   <dd className="text-right">{formatPct(mg.marginPct)}</dd>
                 </dl>

@@ -28,7 +28,7 @@ function Change({ value }: { value: number | null }) {
   if (value == null) return <span className="text-xs text-slate-400">sem base de comparação</span>;
   const up = value >= 0;
   return (
-    <span className={cx("text-xs font-medium", up ? "text-emerald-700" : "text-red-600")}>
+    <span className={cx("text-xs font-medium", up ? "text-success-700" : "text-red-600")}>
       {up ? "▲" : "▼"} {Math.abs(value).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% vs. período anterior
     </span>
   );

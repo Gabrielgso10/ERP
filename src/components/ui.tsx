@@ -135,7 +135,7 @@ export function FormMessage({ message, ok }: { message?: string; ok?: boolean })
       role="status"
       className={cx(
         "flex animate-rise items-start gap-2 rounded-md px-3 py-2 text-sm",
-        ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700",
+        ok ? "bg-success-50 text-success-800" : "bg-red-50 text-red-700",
       )}
     >
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -160,7 +160,7 @@ export function Badge({ active }: { active: boolean }) {
     <span
       className={cx(
         "rounded-full px-2 py-0.5 text-xs font-medium",
-        active ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600",
+        active ? "bg-success-100 text-success-800" : "bg-slate-100 text-slate-600",
       )}
     >
       {active ? "Ativo" : "Inativo"}

@@ -204,7 +204,7 @@ export function Pos({
       <div className="mx-auto max-w-md drop-shadow-xl">
         <div className="receipt-edge animate-print rounded-t-lg bg-white px-6 pt-8 text-center">
           <svg viewBox="0 0 48 48" aria-hidden className="mx-auto mb-4 size-14 animate-pop">
-            <circle cx="24" cy="24" r="24" className="fill-emerald-600" />
+            <circle cx="24" cy="24" r="24" className="fill-success-600" />
             <path
               d="m14.5 24.5 6.5 6.5 12.5-13"
               pathLength={1}
@@ -222,11 +222,11 @@ export function Pos({
               Troco: {formatMoney(done.changeCents)}
             </p>
           )}
-          {linked && <p className="mb-4 text-sm text-emerald-700">Agendamento marcado como atendido.</p>}
+          {linked && <p className="mb-4 text-sm text-success-700">Agendamento marcado como atendido.</p>}
           {done.fiscal.map((f) => (
             <p
               key={f.kind}
-              className={`mb-3 rounded-md px-3 py-2 text-sm ${f.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}
+              className={`mb-3 rounded-md px-3 py-2 text-sm ${f.ok ? "bg-success-50 text-success-800" : "bg-red-50 text-red-700"}`}
             >
               {f.kind === "nfce" ? "NFC-e" : "NFS-e"}: {f.ok ? "emitida" : f.message}
             </p>
@@ -263,7 +263,7 @@ export function Pos({
     <div className={cx("grid gap-4 lg:grid-cols-5", cart.length > 0 && "pb-20 lg:pb-0")}>
       {/* No celular o carrinho fica abaixo do catálogo: esta barra mostra o total e leva até o pagamento. */}
       {cart.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_16px_rgb(8_41_31/0.1)] lg:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_16px_rgb(0_0_0/0.1)] lg:hidden">
           <span className="text-sm">
             {cart.length} {cart.length === 1 ? "item" : "itens"}
             <strong key={totals.totalCents} className="block origin-left animate-bump text-xl tabular-nums">

@@ -157,7 +157,7 @@ export function RecipeForm({
           <dt className="text-slate-500">Preço de venda</dt>
           <dd className="text-right">{formatMoney(product.priceCents)}</dd>
           <dt className="text-slate-500">Lucro por {product.unit}</dt>
-          <dd className={`text-right font-medium ${mg.profitCents < 0 ? "text-red-600" : "text-emerald-700"}`}>{formatMoney(mg.profitCents)}</dd>
+          <dd className={`text-right font-medium ${mg.profitCents < 0 ? "text-red-600" : "text-success-700"}`}>{formatMoney(mg.profitCents)}</dd>
           <dt className="text-slate-500">Margem</dt>
           <dd className="text-right">{formatPct(mg.marginPct)}</dd>
           <dt className="text-slate-500">Markup</dt>

@@ -2,6 +2,7 @@ import {
   type AnyPgColumn,
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
@@ -56,7 +57,23 @@ export const companies = pgTable("companies", {
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
   /** Nomes que a empresa trocou nas telas (ex.: "Cabeleireira" no lugar de "Profissional"). Ver src/lib/segments.ts. */
   terms: jsonb("terms").$type<Record<string, string>>(),
+  /** Tema de cores das telas. Ver src/lib/themes.ts. */
+  theme: text("theme").notNull().default("pinho"),
+  /** Muda a cada envio de logo (vai no endereço da imagem, para o navegador não usar a antiga). Nulo = sem logo. */
+  logoVersion: text("logo_version"),
   ...timestamps,
+});
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/** Imagem da logo, fora de `companies` para não vir junto em toda leitura da empresa. Entra no backup do banco. */
+export const companyLogos = pgTable("company_logos", {
+  companyId: uuid("company_id")
+    .primaryKey()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  data: bytea("data").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const users = pgTable(

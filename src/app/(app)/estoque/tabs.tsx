@@ -17,5 +17,5 @@ export function StockTabs({ active }: { active: "posicao" | "movimentacoes" | "i
 export function SignedQty({ value, unit }: { value: string; unit: string }) {
   const n = Number(value);
   const txt = `${n > 0 ? "+" : ""}${n.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${unit}`;
-  return <span className={n > 0 ? "text-emerald-700" : n < 0 ? "text-red-600" : ""}>{txt}</span>;
+  return <span className={n > 0 ? "text-success-700" : n < 0 ? "text-red-600" : ""}>{txt}</span>;
 }

@@ -60,7 +60,7 @@ export function CashSummaryCards({ summary, counted }: { summary: CashSummary; c
                 <dt>Contado</dt>
                 <dd>{formatMoney(counted)}</dd>
               </div>
-              <div className={`flex justify-between font-semibold ${diff === 0 ? "text-emerald-700" : "text-red-600"}`}>
+              <div className={`flex justify-between font-semibold ${diff === 0 ? "text-success-700" : "text-red-600"}`}>
                 <dt>{diff! > 0 ? "Sobra" : diff! < 0 ? "Falta" : "Diferença"}</dt>
                 <dd>{formatMoney(Math.abs(diff!))}</dd>
               </div>

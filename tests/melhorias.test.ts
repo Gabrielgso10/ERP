@@ -43,11 +43,12 @@ describe("primeiros passos", () => {
     users: 1,
     sales: 0,
     fiscalConfigured: false,
+    hasLogo: false,
   };
 
   it("lista só os passos dos módulos ligados", () => {
     const padaria = onboardingSteps({ ...base, modules: { produtos: true, servicos: false, agenda: false } }, terms);
-    expect(padaria.map((s) => s.key)).toEqual(["produtos", "equipe", "venda", "fiscal"]);
+    expect(padaria.map((s) => s.key)).toEqual(["produtos", "equipe", "venda", "logo", "fiscal"]);
     expect(onboardingSteps(base, terms).map((s) => s.key)).toContain("profissionais");
   });
 

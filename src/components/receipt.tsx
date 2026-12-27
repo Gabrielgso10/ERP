@@ -32,7 +32,7 @@ export function SampleReceipt({ title, lines, className }: { title: string; line
             {formatMoney(total)}
           </p>
           <p
-            className="mt-3 inline-flex animate-pop rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800"
+            className="mt-3 inline-flex animate-pop rounded-full bg-success-100 px-3 py-1 text-xs font-semibold text-success-800"
             style={{ animationDelay: `${700 + lines.length * 130}ms` }}
           >
             Pago no Pix

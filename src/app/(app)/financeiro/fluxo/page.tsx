@@ -46,7 +46,7 @@ export default async function CashFlowPage({
       <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <p className="text-sm text-slate-500">Entradas</p>
-          <p className="text-2xl font-semibold text-emerald-700">{formatMoney(sales + received)}</p>
+          <p className="text-2xl font-semibold text-success-700">{formatMoney(sales + received)}</p>
           <p className="text-xs text-slate-500">
             Vendas {formatMoney(sales)} · contas recebidas {formatMoney(received)}
           </p>

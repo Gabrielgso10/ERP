@@ -8,6 +8,7 @@ import { formatDateTime, formatDocument, formatMoney, formatQuantity } from "@/l
 import { isUuid } from "@/lib/ids";
 import { paymentLabel } from "@/lib/sales";
 import { formatAccessKey } from "@/lib/fiscal/venda";
+import { CompanyLogo } from "@/components/company-logo";
 import { PrintButton } from "./print-button";
 
 export const metadata = { title: "Cupom" };
@@ -41,6 +42,10 @@ export default async function ReceiptPage({
     <div className="mx-auto w-[302px] p-3 font-mono text-[11px] leading-tight text-black print:w-[72mm] print:p-0">
       <PrintButton auto={imprimir === "1"} />
       <div className="text-center">
+        {company.logoVersion && (
+          // Tons de cinza: é assim que a impressora térmica imprime.
+          <CompanyLogo version={company.logoVersion} name={company.tradeName ?? company.name} className="mb-2 h-20 max-w-full p-0 grayscale" />
+        )}
         <p className="text-sm font-bold">{fiscal?.tradeName || company.tradeName || company.name}</p>
         {fiscal?.legalName && <p>{fiscal.legalName}</p>}
         {fiscal?.cnpj && <p>CNPJ {formatDocument(fiscal.cnpj)}{fiscal.stateRegistration ? ` IE ${fiscal.stateRegistration}` : ""}</p>}

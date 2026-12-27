@@ -70,7 +70,7 @@ function Stat({
           "mt-1 text-2xl font-bold tracking-tight tabular-nums",
           !highlight && !tone && "text-slate-900",
           tone === "bad" && "text-red-600",
-          tone === "good" && "text-emerald-700",
+          tone === "good" && "text-success-700",
         )}
       >
         {value}
@@ -124,7 +124,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const [nCustomers, nProducts, nServices] = counts;
   const agendaToday = has("agenda") ? await countToday(company.id, today) : null;
   const isNew = nCustomers + nProducts + nServices < 3;
-  const steps = manager ? await loadOnboarding(company.id, { produtos: has("produtos"), servicos: has("servicos"), agenda: has("agenda") }, nProducts, nServices, t) : [];
+  const steps = manager ? await loadOnboarding(company.id, { produtos: has("produtos"), servicos: has("servicos"), agenda: has("agenda") }, nProducts, nServices, Boolean(company.logoVersion), t) : [];
   const showSteps = onboardingPending(steps);
   // NFC-e em contingência tem prazo para transmitir: avisa no painel de quem vende.
   const [toCheck] = await db
@@ -211,13 +211,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   href={s.href}
                   className={cx(
                     "flex items-center gap-2 rounded-md border px-3 py-2 text-sm active:scale-[0.99]",
-                    s.done ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-slate-200 hover:border-emerald-400",
+                    s.done ? "border-success-200 bg-success-50 text-success-900" : "border-slate-200 hover:border-success-400",
                   )}
                 >
-                  <span aria-hidden className={cx("grid size-5 shrink-0 place-items-center rounded-full text-xs", s.done ? "bg-emerald-600 text-white" : "border border-slate-300")}>
+                  <span aria-hidden className={cx("grid size-5 shrink-0 place-items-center rounded-full text-xs", s.done ? "bg-success-600 text-white" : "border border-slate-300")}>
                     {s.done && <Check className="size-3" strokeWidth={3} />}
                   </span>
-                  <span className={cx(s.done && "line-through decoration-emerald-400")}>{s.label}</span>
+                  <span className={cx(s.done && "line-through decoration-success-400")}>{s.label}</span>
                   {s.optional && !s.done && <span className="ml-auto text-xs text-slate-400">opcional</span>}
                   <span className="sr-only">{s.done ? "(feito)" : "(a fazer)"}</span>
                 </Link>
@@ -380,7 +380,7 @@ function MonthChange({ value }: { value: number | null }) {
   if (value == null) return <>Sem vendas no mês passado para comparar</>;
   const up = value >= 0;
   return (
-    <span className={up ? "text-emerald-700" : "text-red-600"}>
+    <span className={up ? "text-success-700" : "text-red-600"}>
       {up ? "▲" : "▼"} {Math.abs(value).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% vs. mesmo período do mês passado
     </span>
   );
@@ -391,6 +391,7 @@ async function loadOnboarding(
   modules: { produtos: boolean; servicos: boolean; agenda: boolean },
   products: number,
   services: number,
+  hasLogo: boolean,
   terms: { produtos: string; servicos: string; profissionais: string },
 ) {
   const first = <T,>(rows: T[]) => rows[0];
@@ -416,6 +417,7 @@ async function loadOnboarding(
       users: users.n,
       sales: sales.n,
       fiscalConfigured: Boolean(fiscal?.cnpj),
+      hasLogo,
     },
     terms,
   );

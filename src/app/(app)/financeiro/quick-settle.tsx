@@ -7,7 +7,7 @@ import { settleEntry } from "./actions";
 /** Botão "Baixar" da lista: quita hoje pelo valor da conta. Para mudar valor/data, abra a conta. */
 export function QuickSettle({ id, amountCents, label }: { id: string; amountCents: number; label: string }) {
   const [state, action, pending] = useActionState(settleEntry.bind(null, id), {});
-  if (state.ok) return <span className="text-xs text-emerald-700">✓ {label === "Receber" ? "Recebida" : "Paga"}</span>;
+  if (state.ok) return <span className="text-xs text-success-700">✓ {label === "Receber" ? "Recebida" : "Paga"}</span>;
   return (
     <form action={action} className="inline">
       <input type="hidden" name="paidDate" value={todayISO()} />

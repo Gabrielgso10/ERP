@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./themes.css";
 @import "@fontsource-variable/figtree/index.css";
 @import "@fontsource-variable/bricolage-grotesque/index.css";
 
@@ -35,15 +36,25 @@
   --color-emerald-900: #0b3b2b;
   --color-emerald-950: #08291f;
 
+  /* Situação positiva (ativo, pago, salvo). Fica verde em qualquer tema; `emerald` é a cor da marca. */
+  --color-success-50: #ebf8f1;
+  --color-success-100: #d3f0e0;
+  --color-success-200: #a9e0c4;
+  --color-success-300: #74c9a2;
+  --color-success-600: #0c7a52;
+  --color-success-700: #0a6344;
+  --color-success-800: #0b4f38;
+  --color-success-900: #0b3b2b;
+
   /* Mel: destaque único da marca (logo, item ativo do menu, sucesso da venda). */
   --color-honey: #f4bd50;
 
   --radius-md: 0.5rem;
   --radius-lg: 0.875rem;
 
-  --shadow-sm: 0 1px 2px rgb(8 41 31 / 0.05), 0 1px 1px rgb(8 41 31 / 0.03);
-  --shadow-md: 0 2px 4px rgb(8 41 31 / 0.04), 0 8px 20px -6px rgb(8 41 31 / 0.14);
-  --shadow-xl: 0 8px 16px rgb(8 41 31 / 0.08), 0 32px 64px -16px rgb(8 41 31 / 0.35);
+  --shadow-sm: 0 1px 2px color-mix(in srgb, var(--color-emerald-950) 5%, transparent), 0 1px 1px color-mix(in srgb, var(--color-emerald-950) 3%, transparent);
+  --shadow-md: 0 2px 4px color-mix(in srgb, var(--color-emerald-950) 4%, transparent), 0 8px 20px -6px color-mix(in srgb, var(--color-emerald-950) 14%, transparent);
+  --shadow-xl: 0 8px 16px color-mix(in srgb, var(--color-emerald-950) 8%, transparent), 0 32px 64px -16px color-mix(in srgb, var(--color-emerald-950) 35%, transparent);
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -268,14 +279,14 @@
     pointer-events: none;
   }
   :is(.confirm-dialog, .drawer-dialog)::backdrop {
-    background: rgb(8 41 31 / 0);
+    background: transparent;
     transition:
       background-color 0.2s ease-out,
       overlay 0.2s allow-discrete,
       display 0.2s allow-discrete;
   }
   :is(.confirm-dialog, .drawer-dialog)[open]::backdrop {
-    background: rgb(8 41 31 / 0.5);
+    background: color-mix(in srgb, var(--color-emerald-950) 50%, transparent);
   }
   @starting-style {
     .confirm-dialog[open] {
@@ -288,7 +299,7 @@
     }
     .confirm-dialog[open]::backdrop,
     .drawer-dialog[open]::backdrop {
-      background: rgb(8 41 31 / 0);
+      background: transparent;
     }
   }
 }

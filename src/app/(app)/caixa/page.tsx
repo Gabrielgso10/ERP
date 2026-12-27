@@ -60,7 +60,7 @@ export default async function CashPage() {
                         {canUndo && <UndoMovementButton id={m.id} label={label} />}
                         <span
                           className={
-                            m.canceledAt ? "text-slate-400 line-through" : m.type === "sangria" ? "text-red-600" : "text-emerald-700"
+                            m.canceledAt ? "text-slate-400 line-through" : m.type === "sangria" ? "text-red-600" : "text-success-700"
                           }
                         >
                           {m.type === "sangria" ? "-" : "+"} {formatMoney(m.amountCents)}

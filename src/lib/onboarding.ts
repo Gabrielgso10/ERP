@@ -8,6 +8,7 @@ export type OnboardingInput = {
   users: number;
   sales: number;
   fiscalConfigured: boolean;
+  hasLogo: boolean;
 };
 
 export type OnboardingStep = { key: string; label: string; href: string; done: boolean; optional?: boolean };
@@ -25,6 +26,7 @@ export function onboardingSteps(i: OnboardingInput, terms: { produtos: string; s
     });
   steps.push({ key: "equipe", label: "Dar acesso à equipe", href: "/equipe/novo", done: i.users > 1, optional: true });
   steps.push({ key: "venda", label: "Abrir o caixa e fazer a primeira venda", href: "/caixa", done: i.sales > 0 });
+  steps.push({ key: "logo", label: "Colocar a logo e as cores da empresa", href: "/configuracoes#aparencia", done: i.hasLogo, optional: true });
   steps.push({ key: "fiscal", label: "Configurar a nota fiscal", href: "/configuracoes/fiscal", done: i.fiscalConfigured, optional: true });
   return steps;
 }

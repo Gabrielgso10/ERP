@@ -2,8 +2,10 @@ import { getCurrentCompany, requireManager } from "@/server/auth";
 import { listCategoryRows } from "@/server/setup";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { SetupForm } from "@/components/setup-form";
+import { themeOf } from "@/lib/themes";
 import { companyModules, companyTerms } from "@/lib/segments";
 import { saveSettings } from "./actions";
+import { LogoForm, ThemePicker } from "./appearance";
 import { CategoryManager, SampleDataButton } from "./category-manager";
 
 export const metadata = { title: "Configurações" };
@@ -29,6 +31,11 @@ export default async function SettingsPage() {
         }
       />
       <div className="flex max-w-4xl flex-col gap-10">
+        <section id="aparencia" className="scroll-mt-20 space-y-6">
+          <h2 className="text-xl font-bold">Aparência</h2>
+          <LogoForm version={company.logoVersion} name={company.tradeName ?? company.name} />
+          <ThemePicker current={themeOf(company.theme)} />
+        </section>
         <SetupForm
           action={saveSettings}
           initialSegment={company.segment}

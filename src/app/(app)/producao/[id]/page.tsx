@@ -48,7 +48,7 @@ export default async function ProductionDetailPage({ params, searchParams }: { p
         }
       />
       {nova && (
-        <p role="status" className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <p role="status" className="mb-4 rounded-md bg-success-50 px-4 py-3 text-sm text-success-800">
           Produção registrada: {formatQuantity(x.quantity)} {row.unit} de {row.productName} entraram no estoque.
         </p>
       )}

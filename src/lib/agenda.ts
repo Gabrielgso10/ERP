@@ -9,7 +9,7 @@ import { TIME_ZONE } from "./format";
 
 export const APPOINTMENT_STATUSES = [
   { value: "agendado", label: "Agendado", className: "bg-sky-100 text-sky-800 border-sky-300" },
-  { value: "confirmado", label: "Confirmado", className: "bg-emerald-100 text-emerald-800 border-emerald-300" },
+  { value: "confirmado", label: "Confirmado", className: "bg-success-100 text-success-800 border-success-300" },
   { value: "atendido", label: "Atendido", className: "bg-slate-200 text-slate-700 border-slate-300" },
   { value: "faltou", label: "Faltou", className: "bg-amber-100 text-amber-800 border-amber-300" },
   { value: "cancelado", label: "Cancelado", className: "bg-red-50 text-red-700 border-red-200 line-through" },
