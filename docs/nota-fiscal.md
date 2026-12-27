@@ -102,3 +102,18 @@ com um emissor de mentira. **Falta** a SEFAZ real em homologação.
 
 - Certificado A1 de cada empresa cliente (cerca de R$ 100 a 250 por ano, pago pelo cliente).
 - CSC e emissor nacional da NFS-e são gratuitos.
+
+### Fidelidade do reenvio normal
+
+Antes de chamar o emissor, o ERP guarda o JSON fiscal na ordem original no campo
+`payload.nfceJsonV1` da NFC-e. O texto preserva a ordem das tags mesmo dentro de JSONB.
+Não inclui as credenciais do cliente fiscal. O download de dados continua retornando
+o JSON da nota. Ele contém dados pessoais e deve receber os mesmos cuidados que o XML.
+A cópia preserva a entrada do emissor. Não substitui o XML assinado nem um protocolo.
+
+O reenvio exige a mesma empresa, CNPJ, ambiente e chave. Alterações posteriores de
+endereço ou catálogo não atualizam a nota. Para o formato legado sem ordem preservada,
+o sistema só aceita remontagem se os dados inteiros coincidirem com o registro original.
+Em caso de divergência, confira a situação oficial antes de prosseguir. Não altere a
+venda ou o cadastro para forçar o reenvio. Ao retornar a uma versão anterior do ERP,
+suspenda os reenvios até que o leitor do novo formato esteja disponível.

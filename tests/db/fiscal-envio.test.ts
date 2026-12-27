@@ -148,6 +148,70 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     },
   );
 
+  it("preserva valores e ordem após mudança de cadastro, sem aceitar outra empresa", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("socket hang up");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const original = CONFIG.street;
+    try {
+      CONFIG.street = "Outra rua";
+      await expect(emit.retryUncertain({ companyId: randomUUID() }, doc.id)).rejects.toThrow();
+      autorizacao = async (p) => answer("100", "Autorizado", p, { nProt: "135260000000555" });
+      expect((await emit.retryUncertain(session, doc.id)).status).toBe("autorizado");
+      expect(calls).toHaveLength(2);
+      expect(JSON.stringify(calls[1])).toBe(JSON.stringify(calls[0]));
+      expect(JSON.stringify(doc.payload)).not.toMatch(/certificado|password|csc|senha|token/i);
+    } finally {
+      CONFIG.street = original;
+    }
+  });
+
+  it("legado não reenvia com a mesma chave e endereço alterado", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("socket hang up");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const table = schema.fiscalDocuments;
+    await db.update(table).set({ payload: calls[0] }).where(eq(table.id, doc.id));
+    const original = CONFIG.street;
+    try {
+      CONFIG.street = "Outra rua";
+      const retry = await emit.retryUncertain(session, doc.id);
+      expect(calls).toHaveLength(1);
+      expect(retry).toMatchObject({ status: "processando", needsCheck: true, accessKey: doc.accessKey });
+      expect(retry.message).toContain("conteúdo");
+    } finally {
+      CONFIG.street = original;
+    }
+  });
+
+  it("legado compatível reenvia sem inventar atributos", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("socket hang up");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const table = schema.fiscalDocuments;
+    await db.update(table).set({ payload: calls[0] }).where(eq(table.id, doc.id));
+    await emit.retryUncertain(session, doc.id);
+    expect(JSON.stringify(calls[1])).toBe(JSON.stringify(calls[0]));
+  });
+
+  it("não envia por outro CNPJ nem expõe a exceção do emissor", async () => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("socket hang up");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const original = CONFIG.cnpj;
+    try {
+      CONFIG.cnpj = "00000000000000";
+      expect((await emit.retryUncertain(session, doc.id)).needsCheck).toBe(true);
+      expect(calls).toHaveLength(1);
+    } finally {
+      CONFIG.cnpj = original;
+    }
+    autorizacao = fail("detalhe privado sintético");
+    const result = await emit.retryUncertain(session, doc.id);
+    expect(calls).toHaveLength(2);
+    expect(result.message).not.toContain("privado");
+  });
+
   it("resposta atrasada não libera a reserva seguinte", async () => {
     const { session, saleId } = await newSale();
     autorizacao = fail("socket hang up");
