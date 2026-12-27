@@ -8,11 +8,11 @@ import { db, schema } from "@/db";
 import { hashPassword, requireManager } from "@/server/auth";
 import { listTeam } from "@/server/team";
 import { isUuid } from "@/lib/ids";
-import { canManageMember, validateMemberChange, type Role } from "@/lib/permissions";
+import { canManageMember, normalizePermissions, validateMemberChange, type Role } from "@/lib/permissions";
 import { formToObject, passwordField, zodErrors, type FormState } from "@/lib/validators";
 
 const u = schema.users;
-const roleField = z.enum(["owner", "admin", "staff"], { message: "Escolha o papel" });
+const roleField = z.enum(["owner", "admin", "staff"], { message: "Escolha o tipo de acesso" });
 
 const newMemberSchema = z.object({
   name: z.string().trim().min(2, "Informe o nome"),
@@ -31,6 +31,12 @@ const editMemberSchema = z.object({
     .transform((v) => v === "on"),
 });
 
+/** Lista do que o funcionário acessa; dono e gerente não usam (nulo). Vazia = nada escolhido. */
+function readPermissions(form: FormData, role: Role) {
+  return role === "staff" ? normalizePermissions(form.getAll("permissions").map(String)) : null;
+}
+const NO_PERMISSION = "Marque pelo menos um acesso para esta pessoa.";
+
 function noPassword(form: FormData) {
   const v = formToObject(form);
   delete v.password;
@@ -45,6 +51,8 @@ export async function createMember(_prev: FormState, form: FormData): Promise<Fo
   if (data.role === "owner" && session.role !== "owner") {
     return { errors: { role: "Só um dono pode cadastrar outro dono." }, values: noPassword(form) };
   }
+  const permissions = readPermissions(form, data.role);
+  if (permissions?.length === 0) return { errors: { permissions: NO_PERMISSION }, values: noPassword(form) };
   const [exists] = await db.select({ id: u.id }).from(u).where(eq(u.email, data.email)).limit(1);
   if (exists) return { errors: { email: "Este e-mail já tem acesso ao sistema" }, values: noPassword(form) };
 
@@ -53,6 +61,7 @@ export async function createMember(_prev: FormState, form: FormData): Promise<Fo
     name: data.name,
     email: data.email,
     role: data.role,
+    permissions,
     passwordHash: await hashPassword(data.password),
     // Senha provisória: a pessoa cria a dela no primeiro acesso.
     mustChangePassword: true,
@@ -75,6 +84,8 @@ export async function updateMember(id: string, _prev: FormState, form: FormData)
   const session = await requireManager();
   const parsed = editMemberSchema.safeParse(formToObject(form));
   if (!parsed.success) return { errors: zodErrors(parsed.error), values: formToObject(form) };
+  const permissions = readPermissions(form, parsed.data.role);
+  if (permissions?.length === 0) return { errors: { permissions: NO_PERMISSION }, values: formToObject(form) };
   const target = await loadTarget(session.companyId, id);
   if (!target) return { message: "Pessoa não encontrada" };
 
@@ -93,6 +104,8 @@ export async function updateMember(id: string, _prev: FormState, form: FormData)
     .set({
       name: parsed.data.name,
       role: parsed.data.role,
+      // Lida do banco a cada página: a mudança vale no próximo clique, sem derrubar a sessão.
+      permissions,
       active: parsed.data.active,
       // Mudou papel ou foi desativado: derruba as sessões abertas dessa pessoa.
       ...(accessChanged ? { sessionVersion: sql`${u.sessionVersion} + 1` } : {}),

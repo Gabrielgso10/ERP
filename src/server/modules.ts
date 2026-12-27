@@ -1,17 +1,18 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { hasModule, type ModuleKey } from "@/lib/segments";
-import { getCurrentCompany, requireManager, requireSession } from "./auth";
+import type { Permission } from "@/lib/permissions";
+import { getCurrentCompany, requireManager, requirePermission } from "./auth";
 
-/** Página de um módulo desligado na empresa volta para o painel. */
-export async function requireModule(key: ModuleKey) {
-  const session = await requireSession();
+/** Módulo ligado na empresa e pessoa com a permissão; senão volta para o painel. */
+export async function requireModule(key: ModuleKey, permission: Permission) {
+  const session = await requirePermission(permission);
   const company = await getCurrentCompany();
   if (!hasModule(company, key)) redirect("/painel");
   return { session, company };
 }
 
-/** Financeiro e relatórios: módulo ligado e usuário dono/administrador. */
+/** Módulo ligado e usuário dono/gerente. */
 export async function requireManagerModule(key: ModuleKey) {
   const session = await requireManager();
   const company = await getCurrentCompany();

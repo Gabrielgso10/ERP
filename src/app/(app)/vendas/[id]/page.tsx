@@ -1,6 +1,6 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireSession } from "@/server/auth";
-import { getSale } from "@/server/sales";
+import { getSale, saleScope } from "@/server/sales";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
@@ -10,14 +10,15 @@ import { FiscalPanel } from "./fiscal-panel";
 import { listSaleDocuments, manualCheckOptions } from "@/server/fiscal/emit";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { FISCAL_ENV_SHORT, FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
-import { isManager } from "@/lib/permissions";
+import { can, canOpenSales, canOperateFiscal, isManager } from "@/lib/permissions";
 
 export const metadata = { title: "Venda" };
 
 export default async function SalePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await requireSession();
-  const data = isUuid(id) ? await getSale(session.companyId, id) : null;
+  if (!canOpenSales(session)) redirect("/painel");
+  const data = isUuid(id) ? await getSale(session.companyId, id, saleScope(session)) : null;
   if (!data) notFound();
   const { sale, items, payments } = data;
   const canceled = sale.status === "canceled";
@@ -25,7 +26,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const activeKinds = new Set(docs.filter((d) => ["simulado", "processando", "autorizado", "contingencia"].includes(d.status)).map((d) => d.kind));
   const hasProducts = items.some((i) => i.kind === "product");
   const hasServices = items.some((i) => i.kind === "service");
-  const canEmit: ("nfce" | "nfse")[] = canceled
+  const canOperate = canOperateFiscal(session);
+  const canEmit: ("nfce" | "nfse")[] = canceled || !canOperate
     ? []
     : [
         ...(fiscal?.nfceEnabled && hasProducts && !activeKinds.has("nfce") ? (["nfce"] as const) : []),
@@ -140,6 +142,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         <FiscalPanel
           saleId={sale.id}
           canEmit={canEmit}
+          canOperate={canOperate}
           canCancel={isManager(session.role)}
           hint={
             !fiscal || (!fiscal.nfceEnabled && !fiscal.nfseEnabled)
@@ -166,7 +169,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           }))}
         />
       </div>
-      {!canceled && data.cashOpen && session.role !== "staff" && (
+      {!canceled && data.cashOpen && can(session, "cancelar_vendas") && (
         <Card className="mt-6">
           <h2 className="mb-3 font-semibold">Cancelar venda</h2>
           <CancelSaleForm id={sale.id} />

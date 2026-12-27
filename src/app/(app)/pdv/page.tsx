@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { getCurrentCompany, requireSession } from "@/server/auth";
+import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { getOpenCashRegister } from "@/server/cash";
 import { Card, PageHeader } from "@/components/ui";
 import { OpenCashForm } from "../caixa/cash-forms";
@@ -8,12 +8,13 @@ import { Pos, type PosAppointment } from "./pos";
 import { getAppointmentForCheckout } from "@/server/agenda";
 import { canCharge, formatTime, toLocal } from "@/lib/agenda";
 import { hasModule } from "@/lib/segments";
+import { can } from "@/lib/permissions";
 import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "PDV" };
 
 export default async function PosPage({ searchParams }: { searchParams: Promise<{ agendamento?: string }> }) {
-  const session = await requireSession();
+  const session = await requirePermission("vender");
   const company = await getCurrentCompany();
   const { agendamento } = await searchParams;
   const register = await getOpenCashRegister(session.companyId);
@@ -24,8 +25,14 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
         <PageHeader title="Ponto de venda" />
         <Card className="max-w-xl">
           <h2 className="mb-1 font-semibold">O caixa está fechado</h2>
-          <p className="mb-4 text-sm text-slate-500">Abra o caixa para começar a vender.</p>
-          <OpenCashForm />
+          {can(session, "caixa") ? (
+            <>
+              <p className="mb-4 text-sm text-slate-500">Abra o caixa para começar a vender.</p>
+              <OpenCashForm />
+            </>
+          ) : (
+            <p className="text-sm text-slate-500">Peça a quem cuida do caixa para abrir e atualize esta página.</p>
+          )}
         </Card>
       </>
     );

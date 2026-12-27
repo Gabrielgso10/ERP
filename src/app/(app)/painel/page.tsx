@@ -20,7 +20,8 @@ import { getCurrentCompany, requireSession } from "@/server/auth";
 import { ButtonLink, Card, PageHeader, cx } from "@/components/ui";
 import { BarList } from "@/components/period-filter";
 import { RevenueChart } from "@/components/revenue-chart";
-import { canSeeFinance, segmentTip } from "@/lib/config";
+import { groupNav, navFor, segmentTip } from "@/lib/config";
+import { can, canSeeAllProducts, isManager } from "@/lib/permissions";
 import { companyTerms, hasModule } from "@/lib/segments";
 import { birthdayLabel, birthdayMessage, upcomingBirthdays, whatsappLink } from "@/lib/customers";
 import { customersWithBirthday } from "@/server/customer-history";
@@ -94,8 +95,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const { bemvindo } = await searchParams;
   const t = companyTerms(company);
   const has = (m: Parameters<typeof hasModule>[1]) => hasModule(company, m);
-  const manager = canSeeFinance(session.role);
-  const finance = manager && has("financeiro");
+  const manager = isManager(session.role);
+  const finance = can(session, "financeiro") && has("financeiro");
+  const revenue = can(session, "faturamento");
+  const reports = can(session, "relatorios");
+  const clients = can(session, "clientes");
+  const products = has("produtos") && can(session, "consulta");
   const today = todayISO();
   const mFrom = monthStart(today);
   // Mesmo pedaço do mês passado (1 até o mesmo dia), para comparar de forma justa.
@@ -109,21 +114,21 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         db.select({ n: count() }).from(t).where(eq(t.companyId, company.id)).then((r) => r[0].n),
       ),
     ),
-    has("produtos") ? lowStockProducts(company.id, 50) : [],
-    revenueSummary(company.id, today, today),
-    manager ? revenueSummary(company.id, mFrom, today) : null,
-    manager ? revenueSummary(company.id, prevFrom, prevTo) : null,
-    manager ? revenueByDay(company.id, mFrom, today) : [],
-    manager ? revenueByItem(company.id, mFrom, today, "all", 5) : [],
+    products ? lowStockProducts(company.id, 50, !canSeeAllProducts(session)) : [],
+    revenue ? revenueSummary(company.id, today, today) : null,
+    reports ? revenueSummary(company.id, mFrom, today) : null,
+    reports ? revenueSummary(company.id, prevFrom, prevTo) : null,
+    reports ? revenueByDay(company.id, mFrom, today) : [],
+    reports ? revenueByItem(company.id, mFrom, today, "all", 5) : [],
     finance ? openTotals(company.id, "receber", today) : null,
     finance ? openTotals(company.id, "pagar", today) : null,
     finance ? cashFlow(company.id, mFrom, monthEnd(today)) : [],
-    customersWithBirthday(company.id),
+    clients ? customersWithBirthday(company.id) : [],
   ]);
   const birthdays = upcomingBirthdays(withBirthday, today, 7);
   const from = company.tradeName ?? company.name;
   const [nCustomers, nProducts, nServices] = counts;
-  const agendaToday = has("agenda") ? await countToday(company.id, today) : null;
+  const agendaToday = has("agenda") && can(session, "agenda") ? await countToday(company.id, today) : null;
   const isNew = nCustomers + nProducts + nServices < 3;
   const steps = manager ? await loadOnboarding(company.id, { produtos: has("produtos"), servicos: has("servicos"), agenda: has("agenda") }, nProducts, nServices, Boolean(company.logoVersion), t) : [];
   const showSteps = onboardingPending(steps);
@@ -136,6 +141,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     .select({ n: count(), oldest: min(schema.fiscalDocuments.createdAt) })
     .from(schema.fiscalDocuments)
     .where(and(eq(schema.fiscalDocuments.companyId, company.id), eq(schema.fiscalDocuments.status, "contingencia")));
+
+  // Sem números do negócio, o painel vira a porta de entrada para as telas da pessoa.
+  const shortcuts = groupNav(navFor(company, session)).flatMap((g) => g.items).filter((i) => i.href !== "/painel");
 
   const flowToDate = flow.filter((r) => r.date <= today);
   const monthPaid = sumBy(flowToDate, (r) => r.paidCents);
@@ -150,7 +158,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader
         title={`Olá, ${session.name.split(" ")[0]}!`}
-        actions={<ButtonLink href="/pdv">{t.pdv}</ButtonLink>}
+        actions={can(session, "vender") && <ButtonLink href="/pdv">{t.pdv}</ButtonLink>}
       />
       {(isNew || bemvindo) && (
         <p className="mb-6 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
@@ -172,7 +180,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       {toCheck.n > 0 && (
         <p role="alert" className="mb-6 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
           <strong>{toCheck.n} NFC-e a conferir na SEFAZ:</strong> o envio ficou sem resposta e a nota pode ter sido autorizada.{" "}
-          {manager ? (
+          {can(session, "notas") ? (
             <Link href="/notas" className="font-medium underline">
               Ver em Notas fiscais
             </Link>
@@ -184,7 +192,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       {contingency.n > 0 && contingency.oldest && (
         <p role="status" className="mb-6 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <strong>{contingency.n} NFC-e em contingência</strong> aguardando envio à SEFAZ. A mais antiga é de {formatDateTime(contingency.oldest)}. Transmita assim que a conexão voltar, até o fim do primeiro dia útil após a emissão.{" "}
-          {manager ? (
+          {can(session, "notas") ? (
             <Link href="/notas" className="font-medium underline">
               Transmitir em Notas fiscais
             </Link>
@@ -228,14 +236,25 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Card>
       )}
 
-      <h2 className="mb-3 text-lg font-bold text-slate-900">Hoje</h2>
+      {!revenue && shortcuts.length > 0 && (
+        <nav aria-label="Atalhos" className="mb-8 flex flex-wrap gap-3">
+          {shortcuts.map((s) => (
+            <ButtonLink key={s.href} href={s.href} variant="secondary" className="px-5 py-3">
+              {s.label}
+            </ButtonLink>
+          ))}
+        </nav>
+      )}
+      {(day || agendaToday || finance || products || clients) && <h2 className="mb-3 text-lg font-bold text-slate-900">Hoje</h2>}
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat
-          label="Faturamento de hoje" icon={TrendingUp} highlight
-          value={formatMoney(day.totalCents)}
-          sub={`${day.count} venda(s) · ticket médio ${formatMoney(day.ticketCents)}`}
-          href="/vendas"
-        />
+        {day && (
+          <Stat
+            label="Faturamento de hoje" icon={TrendingUp} highlight
+            value={formatMoney(day.totalCents)}
+            sub={`${day.count} venda(s) · ticket médio ${formatMoney(day.ticketCents)}`}
+            href="/vendas"
+          />
+        )}
         {agendaToday && (
           <Stat
             label={`${t.agenda} de hoje`} icon={CalendarDays}
@@ -261,17 +280,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             href="/financeiro?tipo=pagar"
           />
         )}
-        {has("produtos") && (
+        {products && (
           <Stat
             label="Estoque baixo"
             icon={lowStock.length ? PackageX : PackageCheck}
             value={lowStock.length ? `${lowStock.length} produto(s)` : "Tudo em ordem"}
             tone={lowStock.length ? "bad" : undefined}
             sub={lowStock.length ? "No estoque mínimo ou abaixo" : "Nenhum produto no mínimo"}
-            href={manager ? "/estoque?situacao=baixo" : "/produtos"}
+            href={can(session, "estoque") ? "/estoque?situacao=baixo" : "/produtos"}
           />
         )}
-        {!manager && <Stat label={t.clientes} icon={Users} value={String(nCustomers)} href="/clientes" />}
+        {!manager && clients && <Stat label={t.clientes} icon={Users} value={String(nCustomers)} href="/clientes" />}
       </div>
 
       {month && prevMonth && (
@@ -312,43 +331,45 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <h2 className="mb-3 flex items-center justify-between font-semibold">
-            Aniversariantes da semana
-            <Link href="/clientes?ver=aniversariantes" className="text-sm font-normal text-emerald-700 hover:underline">
-              Ver todos
-            </Link>
-          </h2>
-          {birthdays.length === 0 ? (
-            <p className="text-sm text-slate-500">Ninguém faz aniversário nos próximos 7 dias.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100 text-sm">
-              {birthdays.slice(0, 8).map(({ row, info }) => {
-                const wa = whatsappLink(row.phone, birthdayMessage(row.name, from));
-                return (
-                  <li key={row.id} className="flex items-center justify-between gap-2 py-2">
-                    <Link href={`/clientes/${row.id}`} className="hover:underline">
-                      🎂 {row.name} <span className="text-slate-500">· {info.turning} anos</span>
-                    </Link>
-                    <span className="flex items-center gap-3">
-                      <span className={info.inDays === 0 ? "font-medium text-amber-700" : "text-slate-600"}>{birthdayLabel(info)}</span>
-                      {wa && (
-                        <a href={wa} target="_blank" rel="noopener noreferrer" className="text-emerald-700 hover:underline">
-                          WhatsApp
-                        </a>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Card>
-        {has("produtos") && (
+        {clients && (
+          <Card>
+            <h2 className="mb-3 flex items-center justify-between font-semibold">
+              Aniversariantes da semana
+              <Link href="/clientes?ver=aniversariantes" className="text-sm font-normal text-emerald-700 hover:underline">
+                Ver todos
+              </Link>
+            </h2>
+            {birthdays.length === 0 ? (
+              <p className="text-sm text-slate-500">Ninguém faz aniversário nos próximos 7 dias.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100 text-sm">
+                {birthdays.slice(0, 8).map(({ row, info }) => {
+                  const wa = whatsappLink(row.phone, birthdayMessage(row.name, from));
+                  return (
+                    <li key={row.id} className="flex items-center justify-between gap-2 py-2">
+                      <Link href={`/clientes/${row.id}`} className="hover:underline">
+                        🎂 {row.name} <span className="text-slate-500">· {info.turning} anos</span>
+                      </Link>
+                      <span className="flex items-center gap-3">
+                        <span className={info.inDays === 0 ? "font-medium text-amber-700" : "text-slate-600"}>{birthdayLabel(info)}</span>
+                        {wa && (
+                          <a href={wa} target="_blank" rel="noopener noreferrer" className="text-emerald-700 hover:underline">
+                            WhatsApp
+                          </a>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+        )}
+        {products && (
           <Card>
             <h2 className="mb-3 flex items-center justify-between font-semibold">
               Estoque baixo
-              {manager && has("compras") && lowStock.length > 0 && (
+              {can(session, "compras") && has("compras") && lowStock.length > 0 && (
                 <Link href="/compras/nova?sugestao=1" className="text-sm font-normal text-emerald-700 hover:underline">
                   Fazer pedido de compra
                 </Link>

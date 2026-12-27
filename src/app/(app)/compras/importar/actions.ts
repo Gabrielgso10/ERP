@@ -9,7 +9,7 @@ import { getCurrentCompany, requireSession } from "@/server/auth";
 import { importNfePurchase, purchaseByNfeKey } from "@/server/purchases";
 import { StockError } from "@/server/stock";
 import { hasModule } from "@/lib/segments";
-import { isManager } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { parseSupplierNfe, purchaseExtras, suggestProduct, unitCostFor, type SupplierNfe } from "@/lib/nfe-import";
 import { parseMoneyToCents, parseQuantity, todayISO } from "@/lib/format";
 
@@ -26,15 +26,15 @@ export type NfePreview = {
 
 export type ReadNfeResult = { ok: true; preview: NfePreview } | { ok: false; error: string };
 
-async function manager() {
+async function buyer() {
   const session = await requireSession();
-  return isManager(session.role) && hasModule(await getCurrentCompany(), "compras") ? session : null;
+  return can(session, "compras") && hasModule(await getCurrentCompany(), "compras") ? session : null;
 }
 
 /** Lê o XML enviado e devolve a prévia, sem gravar nada. */
 export async function readNfeAction(form: FormData): Promise<ReadNfeResult> {
-  const session = await manager();
-  if (!session) return { ok: false, error: "Só o dono ou o gerente importa notas de compra." };
+  const session = await buyer();
+  if (!session) return { ok: false, error: "Seu acesso não permite importar notas de compra." };
   const file = form.get("xml");
   if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Escolha o arquivo XML da nota." };
   if (file.size > 2 * 1024 * 1024) return { ok: false, error: "Arquivo grande demais para um XML de NF-e (máximo 2 MB)." };
@@ -118,8 +118,8 @@ export type ImportNfeState = { message?: string };
 
 /** Grava a compra (aberta) com o que a pessoa conferiu na prévia. */
 export async function importNfeAction(_prev: ImportNfeState, form: FormData): Promise<ImportNfeState> {
-  const session = await manager();
-  if (!session) return { message: "Só o dono ou o gerente importa notas de compra." };
+  const session = await buyer();
+  if (!session) return { message: "Seu acesso não permite importar notas de compra." };
   let raw: unknown;
   try {
     raw = JSON.parse(String(form.get("payload") ?? ""));

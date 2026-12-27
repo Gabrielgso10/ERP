@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getCurrentCompany, requireSession } from "@/server/auth";
+import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { getCustomer } from "@/server/customers";
 import { listCustomerAppointments } from "@/server/agenda";
 import {
@@ -13,7 +13,7 @@ import {
 import { ButtonLink, Card, PageHeader, cx } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
 import { isUuid } from "@/lib/ids";
-import { canSeeFinance } from "@/lib/config";
+import { can, isManager } from "@/lib/permissions";
 import { companyTerms, hasModule } from "@/lib/segments";
 import { formatDateTime, formatMoney, todayISO } from "@/lib/format";
 import { formatDate, formatDayMonth } from "@/lib/finance";
@@ -41,14 +41,16 @@ export default async function CustomerPage({
 }) {
   const { id } = await params;
   const { aba } = await searchParams;
-  const session = await requireSession();
+  const session = await requirePermission("clientes");
   const company = await getCurrentCompany();
   const customer = isUuid(id) ? await getCustomer(session.companyId, id) : null;
   if (!customer) notFound();
 
   const t = companyTerms(company);
   const agenda = hasModule(company, "agenda");
-  const finance = hasModule(company, "financeiro") && canSeeFinance(session.role);
+  const finance = hasModule(company, "financeiro") && can(session, "financeiro");
+  // Sem ver faturamento: aparece o que o cliente levou e quando, sem valores.
+  const money = can(session, "faturamento");
   const tab = aba === "dados" ? "dados" : "historico";
   const today = todayISO();
 
@@ -70,8 +72,8 @@ export default async function CustomerPage({
         title={customer.name}
         actions={
           <>
-            {agenda && <ButtonLink href={`/agenda/novo?cliente=${customer.id}`}>Agendar</ButtonLink>}
-            {canSeeFinance(session.role) && <DeleteButton action={deleteCustomer.bind(null, customer.id)} />}
+            {agenda && can(session, "agenda") && <ButtonLink href={`/agenda/novo?cliente=${customer.id}`}>Agendar</ButtonLink>}
+            {isManager(session.role) && <DeleteButton action={deleteCustomer.bind(null, customer.id)} />}
           </>
         }
       />
@@ -110,8 +112,14 @@ export default async function CustomerPage({
       ) : (
         <div className="flex max-w-4xl flex-col gap-6">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Total gasto" value={formatMoney(summary.totalCents)} sub={`${summary.count} compra(s)`} />
-            <Stat label="Ticket médio" value={formatMoney(summary.ticketCents)} />
+            {money ? (
+              <>
+                <Stat label="Total gasto" value={formatMoney(summary.totalCents)} sub={`${summary.count} compra(s)`} />
+                <Stat label="Ticket médio" value={formatMoney(summary.ticketCents)} />
+              </>
+            ) : (
+              <Stat label="Compras" value={String(summary.count)} />
+            )}
             <Stat
               label="Última visita"
               value={summary.lastDate ? formatDate(summary.lastDate) : "—"}
@@ -155,7 +163,7 @@ export default async function CustomerPage({
                       {f.description} <span className="text-xs text-slate-400">{f.kind === "service" ? t.servico.toLowerCase() : "produto"}</span>
                     </span>
                     <span className="text-slate-600">
-                      {f.times}x · {formatMoney(f.totalCents)}
+                      {f.times}x{money && ` · ${formatMoney(f.totalCents)}`}
                     </span>
                   </li>
                 ))}
@@ -172,16 +180,22 @@ export default async function CustomerPage({
                 {sales.map((s) => (
                   <li key={s.id} className="flex items-start justify-between gap-3 py-2">
                     <span>
-                      <Link href={`/vendas/${s.id}`} className="font-medium text-emerald-700 hover:underline">
-                        #{s.number} · {formatDateTime(s.createdAt)}
-                      </Link>
+                      {money ? (
+                        <Link href={`/vendas/${s.id}`} className="font-medium text-emerald-700 hover:underline">
+                          #{s.number} · {formatDateTime(s.createdAt)}
+                        </Link>
+                      ) : (
+                        <span className="font-medium">
+                          #{s.number} · {formatDateTime(s.createdAt)}
+                        </span>
+                      )}
                       <span className="block text-slate-500">
                         {s.items}
                         {s.professionalName ? ` · com ${s.professionalName}` : ""}
                       </span>
                     </span>
                     <span className={cx("whitespace-nowrap", s.status === "canceled" ? "text-slate-400 line-through" : "text-slate-700")}>
-                      {formatMoney(s.totalCents)}
+                      {money ? formatMoney(s.totalCents) : s.status === "canceled" ? "cancelada" : ""}
                     </span>
                   </li>
                 ))}
@@ -198,7 +212,7 @@ export default async function CustomerPage({
                 <ul className="divide-y divide-slate-100 text-sm">
                   {appts.map((a) => (
                     <li key={a.id} className="flex items-center justify-between gap-2 py-2">
-                      <Link href={`/agenda/${a.id}`} className="hover:underline">
+                      <Link href={can(session, "agenda") ? `/agenda/${a.id}` : `/clientes/${customer.id}`} className="hover:underline">
                         {formatDateTime(a.startsAt)} · {a.professionalName}
                       </Link>
                       <span className="flex items-center gap-2">

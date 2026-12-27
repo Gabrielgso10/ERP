@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getCurrentCompany, requireSession } from "@/server/auth";
+import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { getProduct } from "@/server/products";
 import { categorySuggestions } from "@/server/setup";
 import { listMovements } from "@/server/stock";
 import { Card, PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
-import { canSeeFinance } from "@/lib/config";
+import { can, canSeeAllProducts, isManager } from "@/lib/permissions";
 import { hasModule } from "@/lib/segments";
 import { Qty, UnitTag } from "@/components/quantity";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
@@ -20,14 +20,17 @@ import { SignedQty } from "../../estoque/tabs";
 
 export default async function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await requireSession();
+  const session = await requirePermission("consulta");
   const company = await getCurrentCompany();
-  const product = isUuid(id) ? await getProduct(session.companyId, id) : null;
+  const product = isUuid(id) ? await getProduct(session.companyId, id, !canSeeAllProducts(session)) : null;
   if (!product) notFound();
-  const manager = canSeeFinance(session.role);
+  const manager = isManager(session.role);
+  const edit = can(session, "produtos");
+  const costs = can(session, "custos");
+  const stock = can(session, "estoque");
   const [categories, moves] = await Promise.all([
     categorySuggestions(session.companyId, "produto"),
-    manager ? listMovements(session.companyId, { productId: product.id }, 8) : Promise.resolve([]),
+    stock ? listMovements(session.companyId, { productId: product.id }, 8) : Promise.resolve([]),
   ]);
   const mg = margin(product.priceCents, product.costCents);
 
@@ -35,8 +38,9 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
     <>
       <PageHeader title={product.name} actions={manager ? <DeleteButton action={deleteProduct.bind(null, product.id)} /> : undefined} />
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
-        {manager ? (
-          <ProductForm product={product} categories={categories} />
+        {edit ? (
+          // Sem a permissão de custos, o valor nem é enviado ao navegador.
+          <ProductForm product={costs ? product : { ...product, costCents: null }} categories={categories} showCost={costs} />
         ) : (
           <Card className="max-w-xl">
             <dl className="grid grid-cols-2 gap-2 text-sm">
@@ -49,12 +53,12 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
               <dt className="text-slate-500">Em estoque</dt>
               <dd className="text-right"><Qty value={product.stockQty} unit={product.unit} /></dd>
             </dl>
-            <p className="mt-4 text-xs text-slate-500">Só o dono ou o gerente altera este cadastro.</p>
+            <p className="mt-4 text-xs text-slate-500">Seu acesso é só de consulta a este cadastro.</p>
           </Card>
         )}
-        {manager && (
+        {(costs || stock) && (
           <div className="space-y-6">
-            {product.sellable && (
+            {costs && product.sellable && (
               <Card>
                 <h2 className="mb-2 font-semibold">Custo e margem</h2>
                 <dl className="grid grid-cols-2 gap-2 text-sm">
@@ -67,46 +71,50 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
                   <dt className="text-slate-500">Margem</dt>
                   <dd className="text-right">{formatPct(mg.marginPct)}</dd>
                 </dl>
-                {hasModule(company, "producao") && (
+                {manager && hasModule(company, "producao") && (
                   <Link href={`/produtos/${product.id}/receita`} className="mt-3 inline-block text-sm text-emerald-700 hover:underline">
                     {product.recipeYield ? "Ver ficha técnica (receita) →" : "Cadastrar ficha técnica (receita) →"}
                   </Link>
                 )}
               </Card>
             )}
-            <Card>
-              <h2 className="mb-3 font-semibold">Ajustar estoque</h2>
-              <AdjustStockForm productId={product.id} unit={product.unit} />
-            </Card>
-            <Card>
-              <h2 className="mb-3 flex items-center justify-between font-semibold">
-                Últimas movimentações
-                <Link href={`/estoque/movimentacoes?produto=${product.id}&periodo=ano`} className="text-sm font-normal text-emerald-700 hover:underline">
-                  Ver todas
-                </Link>
-              </h2>
-              {moves.length === 0 ? (
-                <p className="text-sm text-slate-500">Nenhuma movimentação ainda.</p>
-              ) : (
-                <ul className="divide-y divide-slate-100 text-sm">
-                  {moves.map((m) => (
-                    <li key={m.id} className="flex justify-between gap-2 py-2">
-                      <span>
-                        {STOCK_REASON_LABEL[m.reason]}
-                        <span className="block text-xs text-slate-500">
-                          {formatDateTime(m.createdAt)}
-                          {m.notes ? ` · ${m.notes}` : ""}
-                        </span>
-                      </span>
-                      <span className="text-right whitespace-nowrap">
-                        <SignedQty value={m.quantity} unit={product.unit} />
-                        {m.balanceAfter != null && <span className="block text-xs text-slate-500">saldo {formatQuantity(m.balanceAfter)} {product.unit}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
+            {stock && (
+              <>
+                <Card>
+                  <h2 className="mb-3 font-semibold">Ajustar estoque</h2>
+                  <AdjustStockForm productId={product.id} unit={product.unit} />
+                </Card>
+                <Card>
+                  <h2 className="mb-3 flex items-center justify-between font-semibold">
+                    Últimas movimentações
+                    <Link href={`/estoque/movimentacoes?produto=${product.id}&periodo=ano`} className="text-sm font-normal text-emerald-700 hover:underline">
+                      Ver todas
+                    </Link>
+                  </h2>
+                  {moves.length === 0 ? (
+                    <p className="text-sm text-slate-500">Nenhuma movimentação ainda.</p>
+                  ) : (
+                    <ul className="divide-y divide-slate-100 text-sm">
+                      {moves.map((m) => (
+                        <li key={m.id} className="flex justify-between gap-2 py-2">
+                          <span>
+                            {STOCK_REASON_LABEL[m.reason]}
+                            <span className="block text-xs text-slate-500">
+                              {formatDateTime(m.createdAt)}
+                              {m.notes ? ` · ${m.notes}` : ""}
+                            </span>
+                          </span>
+                          <span className="text-right whitespace-nowrap">
+                            <SignedQty value={m.quantity} unit={product.unit} />
+                            {m.balanceAfter != null && <span className="block text-xs text-slate-500">saldo {formatQuantity(m.balanceAfter)} {product.unit}</span>}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+              </>
+            )}
           </div>
         )}
       </div>

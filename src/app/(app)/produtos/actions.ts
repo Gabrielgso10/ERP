@@ -7,7 +7,7 @@ import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
 import { formToObject, productSchema, zodErrors, type FormState } from "@/lib/validators";
 import { isUuid } from "@/lib/ids";
-import { isManager } from "@/lib/permissions";
+import { can, isManager } from "@/lib/permissions";
 import { applyStockMove } from "@/server/stock";
 
 const t = schema.products;
@@ -19,11 +19,16 @@ function isUniqueViolation(err: unknown) {
 
 export async function saveProduct(id: string | null, _prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
-  if (!isManager(session.role)) return { message: "Só o dono ou o gerente cadastra e altera produtos.", values: formToObject(form) };
+  if (!can(session, "produtos")) return { message: "Seu acesso não permite cadastrar ou alterar produtos.", values: formToObject(form) };
   const parsed = productSchema.safeParse(formToObject(form));
   if (!parsed.success) return { errors: zodErrors(parsed.error), values: formToObject(form) };
+  // Quantidade é de quem controla o estoque; quem só cadastra cria o produto zerado.
+  if (!id && Number(parsed.data.stockQty) !== 0 && !can(session, "estoque")) {
+    return { message: "Seu acesso não permite informar a quantidade em estoque.", values: formToObject(form) };
+  }
   const { price, cost, stockQty, ...rest } = parsed.data;
-  const values = { ...rest, priceCents: price, costCents: cost };
+  // Quem não vê custo também não grava: o campo nem aparece, e o custo atual não pode ser zerado.
+  const values = { ...rest, priceCents: price, ...(can(session, "custos") ? { costCents: cost } : {}) };
 
   try {
     if (id) {

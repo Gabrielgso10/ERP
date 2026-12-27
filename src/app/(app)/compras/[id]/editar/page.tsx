@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { getPurchase } from "@/server/purchases";
 import { PageHeader } from "@/components/ui";
 import { centsToInput } from "@/lib/format";
@@ -10,7 +10,7 @@ import { purchaseFormData } from "../../form-data";
 export const metadata = { title: "Editar pedido" };
 
 export default async function EditPurchasePage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await requireManager();
+  const session = await requirePermission("compras");
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const data = await getPurchase(session.companyId, id);

@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
-import { requireSession } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { getService } from "@/server/services";
 import { categorySuggestions } from "@/server/setup";
 import { Card, PageHeader } from "@/components/ui";
-import { isManager } from "@/lib/permissions";
+import { can, isManager } from "@/lib/permissions";
 import { formatMoney } from "@/lib/format";
 import { DeleteButton } from "@/components/delete-button";
 import { isUuid } from "@/lib/ids";
@@ -12,7 +12,7 @@ import { deleteService } from "../actions";
 
 export default async function EditServicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await requireSession();
+  const session = await requirePermission("consulta");
   const service = isUuid(id) ? await getService(session.companyId, id) : null;
   if (!service) notFound();
   const categories = await categorySuggestions(session.companyId, "servico");
@@ -20,7 +20,7 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
   return (
     <>
       <PageHeader title={service.name} actions={isManager(session.role) ? <DeleteButton action={deleteService.bind(null, service.id)} /> : undefined} />
-      {isManager(session.role) ? (
+      {can(session, "servicos") ? (
         <ServiceForm service={service} categories={categories} />
       ) : (
         <ReadOnly
@@ -35,7 +35,7 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
   );
 }
 
-/** Funcionário só consulta: preço e cadastro são do dono ou do gerente. */
+/** Quem só consulta vê os dados sem o formulário. */
 function ReadOnly({ rows }: { rows: [string, string][] }) {
   return (
     <Card className="max-w-xl">
@@ -47,7 +47,7 @@ function ReadOnly({ rows }: { rows: [string, string][] }) {
           </div>
         ))}
       </dl>
-      <p className="mt-4 text-xs text-slate-500">Só o dono ou o gerente altera este cadastro.</p>
+      <p className="mt-4 text-xs text-slate-500">Seu acesso é só de consulta a este cadastro.</p>
     </Card>
   );
 }

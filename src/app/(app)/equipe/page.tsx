@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireManager } from "@/server/auth";
 import { listTeam } from "@/server/team";
 import { ButtonLink, Card, FormMessage, PageHeader, cx } from "@/components/ui";
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES } from "@/lib/permissions";
+import { accessLabel, PROFILES } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/format";
 
 export const metadata = { title: "Equipe" };
@@ -14,7 +14,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHeader title="Equipe e acessos" actions={<ButtonLink href="/equipe/novo">Nova pessoa</ButtonLink>} />
+      <PageHeader title="Equipe e acessos" actions={<ButtonLink href="/equipe/novo">Novo usuário</ButtonLink>} />
       {criado && (
         <div className="mb-4">
           <FormMessage ok message="Acesso criado. Passe o e-mail e a senha provisória para a pessoa; ela cria a própria senha no primeiro acesso." />
@@ -26,7 +26,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             <tr>
               <th className="px-4 py-2">Nome</th>
               <th className="px-4 py-2">E-mail</th>
-              <th className="px-4 py-2">Papel</th>
+              <th className="px-4 py-2">Tipo de acesso</th>
               <th className="px-4 py-2">Situação</th>
               <th className="px-4 py-2">Último acesso</th>
             </tr>
@@ -41,7 +41,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                   {m.id === session.userId && <span className="ml-2 text-xs text-slate-500">(você)</span>}
                 </td>
                 <td className="px-4 py-2">{m.email}</td>
-                <td className="px-4 py-2">{ROLE_LABELS[m.role]}</td>
+                <td className="px-4 py-2">{accessLabel(m)}</td>
                 <td className="px-4 py-2">
                   <span
                     className={cx(
@@ -63,14 +63,21 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
         </table>
       </div>
       <Card className="mt-6 text-sm">
-        <h2 className="mb-2 font-semibold">O que cada papel pode fazer</h2>
+        <h2 className="mb-2 font-semibold">Tipos de acesso</h2>
         <ul className="space-y-1 text-slate-600">
-          {ROLES.map((r) => (
-            <li key={r}>
-              <strong className="text-slate-800">{ROLE_LABELS[r]}:</strong> {ROLE_DESCRIPTIONS[r]}
+          <li>
+            <strong className="text-slate-800">Administrador:</strong> acesso a tudo e cria os outros usuários.
+          </li>
+          <li>
+            <strong className="text-slate-800">Gerente:</strong> acesso a tudo, menos mexer em donos.
+          </li>
+          {PROFILES.map((p) => (
+            <li key={p.key}>
+              <strong className="text-slate-800">{p.label}:</strong> {p.description}
             </li>
           ))}
         </ul>
+        <p className="mt-3 text-slate-600">Abra uma pessoa para marcar ou desmarcar o que ela pode acessar. A mudança vale na hora.</p>
       </Card>
     </>
   );

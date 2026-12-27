@@ -1,4 +1,4 @@
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { stockPosition } from "@/server/stock";
 import { categorySuggestions } from "@/server/setup";
 import { PageHeader, Select } from "@/components/ui";
@@ -8,7 +8,7 @@ import { InventoryForm } from "./inventory-form";
 export const metadata = { title: "Inventário" };
 
 export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ categoria?: string }> }) {
-  const session = await requireManager();
+  const session = await requirePermission("estoque");
   const sp = await searchParams;
   const [rows, categories] = await Promise.all([
     stockPosition(session.companyId, { category: sp.categoria || undefined }),

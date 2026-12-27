@@ -7,6 +7,7 @@ import { cancelProduction, produce } from "@/server/production";
 import { StockError } from "@/server/stock";
 import { formToObject, type FormState } from "@/lib/validators";
 import { isUuid } from "@/lib/ids";
+import { can, isManager } from "@/lib/permissions";
 
 function refresh() {
   revalidatePath("/producao", "layout");
@@ -15,10 +16,11 @@ function refresh() {
   revalidatePath("/painel");
 }
 
-/** Qualquer usuário registra produção (o padeiro); estornar é só para dono/administrador. */
+/** Quem tem a permissão registra produção (o padeiro); estornar é só para dono/administrador. */
 export async function produceAction(_prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
   const values = formToObject(form);
+  if (!can(session, "producao")) return { message: "Seu acesso não permite registrar produção.", values };
   let id: string;
   try {
     id = (await produce(session, values)).id;
@@ -32,7 +34,7 @@ export async function produceAction(_prev: FormState, form: FormData): Promise<F
 
 export async function cancelProductionAction(id: string) {
   const session = await requireSession();
-  if (session.role === "staff" || !isUuid(id)) return;
+  if (!isManager(session.role) || !isUuid(id)) return;
   try {
     await cancelProduction(session, id);
   } catch (err) {

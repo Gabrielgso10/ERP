@@ -7,12 +7,13 @@ import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
 import { customerSchema, formToObject, zodErrors, type FormState } from "@/lib/validators";
 import { isUuid } from "@/lib/ids";
-import { isManager } from "@/lib/permissions";
+import { can, isManager } from "@/lib/permissions";
 
 const t = schema.customers;
 
 export async function saveCustomer(id: string | null, _prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
+  if (!can(session, "clientes")) return { message: "Seu acesso não permite cadastrar ou alterar clientes.", values: formToObject(form) };
   const parsed = customerSchema.safeParse(formToObject(form));
   if (!parsed.success) return { errors: zodErrors(parsed.error), values: formToObject(form) };
 

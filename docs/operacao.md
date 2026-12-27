@@ -54,13 +54,14 @@ executou.
    - Se o SHA novo **não** trouxe migração, volte para o SHA anterior e rode o mesmo `up -d --build`.
    - Se trouxe, prefira **corrigir para a frente** (novo SHA com a correção). Só volte se o SHA anterior for
      comprovadamente compatível com o que já foi gravado. Exemplos do que se perde ao voltar:
-     antes da 0016, sangria desfeita volta a contar no esperado da gaveta; antes da 0015, o relatório perde a
+     antes da 0018, o código ignora os acessos por usuário e todo funcionário (caixa, estoquista) volta a ver o
+     faturamento do dia: desative esses usuários antes de reverter; antes da 0016, sangria desfeita volta a contar no esperado da gaveta; antes da 0015, o relatório perde a
      comissão gravada na venda; antes da 0013, cancelamento fiscal pendente é ignorado; antes da 0012, nota
      "a conferir" é ignorada e pode sair outro número para a mesma venda.
    - **Nunca** restaure o backup por cima da base em uso. Restaure numa base nova (veja "Recuperação"), confira e só
      então planeje a troca, sabendo que apaga o que foi gravado depois do backup.
 
-Migrações atuais: `drizzle/0000` a `drizzle/0017` (0016: desfazer sangria/suprimento, aditiva; 0017: tema de cores e logo da empresa, aditiva). Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
+Migrações atuais: `drizzle/0000` a `drizzle/0018` (0016: desfazer sangria/suprimento, aditiva; 0017: tema de cores e logo da empresa, aditiva; 0018: acessos por usuário, aditiva). Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
 
 ## Monitorar
 

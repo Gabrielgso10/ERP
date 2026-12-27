@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getCurrentCompany, requireManager } from "@/server/auth";
+import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { getPurchase } from "@/server/purchases";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { formatMoney, formatPhone, formatQuantity, todayISO } from "@/lib/format";
@@ -16,7 +16,7 @@ import { CancelPurchaseForm } from "./cancel-form";
 export const metadata = { title: "Compra" };
 
 export default async function PurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ recebida?: string; importada?: string }> }) {
-  const session = await requireManager();
+  const session = await requirePermission("compras");
   const company = await getCurrentCompany();
   const { id } = await params;
   const { recebida, importada } = await searchParams;

@@ -5,6 +5,7 @@ import { getAppointment } from "@/server/agenda";
 import { ButtonLink, Card, PageHeader, cx } from "@/components/ui";
 import { formatMoney, formatPhone } from "@/lib/format";
 import { canCharge, canEdit, formatLongDate, formatTime, nextStatuses, statusInfo, toLocal } from "@/lib/agenda";
+import { can } from "@/lib/permissions";
 import { isUuid } from "@/lib/ids";
 import { AppointmentForm } from "../appointment-form";
 import { loadFormOptions } from "../form-data";
@@ -47,11 +48,14 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
         <Card className="lg:col-span-2">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <span className={cx("rounded-full border px-2 py-0.5 text-xs font-medium", st.className)}>{st.label}</span>
-            {hasSale && (
-              <Link href={`/vendas/${appt.saleId}`} className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-medium text-white">
-                Pago · venda nº {data.saleNumber}
-              </Link>
-            )}
+            {hasSale &&
+              (can(session, "faturamento") ? (
+                <Link href={`/vendas/${appt.saleId}`} className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-medium text-white">
+                  Pago · venda nº {data.saleNumber}
+                </Link>
+              ) : (
+                <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-medium text-white">Pago · venda nº {data.saleNumber}</span>
+              ))}
           </div>
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
             <div>
@@ -70,7 +74,9 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
             <div>
               <dt className="text-slate-500">Cliente</dt>
               <dd className="font-medium">
-                {appt.customerId ? (
+                {appt.customerId && !can(session, "clientes") ? (
+                  appt.customerName
+                ) : appt.customerId ? (
                   <Link href={`/clientes/${appt.customerId}`} className="text-emerald-700 hover:underline">
                     {appt.customerName}
                   </Link>
@@ -128,7 +134,7 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
 
         <Card className="flex flex-col gap-4">
           <h2 className="font-semibold">Ações</h2>
-          {canCharge(appt.status, hasSale) && (
+          {canCharge(appt.status, hasSale) && can(session, "vender") && (
             <ButtonLink href={`/pdv?agendamento=${appt.id}`} className="py-3 text-base">
               Cobrar no PDV
             </ButtonLink>

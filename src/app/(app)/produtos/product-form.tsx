@@ -10,7 +10,9 @@ import { saveProduct } from "./actions";
 
 const qty = (v?: string) => (v == null ? "" : String(Number(v)).replace(".", ","));
 
-export function ProductForm({ product, categories = [] }: { product?: Product; categories?: string[] }) {
+type FormProduct = Omit<Product, "costCents"> & { costCents: number | null };
+
+export function ProductForm({ product, categories = [], showCost, canSetStock = false }: { product?: FormProduct; categories?: string[]; showCost: boolean; canSetStock?: boolean }) {
   const [state, action, pending] = useActionState(saveProduct.bind(null, product?.id ?? null), {});
   const v = (k: string, d?: string | number | null) => state.values?.[k] ?? (d == null ? "" : String(d));
   const e = state.errors ?? {};
@@ -67,9 +69,9 @@ export function ProductForm({ product, categories = [] }: { product?: Product; c
       <Field label={`Preço de venda por ${unitName(unit).toLowerCase()} (R$)`} name="price" error={e.price} className="md:col-span-3">
         <Input name="price" inputMode="decimal" placeholder="0,00" defaultValue={v("price", product ? centsToInput(product.priceCents) : "")} />
       </Field>
-      <Field label={`Custo por ${unitName(unit).toLowerCase()} (R$)`} name="cost" error={e.cost} hint={product ? "Custo médio: as compras e a produção atualizam sozinhas" : undefined} className="md:col-span-3">
-        <Input name="cost" inputMode="decimal" placeholder="0,00" defaultValue={v("cost", product ? centsToInput(product.costCents) : "")} />
-      </Field>
+      {showCost && <Field label={`Custo por ${unitName(unit).toLowerCase()} (R$)`} name="cost" error={e.cost} hint={product ? "Custo médio: as compras e a produção atualizam sozinhas" : undefined} className="md:col-span-3">
+        <Input name="cost" inputMode="decimal" placeholder="0,00" defaultValue={v("cost", product?.costCents != null ? centsToInput(product.costCents) : "")} />
+      </Field>}
       {product ? (
         <div className="flex flex-col gap-1 md:col-span-2">
           <span className="text-sm font-medium text-slate-700">Estoque atual</span>
@@ -78,7 +80,7 @@ export function ProductForm({ product, categories = [] }: { product?: Product; c
           </p>
           <p className="text-xs text-slate-500">Muda por venda, compra, produção, ajuste ou inventário</p>
         </div>
-      ) : (
+      ) : canSetStock && (
         <Field label="Estoque inicial" name="stockQty" error={e.stockQty} className="md:col-span-2">
           <QtyInput name="stockQty" unit={unit} defaultValue={v("stockQty", "")} />
         </Field>

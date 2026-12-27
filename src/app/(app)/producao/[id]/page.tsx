@@ -2,11 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireSession } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { listMovements } from "@/server/stock";
 import { Card, PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
-import { canSeeFinance } from "@/lib/config";
+import { can, isManager } from "@/lib/permissions";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { formatPct, margin, STOCK_REASON_LABEL } from "@/lib/stock";
 import { isUuid } from "@/lib/ids";
@@ -16,7 +16,7 @@ import { cancelProductionAction } from "../actions";
 export const metadata = { title: "Produção" };
 
 export default async function ProductionDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nova?: string }> }) {
-  const session = await requireSession();
+  const session = await requirePermission("producao");
   const { id } = await params;
   const { nova } = await searchParams;
   if (!isUuid(id)) notFound();
@@ -30,7 +30,8 @@ export default async function ProductionDetailPage({ params, searchParams }: { p
     .where(and(eq(pr.companyId, session.companyId), eq(pr.id, id)));
   if (!row) notFound();
   const x = row.production;
-  const manager = canSeeFinance(session.role);
+  const manager = isManager(session.role);
+  const costs = can(session, "custos");
   const moves = await listMovements(session.companyId, { productionId: id }, 200);
   const mg = margin(row.priceCents, x.unitCostCents);
 
@@ -65,7 +66,7 @@ export default async function ProductionDetailPage({ params, searchParams }: { p
                 </span>
                 <span className="text-right">
                   <SignedQty value={m.quantity} unit={m.unit} />
-                  {manager && m.unitCostCents != null && <span className="block text-xs text-slate-500">{formatMoney(m.unitCostCents)}/{m.unit}</span>}
+                  {costs && m.unitCostCents != null && <span className="block text-xs text-slate-500">{formatMoney(m.unitCostCents)}/{m.unit}</span>}
                 </span>
               </li>
             ))}
@@ -83,7 +84,7 @@ export default async function ProductionDetailPage({ params, searchParams }: { p
             <dd className="text-right">
               {formatQuantity(x.quantity)} {row.unit}
             </dd>
-            {manager && (
+            {costs && (
               <>
                 <dt className="text-slate-500">Custo dos insumos</dt>
                 <dd className="text-right">{formatMoney(x.totalCostCents)}</dd>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { listEntries, openTotals, type EntryFilter } from "@/server/finance";
 import { ButtonLink, Card, EmptyState, Input, PageHeader, cx } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
@@ -21,7 +21,7 @@ export default async function FinancePage({
 }: {
   searchParams: Promise<{ tipo?: string; situacao?: string; de?: string; ate?: string; q?: string }>;
 }) {
-  const session = await requireManager();
+  const session = await requirePermission("financeiro");
   const sp = await searchParams;
   const type = sp.tipo === "pagar" ? "pagar" : "receber";
   const situation = (SITUATIONS.find((s) => s.value === sp.situacao)?.value ?? "abertas") as EntryFilter["situation"];

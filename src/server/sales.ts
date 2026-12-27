@@ -1,7 +1,8 @@
 import "server-only";
 import { saleCommissions } from "@/lib/commission";
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { can, canOpenSales, type Access } from "@/lib/permissions";
 import type { SessionPayload } from "@/lib/session";
 import { applyStockMove, lockProducts, type Tx } from "./stock";
 import { getCashSummary } from "./cash";
@@ -213,7 +214,7 @@ async function moveStock(
 }
 
 /** Cancela a venda e devolve os produtos ao estoque. Só enquanto o caixa da venda estiver aberto. */
-export async function cancelSale(session: SessionPayload, saleId: string, reason: string) {
+export async function cancelSale(session: SessionPayload & { permissions: readonly string[] | null }, saleId: string, reason: string) {
   const companyId = session.companyId;
   await db.transaction(async (tx) => {
     const [found] = await tx
@@ -249,6 +250,10 @@ export async function cancelSale(session: SessionPayload, saleId: string, reason
     // um saldo negativo antigo.
     const { expectedCashCents } = await getCashSummary(companyId, sale.cashRegisterId, tx);
     if (expectedCashCents < 0 && expectedCashCents < before) {
+      if (!can(session, "faturamento")) {
+        // Fechamento às cegas: o valor que falta revelaria o esperado na gaveta.
+        throw new SaleError("Não há dinheiro suficiente na gaveta para devolver esta venda. Chame o responsável pelo caixa.");
+      }
       const falta = (-expectedCashCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       throw new SaleError(
         `Faltam ${falta} na gaveta para devolver o dinheiro desta venda (já saiu em sangria). Desfaça a sangria ou registre um suprimento no Caixa e cancele de novo.`,
@@ -265,10 +270,34 @@ export async function cancelSale(session: SessionPayload, saleId: string, reason
   });
 }
 
-export type SalesFilter = { from?: Date; to?: Date; cashRegisterId?: string };
+/** Quais vendas a pessoa pode abrir. Nulo = todas da empresa. */
+export type SaleScope = { userId: string; since: Date } | null;
+
+/** Quem não vê o faturamento só alcança as próprias vendas das últimas 24 horas (reimprimir, emitir nota). */
+export function saleScope(who: Access & { userId: string }): SaleScope {
+  return can(who, "faturamento") ? null : { userId: who.userId, since: new Date(Date.now() - 24 * 60 * 60_000) };
+}
+
+function inScope(scope: SaleScope | undefined) {
+  return scope ? and(eq(s.userId, scope.userId), gte(s.createdAt, scope.since)) : undefined;
+}
+
+/** A venda (ou a venda desta nota) está ao alcance da pessoa? Usado antes de agir sobre ela. */
+export async function canReachSale(who: Access & { userId: string; companyId: string }, ref: { saleId: string } | { docId: string }) {
+  if (!canOpenSales(who)) return false;
+  const d = schema.fiscalDocuments;
+  const mine = and(eq(s.companyId, who.companyId), inScope(saleScope(who)));
+  const [row] =
+    "saleId" in ref
+      ? await db.select({ id: s.id }).from(s).where(and(mine, eq(s.id, ref.saleId))).limit(1)
+      : await db.select({ id: s.id }).from(d).innerJoin(s, eq(s.id, d.saleId)).where(and(mine, eq(d.companyId, who.companyId), eq(d.id, ref.docId))).limit(1);
+  return Boolean(row);
+}
+
+export type SalesFilter = { from?: Date; to?: Date; cashRegisterId?: string; scope?: SaleScope };
 
 export async function listSales(companyId: string, filter: SalesFilter = {}) {
-  const conds = [eq(s.companyId, companyId)];
+  const conds: (SQL | undefined)[] = [eq(s.companyId, companyId), inScope(filter.scope)];
   if (filter.from) conds.push(gte(s.createdAt, filter.from));
   if (filter.to) conds.push(lt(s.createdAt, filter.to));
   if (filter.cashRegisterId) conds.push(eq(s.cashRegisterId, filter.cashRegisterId));
@@ -291,7 +320,7 @@ export async function listSales(companyId: string, filter: SalesFilter = {}) {
   return rows;
 }
 
-export async function getSale(companyId: string, id: string) {
+export async function getSale(companyId: string, id: string, scope: SaleScope = null) {
   const [sale] = await db
     .select({
       sale: s,
@@ -301,7 +330,7 @@ export async function getSale(companyId: string, id: string) {
     .from(s)
     .leftJoin(schema.customers, eq(schema.customers.id, s.customerId))
     .leftJoin(schema.users, eq(schema.users.id, s.userId))
-    .where(and(eq(s.companyId, companyId), eq(s.id, id)))
+    .where(and(eq(s.companyId, companyId), eq(s.id, id), inScope(scope)))
     .limit(1);
   if (!sale) return null;
   const [items, payments, register] = await Promise.all([

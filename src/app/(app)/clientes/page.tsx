@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getCurrentCompany, requireSession } from "@/server/auth";
+import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { listCustomers } from "@/server/customers";
 import { customersWithBirthday } from "@/server/customer-history";
 import { Badge, ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";
@@ -12,7 +12,7 @@ import { companyTerms } from "@/lib/segments";
 export const metadata = { title: "Clientes" };
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; ver?: string }> }) {
-  const session = await requireSession();
+  const session = await requirePermission("clientes");
   const company = await getCurrentCompany();
   const t = companyTerms(company);
   const { q, ver } = await searchParams;

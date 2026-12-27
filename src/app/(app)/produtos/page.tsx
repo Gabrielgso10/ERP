@@ -1,26 +1,26 @@
 import Link from "next/link";
-import { getCurrentCompany, requireSession } from "@/server/auth";
+import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { companyTerms } from "@/lib/segments";
 import { listProducts } from "@/server/products";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { SearchBox } from "@/components/search-box";
 import { Qty } from "@/components/quantity";
 import { formatMoney } from "@/lib/format";
-import { canSeeFinance } from "@/lib/config";
+import { can, canSeeAllProducts } from "@/lib/permissions";
 import { formatPct, isLowStock, margin } from "@/lib/stock";
 
 export const metadata = { title: "Produtos" };
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const session = await requireSession();
+  const session = await requirePermission("consulta");
   const t = companyTerms(await getCurrentCompany());
   const { q } = await searchParams;
-  const rows = await listProducts(session.companyId, q);
-  const manager = canSeeFinance(session.role);
+  const rows = await listProducts(session.companyId, q, !canSeeAllProducts(session));
+  const costs = can(session, "custos");
 
   return (
     <>
-      <PageHeader title={t.produtos} actions={manager ? <ButtonLink href="/produtos/novo">Novo produto</ButtonLink> : undefined} />
+      <PageHeader title={t.produtos} actions={can(session, "produtos") ? <ButtonLink href="/produtos/novo">Novo produto</ButtonLink> : undefined} />
       <SearchBox q={q} placeholder="Buscar por nome, categoria, código ou código de barras" />
       {rows.length === 0 ? (
         <EmptyState>{q ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}</EmptyState>
@@ -33,7 +33,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                 <th className="hidden px-4 py-2 sm:table-cell">Categoria</th>
                 <th className="px-4 py-2">Código</th>
                 <th className="px-4 py-2 text-right">Preço</th>
-                {manager && <th className="px-4 py-2 text-right">Margem</th>}
+                {costs && <th className="px-4 py-2 text-right">Margem</th>}
                 <th className="px-4 py-2 text-right">Estoque</th>
                 <th className="px-4 py-2">Situação</th>
               </tr>
@@ -55,7 +55,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                       {r.sellable ? formatMoney(r.priceCents) : "—"}
                       {r.sellable && <span className="text-xs text-slate-500"> / {r.unit}</span>}
                     </td>
-                    {manager && (
+                    {costs && (
                       <td className="px-4 py-2 text-right text-slate-600">{r.sellable ? formatPct(margin(r.priceCents, r.costCents).marginPct) : ""}</td>
                     )}
                     <td className={`px-4 py-2 text-right ${low ? "font-medium text-red-600" : ""}`}>

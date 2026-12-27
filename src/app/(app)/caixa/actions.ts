@@ -7,7 +7,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
 import { cancelCashMovement, getCashSummary, registerCashMovement } from "@/server/cash";
-import { isManager } from "@/lib/permissions";
+import { can, isManager } from "@/lib/permissions";
 import { parseMoneyToCents } from "@/lib/format";
 import { formToObject, type FormState } from "@/lib/validators";
 
@@ -23,6 +23,8 @@ function isUniqueViolation(err: unknown) {
   return e?.code === "23505" || e?.cause?.code === "23505";
 }
 
+const NO_CASH = "Seu acesso não permite mexer no caixa.";
+
 function refresh() {
   revalidatePath("/caixa");
   revalidatePath("/pdv");
@@ -31,6 +33,7 @@ function refresh() {
 
 export async function openCash(_prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
+  if (!can(session, "caixa")) return { message: NO_CASH };
   const values = formToObject(form);
   const opening = moneyField(values.opening, "o valor de abertura");
   if ("error" in opening) return { errors: { opening: opening.error! }, values };
@@ -52,6 +55,7 @@ const movementSchema = z.object({ type: z.enum(["suprimento", "sangria"]) });
 
 export async function addCashMovement(_prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
+  if (!can(session, "caixa")) return { message: NO_CASH };
   const values = formToObject(form);
   const type = movementSchema.safeParse(values);
   if (!type.success) return { message: "Tipo inválido", values };
@@ -63,6 +67,8 @@ export async function addCashMovement(_prev: FormState, form: FormData): Promise
     type: type.data.type,
     amountCents: amount.cents,
     notes: values.notes?.trim() || null,
+    // O valor esperado revela quanto foi vendido em dinheiro.
+    hideExpected: !can(session, "faturamento"),
   });
   if (!result.ok) return { errors: type.data.type === "sangria" ? { amount: result.message } : undefined, message: result.message, values };
   refresh();
@@ -71,6 +77,7 @@ export async function addCashMovement(_prev: FormState, form: FormData): Promise
 
 export async function undoCashMovement(_prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
+  if (!can(session, "caixa")) return { message: NO_CASH };
   const id = String(form.get("id") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { message: "Movimento inválido." };
   const result = await cancelCashMovement({
@@ -86,6 +93,7 @@ export async function undoCashMovement(_prev: FormState, form: FormData): Promis
 
 export async function closeCash(_prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
+  if (!can(session, "caixa")) return { message: NO_CASH };
   const values = formToObject(form);
   const counted = moneyField(values.counted, "o dinheiro contado", { required: true });
   if ("error" in counted) return { errors: { counted: counted.error! }, values };
@@ -113,5 +121,5 @@ export async function closeCash(_prev: FormState, form: FormData): Promise<FormS
   });
   if (!closed) return { message: "Nenhum caixa aberto." };
   refresh();
-  redirect(`/caixa/${closed}`);
+  redirect(can(session, "faturamento") ? `/caixa/${closed}` : "/caixa?fechado=1");
 }

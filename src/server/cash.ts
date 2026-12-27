@@ -137,6 +137,8 @@ export async function registerCashMovement(input: {
   type: "sangria" | "suprimento";
   amountCents: number;
   notes: string | null;
+  /** Não informa o saldo da gaveta na recusa (quem não vê o faturamento). */
+  hideExpected?: boolean;
 }): Promise<MovementResult> {
   return db.transaction(async (tx) => {
     const register = await lockOpenRegister(tx, input.companyId);
@@ -146,7 +148,9 @@ export async function registerCashMovement(input: {
       if (input.amountCents > expectedCashCents) {
         return {
           ok: false,
-          message: `A sangria de ${money(input.amountCents)} é maior que o dinheiro esperado na gaveta (${money(Math.max(0, expectedCashCents))}).`,
+          message: input.hideExpected
+            ? "A sangria é maior que o dinheiro que deveria estar na gaveta. Confira o valor ou chame o responsável."
+            : `A sangria de ${money(input.amountCents)} é maior que o dinheiro esperado na gaveta (${money(Math.max(0, expectedCashCents))}).`,
         };
       }
     }

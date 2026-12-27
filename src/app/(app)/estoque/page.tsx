@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { getCurrentCompany, requireManager } from "@/server/auth";
+import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { stockPosition, type StockFilter } from "@/server/stock";
 import { categorySuggestions } from "@/server/setup";
 import { ButtonLink, Card, EmptyState, Input, PageHeader, Select, cx } from "@/components/ui";
 import { Qty } from "@/components/quantity";
 import { formatMoney } from "@/lib/format";
+import { can } from "@/lib/permissions";
 import { hasModule } from "@/lib/segments";
 import { isLowStock, lineCents, toMilli } from "@/lib/stock";
 import { StockTabs } from "./tabs";
@@ -12,7 +13,7 @@ import { StockTabs } from "./tabs";
 export const metadata = { title: "Estoque" };
 
 export default async function StockPage({ searchParams }: { searchParams: Promise<{ q?: string; categoria?: string; situacao?: string; tipo?: string }> }) {
-  const session = await requireManager();
+  const session = await requirePermission("estoque");
   const company = await getCurrentCompany();
   const sp = await searchParams;
   const filter: StockFilter = {
@@ -25,7 +26,8 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   const value = rows.reduce((a, r) => a + (toMilli(r.stockQty) > 0 ? lineCents(r.stockQty, r.costCents) : 0), 0);
   const low = rows.filter(isLowStock).length;
   const zero = rows.filter((r) => toMilli(r.stockQty) <= 0).length;
-  const compras = hasModule(company, "compras");
+  const compras = hasModule(company, "compras") && can(session, "compras");
+  const costs = can(session, "custos");
 
   return (
     <>
@@ -42,9 +44,9 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       <StockTabs active="posicao" />
       <div className="mb-4 grid gap-4 sm:grid-cols-3">
         <Card>
-          <p className="text-sm text-slate-500">Valor em estoque (pelo custo)</p>
-          <p className="text-2xl font-semibold">{formatMoney(value)}</p>
-          <p className="text-xs text-slate-500">{rows.length} produto(s) no filtro</p>
+          <p className="text-sm text-slate-500">{costs ? "Valor em estoque (pelo custo)" : "Produtos no filtro"}</p>
+          <p className="text-2xl font-semibold">{costs ? formatMoney(value) : rows.length}</p>
+          {costs && <p className="text-xs text-slate-500">{rows.length} produto(s) no filtro</p>}
         </Card>
         <Link href="/estoque?situacao=baixo">
           <Card className="transition hover:border-emerald-400">
@@ -102,8 +104,8 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                 <th className="hidden px-4 py-2 sm:table-cell">Categoria</th>
                 <th className="px-4 py-2 text-right">Estoque</th>
                 <th className="px-4 py-2 text-right">Mínimo</th>
-                <th className="px-4 py-2 text-right">Custo médio</th>
-                <th className="px-4 py-2 text-right">Valor</th>
+                {costs && <th className="px-4 py-2 text-right">Custo médio</th>}
+                {costs && <th className="px-4 py-2 text-right">Valor</th>}
                 <th className="px-4 py-2" />
               </tr>
             </thead>
@@ -123,11 +125,13 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                       <Qty value={r.stockQty} unit={r.unit} />
                     </td>
                     <td className="px-4 py-2 text-right text-slate-600">{Number(r.minStock) > 0 ? <Qty value={r.minStock} unit={r.unit} /> : "—"}</td>
-                    <td className="px-4 py-2 text-right whitespace-nowrap">
-                      {formatMoney(r.costCents)}
-                      <span className="text-xs text-slate-500"> / {r.unit}</span>
-                    </td>
-                    <td className="px-4 py-2 text-right">{toMilli(r.stockQty) > 0 ? formatMoney(lineCents(r.stockQty, r.costCents)) : "—"}</td>
+                    {costs && (
+                      <td className="px-4 py-2 text-right whitespace-nowrap">
+                        {formatMoney(r.costCents)}
+                        <span className="text-xs text-slate-500"> / {r.unit}</span>
+                      </td>
+                    )}
+                    {costs && <td className="px-4 py-2 text-right">{toMilli(r.stockQty) > 0 ? formatMoney(lineCents(r.stockQty, r.costCents)) : "—"}</td>}
                     <td className="px-4 py-2 text-right whitespace-nowrap">
                       <Link href={`/estoque/movimentacoes?produto=${r.id}`} className="text-slate-500 hover:underline">
                         histórico

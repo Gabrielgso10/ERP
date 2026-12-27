@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/server/auth";
 import { listTeam } from "@/server/team";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
-import { canManageMember, ROLE_LABELS } from "@/lib/permissions";
+import { accessLabel, canManageMember, staffPermissions } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/format";
 import { EditMemberForm, ResetPasswordForm } from "../member-form";
 
@@ -20,14 +20,22 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
     <>
       <PageHeader title={member.name} actions={<ButtonLink href="/equipe" variant="secondary">Voltar</ButtonLink>} />
       <p className="mb-6 text-sm text-slate-500">
-        {member.email} · {ROLE_LABELS[member.role]} · último acesso{" "}
+        {member.email} · {accessLabel(member)} · último acesso{" "}
         {member.lastLoginAt ? formatDateTime(member.lastLoginAt) : "nunca"}
       </p>
       {blocked ? (
         <Card className="text-sm text-slate-600">{blocked}</Card>
       ) : (
         <div className="flex flex-col gap-8">
-          <EditMemberForm member={member} canOwner={session.role === "owner"} isSelf={isSelf} />
+          <EditMemberForm
+            member={{
+              id: member.id,
+              name: member.name,
+              role: member.role,
+              active: member.active,
+              permissions: member.role === "staff" ? staffPermissions(member.permissions) : [],
+            }}
+            canOwner={session.role === "owner"} isSelf={isSelf} />
           {!isSelf && (
             <section>
               <h2 className="mb-1 font-semibold">Esqueceu a senha?</h2>

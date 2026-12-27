@@ -48,7 +48,7 @@ export function CashMovementForm() {
   );
 }
 
-export function CloseCashForm({ expected }: { expected: string }) {
+export function CloseCashForm({ expected }: { expected: string | null }) {
   const [state, action, pending] = useActionState(closeCash, {});
   return (
     <form
@@ -60,7 +60,7 @@ export function CloseCashForm({ expected }: { expected: string }) {
       })}
       className="grid gap-3 sm:grid-cols-3"
     >
-      <Field label="Dinheiro contado na gaveta (R$) *" name="counted" error={state.errors?.counted} hint={`Esperado: ${expected}`}>
+      <Field label="Dinheiro contado na gaveta (R$) *" name="counted" error={state.errors?.counted} hint={expected ? `Esperado: ${expected}` : "Conte todo o dinheiro da gaveta, inclusive o troco inicial"}>
         <Input name="counted" inputMode="decimal" placeholder="0,00" defaultValue={state.values?.counted} required />
       </Field>
       <Field label="Observação" name="notes">

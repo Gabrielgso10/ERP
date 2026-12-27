@@ -11,6 +11,7 @@ export async function listTeam(companyId: string) {
       name: u.name,
       email: u.email,
       role: u.role,
+      permissions: u.permissions,
       active: u.active,
       mustChangePassword: u.mustChangePassword,
       lastLoginAt: u.lastLoginAt,

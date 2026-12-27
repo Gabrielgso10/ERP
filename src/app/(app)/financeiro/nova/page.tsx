@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireManager } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { listCategories } from "@/server/finance";
 import { PageHeader } from "@/components/ui";
 import { EntryForm } from "../entry-form";
@@ -8,7 +8,7 @@ import { EntryForm } from "../entry-form";
 export const metadata = { title: "Nova conta" };
 
 export default async function NewEntryPage({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
-  const session = await requireManager();
+  const session = await requirePermission("financeiro");
   const type = (await searchParams).tipo === "pagar" ? "pagar" : "receber";
   const c = schema.customers;
   const [categories, customers] = await Promise.all([

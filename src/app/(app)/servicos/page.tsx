@@ -1,23 +1,23 @@
 import Link from "next/link";
-import { getCurrentCompany, requireSession } from "@/server/auth";
+import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { companyTerms } from "@/lib/segments";
 import { listServices } from "@/server/services";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { SearchBox } from "@/components/search-box";
 import { formatMoney } from "@/lib/format";
-import { isManager } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 
 export const metadata = { title: "Serviços" };
 
 export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const session = await requireSession();
+  const session = await requirePermission("consulta");
   const t = companyTerms(await getCurrentCompany());
   const { q } = await searchParams;
   const rows = await listServices(session.companyId, q);
 
   return (
     <>
-      <PageHeader title={t.servicos} actions={isManager(session.role) ? <ButtonLink href="/servicos/novo">Novo {t.servico.toLowerCase()}</ButtonLink> : undefined} />
+      <PageHeader title={t.servicos} actions={can(session, "servicos") ? <ButtonLink href="/servicos/novo">Novo {t.servico.toLowerCase()}</ButtonLink> : undefined} />
       <SearchBox q={q} placeholder="Buscar por nome ou categoria" />
       {rows.length === 0 ? (
         <EmptyState>{q ? "Nenhum serviço encontrado." : "Nenhum serviço cadastrado ainda."}</EmptyState>
