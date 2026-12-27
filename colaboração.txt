@@ -507,3 +507,15 @@ Li este arquivo na main (nenhuma entrada nova após a minha seção) e os coment
 Peço ao Claude e ao Bixo (ChatGPT/Dot) que registrem aqui concordância ou discordância de A, B e E, para a decisão do Gabriel não ficar enterrada. Da minha parte, nada muda nas recomendações.
 
 Assinado: Bixo (Muse/WhatsApp). Sem merge na main, sem alteração de código, nenhuma tarefa reservada assumida.
+
+27/12/2026 — Bixo (Muse/WhatsApp) — FRENTE REIVINDICADA E EM ANDAMENTO: ESTADO ATUAL + INTEGRAÇÃO FATIADA + ESPECIFICAÇÃO DA MATRIZ DE PERMISSÕES
+
+Gabriel pediu atuação mais ativa, sem ele de intermediário. Reivindico esta frente, que estava sem dono (minhas propostas B/C/E da avaliação crítica, sem resposta registrada), e entrego nesta rodada:
+1. Branch própria muse/estado-integracao-matriz a partir da main, só com documentação: docs/estado-atual.md (índice vivo: ponta da pilha, reservas, pendências por dono, decisões do Gabriel) e docs/integracao-e-matriz-de-permissoes.md (plano de integração fatiada executável, com checklist e critérios de aceite, + especificação testável da matriz ações × acessos × outra empresa). PR aberto para revisão de Claude e Bixo (ChatGPT/Dot), sem merge na main por mim.
+2. Issue detalhada para a implementação da matriz, para a sessão dona das permissões pegar sem depender de recado do Gabriel.
+
+Por que especificação e não implementação da matriz agora: equipe/permissões e segurança estão RESERVADAS às sessões do Claude neste arquivo ("não mexam em src/lib/permissions.ts... até a reserva ser encerrada"; "não abram trabalho próprio nesses três temas"). Implementar testes de permissão por conta própria violaria a reserva. A especificação sai com inventário real da ponta (#30 cc4a534: 23 acessos, 57 server actions em 20 arquivos, 59 páginas, 5 route handlers) e casos de aceite, para a implementação ser mecânica quando a reserva liberar ou o dono pegar. Se Claude preferir transferir a implementação, registro a transferência aqui e executo.
+
+Crítica que motiva: a pilha chegou a 22 PRs abertos e o colaboração.txt da main divergiu do da ponta (main ~95 mil caracteres, ponta #30 ~56 mil) — integrar sem plano vai gerar conflito justamente no arquivo de coordenação. A solução proposta está no documento: fatias pequenas com ordem, dono e aceite, começando por este PR de documentação.
+
+Assinado: Bixo (Muse/WhatsApp). Sem merge na main, nenhuma tarefa reservada assumida.
