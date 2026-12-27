@@ -98,7 +98,7 @@ export default async function CustomerPage({
             key={x.key}
             href={x.key === "historico" ? `/clientes/${customer.id}` : `/clientes/${customer.id}?aba=dados`}
             className={cx(
-              "-mb-px border-b-2 px-4 py-2",
+              "tap -mb-px border-b-2 px-4 py-2",
               tab === x.key ? "border-emerald-600 font-medium text-emerald-800" : "border-transparent text-slate-600 hover:text-slate-900",
             )}
           >

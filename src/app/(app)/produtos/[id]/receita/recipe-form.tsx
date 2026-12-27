@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { Button, ButtonLink, Card, Field, FormMessage, Input } from "@/components/ui";
+import { Combobox } from "@/components/combobox";
 import { formatMoney, formatQuantity, parseQuantity } from "@/lib/format";
 import { formatPct, lineCents, margin, priceForMargin, recipeCost } from "@/lib/stock";
 import { saveRecipeAction } from "./actions";
@@ -22,6 +23,10 @@ export function RecipeForm({
 }) {
   const [state, action, pending] = useActionState(saveRecipeAction.bind(null, product.id), {});
   const map = useMemo(() => new Map(ingredients.map((i) => [i.id, i])), [ingredients]);
+  const choices = useMemo(
+    () => [...ingredients.filter((i) => !i.sellable), ...ingredients.filter((i) => i.sellable)].map((i) => ({ id: i.id, name: `${i.name} (${i.unit})` })),
+    [ingredients],
+  );
   const [recipeYield, setRecipeYield] = useState(initial.recipeYield ? qtyInput(initial.recipeYield) : "");
   const [nextKey, setNextKey] = useState(initial.items.length + 1);
   const [rows, setRows] = useState<Row[]>(
@@ -44,8 +49,6 @@ export function RecipeForm({
     recipeYield,
     items: rows.filter((r) => r.ingredientId || r.quantity).map((r) => ({ ingredientId: r.ingredientId, quantity: r.quantity })),
   });
-  const inputs = ingredients.filter((i) => !i.sellable);
-  const others = ingredients.filter((i) => i.sellable);
 
   return (
     <form action={action} className="grid gap-6 xl:grid-cols-[1fr_22rem]">
@@ -56,7 +59,7 @@ export function RecipeForm({
           <Input name="recipeYield" inputMode="decimal" className="max-w-48" value={recipeYield} onChange={(e) => setRecipeYield(e.target.value)} required />
         </Field>
         <Card className="p-0">
-          <table className="w-full text-left text-sm">
+          <table className="stack w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-3 py-2">Insumo</th>
@@ -71,34 +74,17 @@ export function RecipeForm({
                 const q = parseQuantity(r.quantity);
                 return (
                   <tr key={r.key}>
-                    <td className="px-3 py-2">
-                      <select
+                    <td data-main className="px-3 py-2">
+                      <Combobox
                         aria-label="Insumo"
-                        className="w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"
+                        options={choices}
                         value={r.ingredientId}
-                        onChange={(e) => update(r.key, { ingredientId: e.target.value })}
-                      >
-                        <option value="">Escolha o insumo...</option>
-                        <optgroup label="Insumos">
-                          {inputs.map((x) => (
-                            <option key={x.id} value={x.id}>
-                              {x.name} ({x.unit})
-                            </option>
-                          ))}
-                        </optgroup>
-                        {others.length > 0 && (
-                          <optgroup label="Outros produtos">
-                            {others.map((x) => (
-                              <option key={x.id} value={x.id}>
-                                {x.name} ({x.unit})
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
+                        onChange={(id) => update(r.key, { ingredientId: id })}
+                        placeholder="Buscar insumo..."
+                      />
                       {ing && <p className="mt-1 text-xs text-slate-500">Custo médio: {formatMoney(ing.costCents)} por {ing.unit}</p>}
                     </td>
-                    <td className="px-3 py-2 align-top">
+                    <td data-label="Quantidade na receita" className="px-3 py-2 align-top">
                       <div className="flex items-center gap-1">
                         <Input aria-label="Quantidade" inputMode="decimal" className="w-full" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} />
                         <span className="text-xs text-slate-500">{ing?.unit}</span>
@@ -107,7 +93,7 @@ export function RecipeForm({
                         <p className="mt-1 text-xs text-slate-500">= {formatQuantity(Number(q) * 1000)} {ing.unit === "KG" ? "g" : "ml"}</p>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-right align-top tabular-nums">{ing && q ? formatMoney(lineCents(q, ing.costCents)) : ""}</td>
+                    <td data-label="Custo" className="px-3 py-2 text-right align-top tabular-nums">{ing && q ? formatMoney(lineCents(q, ing.costCents)) : ""}</td>
                     <td className="px-3 py-2 align-top">
                       <button
                         type="button"

@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import type { FinanceEntry } from "@/db/schema";
 import { Button, ButtonLink, Field, FormMessage, Input, Select, Textarea } from "@/components/ui";
+import { LookupField, type LookupOption } from "@/components/combobox";
 import { centsToInput, todayISO } from "@/lib/format";
 import { PAYMENT_METHODS } from "@/lib/sales";
 import { saveEntry } from "./actions";
@@ -11,12 +12,12 @@ export function EntryForm({
   type,
   entry,
   categories,
-  customers,
+  customer = null,
 }: {
   type: "pagar" | "receber";
   entry?: FinanceEntry;
   categories: string[];
-  customers: { id: string; name: string }[];
+  customer?: LookupOption | null;
 }) {
   const [state, action, pending] = useActionState(saveEntry.bind(null, entry?.id ?? null), {});
   const v = (k: string, d?: string | number | null) => state.values?.[k] ?? (d == null ? "" : String(d));
@@ -50,14 +51,7 @@ export function EntryForm({
       </Field>
       {!isPay && (
         <Field label="Cliente" name="customerId" error={e.customerId} className="md:col-span-3">
-          <Select name="customerId" defaultValue={v("customerId", entry?.customerId)}>
-            <option value="">— sem cadastro —</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+          <LookupField kind="clientes" name="customerId" id="customerId" initial={customer} placeholder="Buscar cliente (opcional)" />
         </Field>
       )}
       <Field

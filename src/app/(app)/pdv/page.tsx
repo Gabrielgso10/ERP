@@ -4,7 +4,9 @@ import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { getOpenCashRegister } from "@/server/cash";
 import { Card, PageHeader } from "@/components/ui";
 import { OpenCashForm } from "../caixa/cash-forms";
-import { Pos, type PosAppointment } from "./pos";
+import type { PosAppointment } from "./pos";
+import { packProducts } from "./pack";
+import { PosLoader } from "./pos-loader";
 import { getAppointmentForCheckout } from "@/server/agenda";
 import { canCharge, formatTime, toLocal } from "@/lib/agenda";
 import { hasModule } from "@/lib/segments";
@@ -40,9 +42,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
 
   const p = schema.products;
   const s = schema.services;
-  const c = schema.customers;
   const pr = schema.professionals;
-  const [products, services, customers, professionals] = await Promise.all([
+  const [products, services, professionals] = await Promise.all([
     hasModule(company, "produtos")
       ? db
           .select({ id: p.id, name: p.name, unit: p.unit, priceCents: p.priceCents, stockQty: p.stockQty, barcode: p.barcode, sku: p.sku })
@@ -59,12 +60,6 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
           .orderBy(asc(s.name))
           .limit(1000)
       : Promise.resolve([]),
-    db
-      .select({ id: c.id, name: c.name })
-      .from(c)
-      .where(and(eq(c.companyId, session.companyId), eq(c.active, true)))
-      .orderBy(asc(c.name))
-      .limit(5000),
     hasModule(company, "agenda")
       ? db
           .select({ id: pr.id, name: pr.name })
@@ -86,7 +81,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       appointment = {
         id: a.id,
         label: `${a.customerName} · ${formatTime(when.minutes)} com ${a.professionalName}`,
-        customerId: a.customerId,
+        customer: a.customerId ? { id: a.customerId, name: a.customerName } : null,
         professionalId: a.professionalId,
         serviceIds: a.serviceIds,
       };
@@ -96,15 +91,14 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   return (
     <>
       <PageHeader title="Ponto de venda" />
-      <Pos
+      <PosLoader
         // Chave estável pela URL: depois de cobrar, a página recarrega (o agendamento já tem venda)
         // e o PDV precisa continuar mostrando a tela de "venda registrada".
         key={agendamento ?? "avulsa"}
         appointment={appointment}
         notice={appointmentError}
-        products={products.map((x) => ({ ...x, stockQty: Number(x.stockQty) }))}
+        products={packProducts(products)}
         services={services}
-        customers={customers}
         professionals={professionals}
         servicesFirst={hasModule(company, "agenda")}
       />

@@ -4,6 +4,7 @@ import { requireSession } from "@/server/auth";
 import { can, canOpenSales } from "@/lib/permissions";
 import { listSales, salesTotals, saleScope } from "@/server/sales";
 import { ButtonLink, Card, EmptyState, Input, PageHeader } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { Pagination } from "@/components/pagination";
 import { pageNumber, pageWindow } from "@/lib/pagination";
 import { dayRange, formatDateTime, formatMoney, todayISO } from "@/lib/format";
@@ -89,16 +90,16 @@ export default async function SalesPage({
             <tbody className="divide-y divide-slate-100">
               {rows.map((r) => (
                 <tr key={r.id} className={`hover:bg-slate-50 ${r.status === "canceled" ? "text-slate-400" : ""}`}>
-                  <td className="px-4 py-2">
-                    <Link href={`/vendas/${r.id}`} className="font-medium text-emerald-700 hover:underline">
+                  <td data-main className="px-4 py-2">
+                    <RowLink href={`/vendas/${r.id}`} className="font-medium text-emerald-700 hover:underline">
                       {r.number}
-                    </Link>
+                    </RowLink>
                   </td>
-                  <td className="px-4 py-2">{formatDateTime(r.createdAt)}</td>
-                  <td className="px-4 py-2">{r.customerName ?? "—"}</td>
-                  <td className="px-4 py-2">{r.methods.map(paymentLabel).join(", ")}</td>
-                  <td className={`px-4 py-2 text-right ${r.status === "canceled" ? "line-through" : ""}`}>{formatMoney(r.totalCents)}</td>
-                  <td className="px-4 py-2">
+                  <td data-label="Data" className="px-4 py-2">{formatDateTime(r.createdAt)}</td>
+                  <td data-label="Cliente" className="px-4 py-2">{r.customerName ?? "—"}</td>
+                  <td data-label="Pagamento" className="px-4 py-2">{r.methods.map(paymentLabel).join(", ")}</td>
+                  <td data-label="Total" className={`px-4 py-2 text-right ${r.status === "canceled" ? "line-through" : ""}`}>{formatMoney(r.totalCents)}</td>
+                  <td data-label="Situação" className="px-4 py-2">
                     {r.status === "canceled" ? (
                       <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">Cancelada</span>
                     ) : (

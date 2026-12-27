@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { ScanBarcode, ShoppingBasket, X } from "lucide-react";
 import { Button, Card, FormMessage, Input, Select, cx } from "@/components/ui";
+import { Lookup, type LookupOption } from "@/components/combobox";
+import { normalizeText } from "@/lib/search";
 import { formatMoney, formatQuantity, parseMoneyToCents, parseQuantity } from "@/lib/format";
 import {
   PAYMENT_METHODS,
@@ -24,13 +27,12 @@ export type PosProduct = {
   sku: string | null;
 };
 export type PosService = { id: string; name: string; priceCents: number; durationMin: number };
-export type PosCustomer = { id: string; name: string };
 export type PosProfessional = { id: string; name: string };
 /** Agendamento sendo cobrado (vem da agenda do salão/barbearia). */
 export type PosAppointment = {
   id: string;
   label: string;
-  customerId: string | null;
+  customer: { id: string; name: string } | null;
   professionalId: string | null;
   serviceIds: string[];
 };
@@ -52,14 +54,9 @@ type PaymentLine = { method: PaymentMethodValue; amount: string };
 
 const qtyToNumber = (q: string) => Number(parseQuantity(q) ?? 0);
 
-function normalizeName(name: string) {
-  return name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-}
-
 export function Pos({
   products,
   services,
-  customers,
   professionals = [],
   servicesFirst,
   appointment = null,
@@ -67,7 +64,6 @@ export function Pos({
 }: {
   products: PosProduct[];
   services: PosService[];
-  customers: PosCustomer[];
   professionals?: PosProfessional[];
   servicesFirst: boolean;
   appointment?: PosAppointment | null;
@@ -79,7 +75,7 @@ export function Pos({
       kind: "product",
       id: p.id,
       name: p.name,
-      searchName: normalizeName(p.name),
+      searchName: normalizeText(p.name),
       unit: p.unit,
       priceCents: p.priceCents,
       stockQty: p.stockQty,
@@ -90,7 +86,7 @@ export function Pos({
       kind: "service",
       id: s.id,
       name: s.name,
-      searchName: normalizeName(s.name),
+      searchName: normalizeText(s.name),
       unit: "UN",
       priceCents: s.priceCents,
       stockQty: null,
@@ -107,7 +103,7 @@ export function Pos({
     });
   const [linked, setLinked] = useState<PosAppointment | null>(appointment);
   const [cart, setCart] = useState<CartLine[]>(initialCart);
-  const [customerId, setCustomerId] = useState(appointment?.customerId ?? "");
+  const [customer, setCustomer] = useState<LookupOption | null>(appointment?.customer ?? null);
   const [professionalId, setProfessionalId] = useState(appointment?.professionalId ?? "");
   const [discount, setDiscount] = useState("");
   const [payments, setPayments] = useState<PaymentLine[]>([]);
@@ -115,6 +111,7 @@ export function Pos({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Extract<FinalizeResult, { ok: true }> | null>(null);
   const [pending, start] = useTransition();
+  const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
 
   // O leitor e a busca por nome compartilham o prefixo de quantidade.
@@ -124,7 +121,7 @@ export function Pos({
   const term = prefix ? prefix[2].trim() : query;
   const results = useMemo(() => {
     if (!term) return catalog.slice(0, 24);
-    const nameTerm = normalizeName(term);
+    const nameTerm = normalizeText(term);
     return catalog
       .filter((c) => (nameTerm && c.searchName.includes(nameTerm)) || c.codes.some((code) => code.includes(term)))
       .slice(0, 24);
@@ -167,7 +164,7 @@ export function Pos({
   function reset() {
     setLinked(null);
     setCart([]);
-    setCustomerId("");
+    setCustomer(null);
     setProfessionalId("");
     setDiscount("");
     setPayments([]);
@@ -187,14 +184,18 @@ export function Pos({
     start(async () => {
       const res = await finalizeSale({
         items: cart.map((l) => ({ kind: l.kind, id: l.id, quantity: parseQuantity(l.qty)! })),
-        customerId: customerId || null,
+        customerId: customer?.id ?? null,
         appointmentId: linked?.id ?? null,
         professionalId: professionalId || null,
         discountCents,
         payments: paymentInputs,
         notes,
       });
-      if (res.ok) setDone(res);
+      if (res.ok) {
+        setDone(res);
+        // Estoque novo e telas já visitadas são atualizados por trás, sem segurar o aviso de venda registrada.
+        router.refresh();
+      }
       else setError(res.message);
     });
   }
@@ -305,7 +306,7 @@ export function Pos({
         {results.length === 0 ? (
           <p className="text-sm text-slate-500">Nenhum item encontrado.</p>
         ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-2">
             {results.map((item) => {
               const inCart = cart.find((l) => l.key === item.key);
               return (
@@ -413,14 +414,7 @@ export function Pos({
         <div className="grid grid-cols-2 gap-2">
           <label className="col-span-2 flex flex-col gap-1 text-sm">
             <span className="font-medium text-slate-700">Cliente (opcional)</span>
-            <Select name="customerId" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
-              <option value="">Consumidor não identificado</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            <Lookup kind="clientes" selected={customer} onSelect={setCustomer} placeholder="Consumidor não identificado" disabled={pending} />
           </label>
           {professionals.length > 0 && (
             <label className="col-span-2 flex flex-col gap-1 text-sm">

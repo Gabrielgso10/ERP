@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { requireAgenda } from "@/server/agenda-guard";
 import { companyTerms } from "@/lib/segments";
 import { getProfessional, listProfessionals } from "@/server/agenda";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { formatPhone } from "@/lib/format";
 import { WEEKDAYS_SHORT, formatTime } from "@/lib/agenda";
 
@@ -34,15 +34,15 @@ export default async function ProfessionalsPage() {
               {rows.map((p) =>
                 p ? (
                   <tr key={p.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-2">
+                    <td data-main className="px-4 py-2">
                       <span className="mr-2 inline-block h-3 w-3 rounded-full align-middle" style={{ backgroundColor: p.color }} />
-                      <Link href={`/profissionais/${p.id}`} className="font-medium text-emerald-700 hover:underline">
+                      <RowLink href={`/profissionais/${p.id}`} className="font-medium text-emerald-700 hover:underline">
                         {p.name}
-                      </Link>
+                      </RowLink>
                     </td>
-                    <td className="px-4 py-2">{formatPhone(p.phone)}</td>
-                    <td className="px-4 py-2 text-slate-600">{summarizeHours(p.hours)}</td>
-                    <td className="px-4 py-2">
+                    <td data-label="Telefone" className="px-4 py-2">{formatPhone(p.phone)}</td>
+                    <td data-label="Expediente" className="px-4 py-2 text-slate-600">{summarizeHours(p.hours)}</td>
+                    <td data-label="Situação" className="px-4 py-2">
                       <Badge active={p.active} />
                     </td>
                   </tr>

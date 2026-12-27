@@ -66,15 +66,15 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             <tbody className="divide-y divide-slate-100">
               {items.map((i) => (
                 <tr key={i.id}>
-                  <td className="py-2">
+                  <td data-main className="py-2">
                     {i.description}
                     {i.kind === "service" && <span className="ml-2 rounded bg-indigo-50 px-1.5 text-xs text-indigo-700">serviço</span>}
                   </td>
-                  <td className="py-2 text-right">
+                  <td data-label="Qtd." className="py-2 text-right">
                     {formatQuantity(i.quantity)} {i.unit}
                   </td>
-                  <td className="py-2 text-right">{formatMoney(i.unitPriceCents)}</td>
-                  <td className="py-2 text-right">{formatMoney(i.totalCents)}</td>
+                  <td data-label="Unitário" className="py-2 text-right">{formatMoney(i.unitPriceCents)}</td>
+                  <td data-label="Total" className="py-2 text-right">{formatMoney(i.totalCents)}</td>
                 </tr>
               ))}
             </tbody>

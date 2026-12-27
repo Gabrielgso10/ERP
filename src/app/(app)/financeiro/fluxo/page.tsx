@@ -87,18 +87,18 @@ export default async function CashFlowPage({
             <tbody className="divide-y divide-slate-100">
               {visible.map((r) => (
                 <tr key={r.date} className={cx(r.date === today && "bg-emerald-50/50", r.date > today && "text-slate-500")}>
-                  <td className="px-3 py-1.5 text-left whitespace-nowrap">
+                  <td data-main className="px-3 py-1.5 text-left whitespace-nowrap">
                     {formatDayMonth(r.date)}
                     {r.date === today && <span className="ml-1 text-xs text-emerald-700">hoje</span>}
                   </td>
-                  <td className="px-3 py-1.5">{r.salesCents ? formatMoney(r.salesCents) : "—"}</td>
-                  <td className="px-3 py-1.5">{r.receivedCents ? formatMoney(r.receivedCents) : "—"}</td>
-                  <td className="px-3 py-1.5 text-red-600">{r.paidCents ? formatMoney(r.paidCents) : "—"}</td>
-                  <td className={cx("px-3 py-1.5 font-medium", r.netCents < 0 && "text-red-600")}>{formatMoney(r.netCents)}</td>
-                  <td className={cx("px-3 py-1.5", r.balanceCents < 0 && "text-red-600")}>{formatMoney(r.balanceCents)}</td>
-                  <td className="px-3 py-1.5 text-slate-500">{r.toReceiveCents ? formatMoney(r.toReceiveCents) : "—"}</td>
-                  <td className="px-3 py-1.5 text-slate-500">{r.toPayCents ? formatMoney(r.toPayCents) : "—"}</td>
-                  <td className={cx("px-3 py-1.5 text-slate-500", r.projectedBalanceCents < 0 && "text-red-500")}>
+                  <td data-label="Vendas" className="px-3 py-1.5">{r.salesCents ? formatMoney(r.salesCents) : "—"}</td>
+                  <td data-label="Recebido" className="px-3 py-1.5">{r.receivedCents ? formatMoney(r.receivedCents) : "—"}</td>
+                  <td data-label="Pago" className="px-3 py-1.5 text-red-600">{r.paidCents ? formatMoney(r.paidCents) : "—"}</td>
+                  <td data-label="Saldo do dia" className={cx("px-3 py-1.5 font-medium", r.netCents < 0 && "text-red-600")}>{formatMoney(r.netCents)}</td>
+                  <td data-label="Acumulado" className={cx("px-3 py-1.5", r.balanceCents < 0 && "text-red-600")}>{formatMoney(r.balanceCents)}</td>
+                  <td data-label="A receber" className="px-3 py-1.5 text-slate-500">{r.toReceiveCents ? formatMoney(r.toReceiveCents) : "—"}</td>
+                  <td data-label="A pagar" className="px-3 py-1.5 text-slate-500">{r.toPayCents ? formatMoney(r.toPayCents) : "—"}</td>
+                  <td data-label="Previsto" className={cx("px-3 py-1.5 text-slate-500", r.projectedBalanceCents < 0 && "text-red-500")}>
                     {formatMoney(r.projectedBalanceCents)}
                   </td>
                 </tr>

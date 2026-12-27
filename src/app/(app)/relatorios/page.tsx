@@ -126,7 +126,7 @@ export default async function ReportsPage({
                 {table.rows.map((r, i) => (
                   <tr key={i} className="hover:bg-slate-50">
                     {table.columns.map((c, j) => (
-                      <td key={j} className={cx("px-4 py-2", c.kind === "text" ? "text-left" : "text-right tabular-nums")}>
+                      <td key={j} data-main={j === 0 || undefined} data-label={j ? c.label : undefined} className={cx("px-4 py-2", c.kind === "text" ? "text-left" : "text-right tabular-nums")}>
                         {fmt(c.kind, r[j])}
                       </td>
                     ))}

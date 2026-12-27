@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requirePermission } from "@/server/auth";
 import { getCashSummary, getOpenCashRegister, listCashMovements, listClosedCashRegisters } from "@/server/cash";
 import { ButtonLink, Card, EmptyState, FormMessage, PageHeader } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { CashMovementForm, CloseCashForm, OpenCashForm, UndoMovementButton } from "./cash-forms";
 import { can, isManager } from "@/lib/permissions";
@@ -114,15 +115,15 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
                     const diff = (r.countedCashCents ?? 0) - (r.expectedCashCents ?? 0);
                     return (
                       <tr key={r.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-2">
-                          <Link href={`/caixa/${r.id}`} className="font-medium text-emerald-700 hover:underline">
+                        <td data-main className="px-4 py-2">
+                          <RowLink href={`/caixa/${r.id}`} className="font-medium text-emerald-700 hover:underline">
                             {formatDateTime(r.openedAt)}
-                          </Link>
+                          </RowLink>
                         </td>
-                        <td className="px-4 py-2">{r.closedAt ? formatDateTime(r.closedAt) : ""}</td>
-                        <td className="px-4 py-2 text-right">{formatMoney(r.expectedCashCents ?? 0)}</td>
-                        <td className="px-4 py-2 text-right">{formatMoney(r.countedCashCents ?? 0)}</td>
-                        <td className={`px-4 py-2 text-right ${diff === 0 ? "" : "font-medium text-red-600"}`}>
+                        <td data-label="Fechamento" className="px-4 py-2">{r.closedAt ? formatDateTime(r.closedAt) : ""}</td>
+                        <td data-label="Esperado" className="px-4 py-2 text-right">{formatMoney(r.expectedCashCents ?? 0)}</td>
+                        <td data-label="Contado" className="px-4 py-2 text-right">{formatMoney(r.countedCashCents ?? 0)}</td>
+                        <td data-label="Diferença" className={`px-4 py-2 text-right ${diff === 0 ? "" : "font-medium text-red-600"}`}>
                           {diff > 0 ? "+" : diff < 0 ? "-" : ""}
                           {formatMoney(Math.abs(diff))}
                         </td>

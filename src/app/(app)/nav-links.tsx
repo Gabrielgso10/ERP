@@ -105,7 +105,7 @@ function Links({ groups, visible, onNavigate }: { groups: Group[]; visible?: boo
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   className={cx(
-                    "flex items-center gap-3 rounded-md px-3 py-1.5 text-sm whitespace-nowrap",
+                    "tap flex items-center gap-3 rounded-md px-3 py-1.5 text-sm whitespace-nowrap",
                     active ? "bg-white/10 font-semibold text-white" : "text-emerald-50/75 hover:bg-white/5 hover:text-white",
                   )}
                 >
@@ -121,11 +121,11 @@ function Links({ groups, visible, onNavigate }: { groups: Group[]; visible?: boo
   );
 }
 
-/** Largura em que o menu lateral aparece (breakpoint `md`) e a gaveta deixa de existir. */
-const DESKTOP = "(min-width: 48rem)";
+/** Largura em que o menu lateral aparece (breakpoint `lg`) e a gaveta deixa de existir. */
+const DESKTOP = "(min-width: 64rem)";
 
 /**
- * Menu lateral no computador e gaveta no celular (botão Menu no topo).
+ * Menu lateral no computador e gaveta no celular e no tablet em pé (botão Menu no topo).
  * A gaveta é um <dialog> nativo: o navegador prende o Tab nela, desativa a tela de trás, fecha com
  * Esc e devolve o foco ao botão. `header` e `footer` vêm do servidor (nome da empresa, usuário, sair).
  */
@@ -145,7 +145,7 @@ export function AppNav({ groups, header, footer }: { groups: Group[]; header: Re
   return (
     <>
       {/* Celular: barra no topo */}
-      <div className="sticky top-0 z-30 flex items-center justify-between bg-emerald-950 px-4 py-3 text-white md:hidden print:hidden">
+      <div className="sticky top-0 z-30 [@media(max-height:30rem)]:static flex items-center justify-between bg-emerald-950 px-4 py-3 text-white lg:hidden print:hidden">
         {header}
         <button
           type="button"
@@ -166,7 +166,7 @@ export function AppNav({ groups, header, footer }: { groups: Group[]; header: Re
         aria-label="Menu"
         onClose={() => setOpen(false)}
         onClick={(e) => e.target === e.currentTarget && close()}
-        className="drawer-dialog m-0 h-dvh max-h-none w-72 max-w-[85%] bg-emerald-950 p-0 text-white shadow-xl md:hidden print:hidden"
+        className="drawer-dialog m-0 h-dvh max-h-none w-72 max-w-[85%] bg-emerald-950 p-0 text-white shadow-xl lg:hidden print:hidden"
       >
         <div className="flex min-h-full flex-col">
           <div className="flex items-center justify-between p-4">
@@ -181,7 +181,7 @@ export function AppNav({ groups, header, footer }: { groups: Group[]; header: Re
       </dialog>
       {/* Computador: menu lateral fixo */}
       {/* Só a lista rola: o rodapé (Minha conta, Sair) fica sempre visível, mesmo em telas baixas. */}
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-emerald-950 text-white md:flex print:hidden">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-emerald-950 text-white lg:flex print:hidden">
         <div className="shrink-0 px-6 pt-5 pb-4">{header}</div>
         <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-color:rgb(255_255_255/0.2)_transparent] [scrollbar-width:thin]">
           <Links groups={groups} />

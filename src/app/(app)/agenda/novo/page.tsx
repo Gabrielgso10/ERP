@@ -16,7 +16,8 @@ export default async function NewAppointmentPage({
 }) {
   const { session } = await requireAgenda();
   const sp = await searchParams;
-  const opts = await loadFormOptions(session.companyId);
+  const customerId = sp.cliente && isUuid(sp.cliente) ? sp.cliente : undefined;
+  const opts = await loadFormOptions(session.companyId, customerId);
   const date = sp.data && /^\d{4}-\d{2}-\d{2}$/.test(sp.data) ? sp.data : todayISO();
   const hora = parseTime(sp.hora);
 
@@ -42,7 +43,6 @@ export default async function NewAppointmentPage({
           date,
           time: hora != null ? formatTime(hora) : undefined,
           professionalId: sp.prof && isUuid(sp.prof) ? sp.prof : undefined,
-          customerId: sp.cliente && isUuid(sp.cliente) ? sp.cliente : undefined,
         }}
         {...opts}
         cancelHref={`/agenda?data=${date}`}

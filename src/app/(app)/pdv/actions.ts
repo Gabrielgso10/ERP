@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { requireSession } from "@/server/auth";
 import { createSale, SaleError } from "@/server/sales";
 import { autoEmitForSale } from "@/server/fiscal/emit";
@@ -24,11 +23,8 @@ export async function finalizeSale(input: SaleInput): Promise<FinalizeResult> {
   if (!can(session, "vender")) return { ok: false, message: "Seu acesso não permite vender." };
   try {
     const sale = await createSale(session, input);
-    revalidatePath("/vendas");
-    revalidatePath("/caixa");
-    revalidatePath("/produtos");
-    revalidatePath("/painel");
-    revalidatePath("/agenda", "layout");
+    // Sem revalidatePath: ele faria a resposta trazer o PDV inteiro (com todos os produtos) antes de a venda
+    // aparecer como registrada. Quem chama atualiza as telas depois, com router.refresh().
     const fiscal = await autoEmitForSale(session, sale.id).catch((err) => {
       console.error(err);
       return [{ kind: "nfce" as const, ok: false, message: "Erro ao emitir a nota. Tente pela tela da venda." }];

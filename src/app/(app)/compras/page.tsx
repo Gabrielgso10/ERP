@@ -3,6 +3,7 @@ import { requirePermission } from "@/server/auth";
 import { countPurchases, listPurchases } from "@/server/purchases";
 import { countLowStock } from "@/server/stock";
 import { ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { Pagination } from "@/components/pagination";
 import { SearchBox } from "@/components/search-box";
 import { pageNumber, pageWindow } from "@/lib/pagination";
@@ -56,7 +57,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
             key={f.value}
             href={`/compras?status=${f.value}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`}
             className={cx(
-              "rounded-full border px-3 py-1 text-sm",
+              "tap rounded-full border px-3 py-1 text-sm",
               status === f.value ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
             )}
           >
@@ -90,19 +91,19 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
             <tbody className="divide-y divide-slate-100">
               {rows.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-2">
-                    <Link href={`/compras/${r.id}`} className="font-medium text-emerald-700 hover:underline">
+                  <td data-main className="px-4 py-2">
+                    <RowLink href={`/compras/${r.id}`} className="font-medium text-emerald-700 hover:underline">
                       {r.number}
-                    </Link>
+                    </RowLink>
                   </td>
-                  <td className="px-4 py-2">{formatDate(r.orderDate)}</td>
-                  <td className="px-4 py-2">{r.supplierName ?? "—"}</td>
-                  <td className="px-4 py-2">{r.itemCount}</td>
-                  <td className="px-4 py-2">
+                  <td data-label="Pedido" className="px-4 py-2">{formatDate(r.orderDate)}</td>
+                  <td data-label="Fornecedor" className="px-4 py-2">{r.supplierName ?? "—"}</td>
+                  <td data-label="Itens" className="px-4 py-2">{r.itemCount}</td>
+                  <td data-label="Entrega" className="px-4 py-2">
                     {r.receivedDate ? formatDate(r.receivedDate) : r.expectedDate ? `prev. ${formatDate(r.expectedDate)}` : "—"}
                   </td>
-                  <td className="px-4 py-2 text-right">{formatMoney(r.totalCents)}</td>
-                  <td className="px-4 py-2">
+                  <td data-label="Total" className="px-4 py-2 text-right">{formatMoney(r.totalCents)}</td>
+                  <td data-label="Situação" className="px-4 py-2">
                     <PurchaseStatusPill status={r.status} received={!!r.receivedDate} closed={r.balanceClosed} />
                   </td>
                 </tr>

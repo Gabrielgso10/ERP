@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requirePermission } from "@/server/auth";
 import { entriesTotals, listEntries, openTotals, type EntryFilter } from "@/server/finance";
 import { ButtonLink, Card, EmptyState, Input, PageHeader, cx } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { Pagination } from "@/components/pagination";
 import { pageNumber, pageWindow } from "@/lib/pagination";
 import { formatMoney } from "@/lib/format";
@@ -77,7 +78,7 @@ export default async function FinancePage({
             key={s.value}
             href={qs({ situacao: s.value })}
             className={cx(
-              "rounded-full border px-3 py-1 text-sm",
+              "tap rounded-full border px-3 py-1 text-sm",
               situation === s.value ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
             )}
           >
@@ -130,26 +131,26 @@ export default async function FinancePage({
                 const status = financeStatus(e);
                 return (
                   <tr key={e.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-2 whitespace-nowrap">
+                    <td data-label="Vencimento" className="px-4 py-2 whitespace-nowrap">
                       {formatDate(e.dueDate)}
                       {e.paidDate && <span className="block text-xs text-slate-500">pago {formatDate(e.paidDate)}</span>}
                     </td>
-                    <td className="px-4 py-2">
-                      <Link href={`/financeiro/${e.id}`} className="font-medium text-emerald-700 hover:underline">
+                    <td data-main className="px-4 py-2">
+                      <RowLink href={`/financeiro/${e.id}`} className="font-medium text-emerald-700 hover:underline">
                         {e.description}
-                      </Link>
+                      </RowLink>
                       {e.installments > 1 && (
                         <span className="ml-1 text-xs text-slate-500">
                           ({e.installment}/{e.installments})
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-2">{e.category ?? "—"}</td>
-                    <td className="px-4 py-2">{customerName ?? e.counterparty ?? "—"}</td>
-                    <td className="px-4 py-2 text-right tabular-nums whitespace-nowrap">
+                    <td data-label="Categoria" className="px-4 py-2">{e.category ?? "—"}</td>
+                    <td data-label={isPay ? "Fornecedor" : "Cliente"} className="px-4 py-2">{customerName ?? e.counterparty ?? "—"}</td>
+                    <td data-label="Valor" className="px-4 py-2 text-right tabular-nums whitespace-nowrap">
                       {formatMoney(e.paidDate ? (e.paidAmountCents ?? 0) : e.amountCents)}
                     </td>
-                    <td className="px-4 py-2">
+                    <td data-label="Situação" className="px-4 py-2">
                       <StatusPill status={status} />
                     </td>
                     <td className="px-4 py-2 text-right">

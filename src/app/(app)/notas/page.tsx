@@ -5,6 +5,7 @@ import { requirePermission } from "@/server/auth";
 import { isManager } from "@/lib/permissions";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { Pagination } from "@/components/pagination";
 import { PeriodFilter } from "@/components/period-filter";
 import { dayRange, formatDateTime, formatMoney } from "@/lib/format";
@@ -115,17 +116,17 @@ export default async function FiscalDocumentsPage({
             <tbody className="divide-y divide-slate-100">
               {rows.map(({ doc, saleNumber }) => (
                 <tr key={doc.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(doc.createdAt)}</td>
-                  <td className="px-4 py-2 whitespace-nowrap">
+                  <td data-main className="px-4 py-2 whitespace-nowrap">{formatDateTime(doc.createdAt)}</td>
+                  <td data-label="Nota" className="px-4 py-2 whitespace-nowrap">
                     {doc.kind === "nfce" ? "NFC-e" : "NFS-e"} {doc.series}/{doc.number}
                     {doc.environment !== "producao" && <span className="ml-1 text-xs text-slate-500">({FISCAL_ENV_SHORT[doc.environment]})</span>}
                   </td>
-                  <td className="px-4 py-2">
-                    <Link href={`/vendas/${doc.saleId}`} className="text-emerald-700 hover:underline">
+                  <td data-label="Venda" className="px-4 py-2">
+                    <RowLink href={`/vendas/${doc.saleId}`} className="text-emerald-700 hover:underline">
                       nº {saleNumber}
-                    </Link>
+                    </RowLink>
                   </td>
-                  <td className="px-4 py-2">
+                  <td data-label="Situação" className="px-4 py-2">
                     <span
                       className={cx(
                         "rounded-full px-2 py-0.5 text-xs font-medium",
@@ -142,11 +143,11 @@ export default async function FiscalDocumentsPage({
                       {doc.needsCheck ? "A conferir" : FISCAL_STATUS_LABELS[doc.status]}
                     </span>
                   </td>
-                  <td className="px-4 py-2 text-right">{formatMoney(doc.totalCents)}</td>
+                  <td data-label="Valor" className="px-4 py-2 text-right">{formatMoney(doc.totalCents)}</td>
                   <td className="px-4 py-2 text-right">
-                    <Link href={`/notas/${doc.id}/xml`} prefetch={false} className="text-xs text-emerald-700 hover:underline">
+                    <RowLink href={`/notas/${doc.id}/xml`} className="text-xs text-emerald-700 hover:underline">
                       Baixar
-                    </Link>
+                    </RowLink>
                   </td>
                 </tr>
               ))}

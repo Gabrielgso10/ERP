@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { Button, ButtonLink, Card, Field, FormMessage, Input, Select, Textarea } from "@/components/ui";
+import { Combobox } from "@/components/combobox";
 import { centsToInput, formatMoney, formatQuantity, parseMoneyToCents, parseQuantity } from "@/lib/format";
 import { lineCents } from "@/lib/stock";
 import { savePurchaseAction } from "./actions";
@@ -33,6 +34,11 @@ export function PurchaseForm({
 }) {
   const [state, action, pending] = useActionState(savePurchaseAction.bind(null, purchaseId ?? null), {});
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  // Insumos primeiro: é o que mais se compra. A unidade no nome diferencia cadastros parecidos.
+  const choices = useMemo(
+    () => [...products.filter((p) => !p.sellable), ...products.filter((p) => p.sellable)].map((p) => ({ id: p.id, name: `${p.name} (${p.unit})` })),
+    [products],
+  );
   const [nextKey, setNextKey] = useState(initial.items.length + 1);
   const [rows, setRows] = useState<Row[]>(
     initial.items.length
@@ -77,8 +83,6 @@ export function PurchaseForm({
     notes,
     items: rows.filter((r) => r.productId || r.quantity).map((r) => ({ originalId: initial.items[r.key]?.id, productId: r.productId, quantity: r.quantity, unitCost: r.unitCost })),
   });
-  const forSale = products.filter((p) => p.sellable);
-  const inputs = products.filter((p) => !p.sellable);
 
   return (
     <form action={action} className="max-w-5xl space-y-6">
@@ -105,7 +109,7 @@ export function PurchaseForm({
 
       <Card className="p-0">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="stack w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-3 py-2">Produto</th>
@@ -120,31 +124,14 @@ export function PurchaseForm({
                 const p = productMap.get(r.productId);
                 return (
                   <tr key={r.key}>
-                    <td className="px-3 py-2">
-                      <select
+                    <td data-main className="px-3 py-2">
+                      <Combobox
                         aria-label="Produto"
-                        className="w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"
+                        options={choices}
                         value={r.productId}
-                        onChange={(e) => choose(r.key, e.target.value)}
-                      >
-                        <option value="">Escolha o produto...</option>
-                        {inputs.length > 0 && (
-                          <optgroup label="Insumos">
-                            {inputs.map((x) => (
-                              <option key={x.id} value={x.id}>
-                                {x.name} ({x.unit})
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                        <optgroup label="Produtos de venda">
-                          {forSale.map((x) => (
-                            <option key={x.id} value={x.id}>
-                              {x.name} ({x.unit})
-                            </option>
-                          ))}
-                        </optgroup>
-                      </select>
+                        onChange={(id) => choose(r.key, id)}
+                        placeholder="Buscar produto..."
+                      />
                       {p && (
                         <p className="mt-1 text-xs text-slate-500">
                           Em estoque: {formatQuantity(p.stockQty)} {p.unit} · custo médio {formatMoney(p.costCents)}
@@ -152,7 +139,7 @@ export function PurchaseForm({
                         </p>
                       )}
                     </td>
-                    <td className="px-3 py-2 align-top">
+                    <td data-label="Quantidade" className="px-3 py-2 align-top">
                       <div className="flex items-center gap-1">
                         <Input
                           aria-label="Quantidade"
@@ -164,7 +151,7 @@ export function PurchaseForm({
                         <span className="text-xs text-slate-500">{p?.unit}</span>
                       </div>
                     </td>
-                    <td className="px-3 py-2 align-top">
+                    <td data-label="Custo unitário (R$)" className="px-3 py-2 align-top">
                       <Input
                         aria-label="Custo unitário"
                         inputMode="decimal"
@@ -174,7 +161,7 @@ export function PurchaseForm({
                         onChange={(e) => update(r.key, { unitCost: e.target.value })}
                       />
                     </td>
-                    <td className="px-3 py-2 text-right align-top tabular-nums">{formatMoney(lineTotal(r))}</td>
+                    <td data-label="Total" className="px-3 py-2 text-right align-top tabular-nums">{formatMoney(lineTotal(r))}</td>
                     <td className="px-3 py-2 align-top">
                       <button
                         type="button"

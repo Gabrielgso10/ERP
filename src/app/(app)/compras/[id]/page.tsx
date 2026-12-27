@@ -106,7 +106,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                 <tbody className="divide-y divide-slate-100">
                   {data.items.map((i, idx) => (
                     <tr key={i.id}>
-                      <td className="py-2">
+                      <td data-main className="py-2">
                         {i.productId ? (
                           <Link href={`/produtos/${i.productId}`} className="hover:underline">
                             {i.description}
@@ -115,13 +115,13 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                           i.description
                         )}
                       </td>
-                      <td className="py-2 text-right">
+                      <td data-label="Qtd." className="py-2 text-right">
                         {formatQuantity(i.quantity)} {i.unit}
                         {c.receivedDate && <span className="block text-xs text-slate-600">Recebido: {formatQuantity(i.receivedQty)}</span>}
                       </td>
-                      <td className="py-2 text-right">{formatMoney(i.unitCostCents)}</td>
-                      <td className="py-2 text-right text-slate-600">{formatMoney(landed[idx])}</td>
-                      <td className="py-2 text-right">{formatMoney(i.totalCents)}</td>
+                      <td data-label="Custo unit." className="py-2 text-right">{formatMoney(i.unitCostCents)}</td>
+                      <td data-label="Custo final" className="py-2 text-right text-slate-600">{formatMoney(landed[idx])}</td>
+                      <td data-label="Total" className="py-2 text-right">{formatMoney(i.totalCents)}</td>
                     </tr>
                   ))}
                 </tbody>

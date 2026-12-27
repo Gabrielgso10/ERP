@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAgenda } from "@/server/agenda-guard";
 import { getDay } from "@/server/agenda";
 import { ButtonLink, Card, EmptyState, PageHeader, cx } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { formatMoney, todayISO } from "@/lib/format";
 import { addDays, dayWindow, formatLongDate, formatTime, statusInfo, toLocal } from "@/lib/agenda";
 import { can } from "@/lib/permissions";
@@ -150,7 +151,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
                     ))}
                     {/* Horários clicáveis para agendar */}
                     {slots.map((m) => (
-                      <Link
+                      <RowLink
                         key={m}
                         href={`/agenda/novo?data=${date}&hora=${formatTime(m)}&prof=${p.id}`}
                         className="group absolute inset-x-0 flex items-center px-2 text-xs text-transparent hover:bg-emerald-50 hover:text-emerald-700"
@@ -158,14 +159,14 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
                         aria-label={`Agendar com ${p.name} às ${formatTime(m)}`}
                       >
                         + {formatTime(m)}
-                      </Link>
+                      </RowLink>
                     ))}
                     {/* Agendamentos */}
                     {pa.map((a) => {
                       const st = statusInfo(a.status);
                       const h = Math.max((a.endMin - a.startMin) * PX_PER_MIN, 22);
                       return (
-                        <Link
+                        <RowLink
                           key={a.id}
                           href={`/agenda/${a.id}`}
                           className={cx(
@@ -188,7 +189,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
                               {a.saleId ? " · pago" : ""}
                             </span>
                           )}
-                        </Link>
+                        </RowLink>
                       );
                     })}
                     {/* Linha de agora */}

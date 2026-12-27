@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { requireManager } from "@/server/auth";
 import { listTeam } from "@/server/team";
 import { ButtonLink, Card, FormMessage, PageHeader, cx } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { accessLabel, PROFILES } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/format";
 
@@ -34,15 +34,15 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           <tbody className="divide-y divide-slate-100">
             {team.map((m) => (
               <tr key={m.id} className="hover:bg-slate-50">
-                <td className="px-4 py-2">
-                  <Link href={`/equipe/${m.id}`} className="font-medium text-emerald-700 hover:underline">
+                <td data-main className="px-4 py-2">
+                  <RowLink href={`/equipe/${m.id}`} className="font-medium text-emerald-700 hover:underline">
                     {m.name}
-                  </Link>
+                  </RowLink>
                   {m.id === session.userId && <span className="ml-2 text-xs text-slate-500">(você)</span>}
                 </td>
-                <td className="px-4 py-2">{m.email}</td>
-                <td className="px-4 py-2">{accessLabel(m)}</td>
-                <td className="px-4 py-2">
+                <td data-label="E-mail" className="px-4 py-2">{m.email}</td>
+                <td data-label="Tipo de acesso" className="px-4 py-2">{accessLabel(m)}</td>
+                <td data-label="Situação" className="px-4 py-2">
                   <span
                     className={cx(
                       "rounded-full px-2 py-0.5 text-xs font-medium",
@@ -56,7 +56,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                     {!m.active ? "Desativado" : m.mustChangePassword ? "Aguardando 1º acesso" : "Ativo"}
                   </span>
                 </td>
-                <td className="px-4 py-2 text-slate-500">{m.lastLoginAt ? formatDateTime(m.lastLoginAt) : "Nunca"}</td>
+                <td data-label="Último acesso" className="px-4 py-2 text-slate-500">{m.lastLoginAt ? formatDateTime(m.lastLoginAt) : "Nunca"}</td>
               </tr>
             ))}
           </tbody>

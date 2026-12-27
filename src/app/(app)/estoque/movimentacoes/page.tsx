@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requirePermission } from "@/server/auth";
 import { getProduct } from "@/server/products";
 import { countMovements, listMovements, type MovementFilter } from "@/server/stock";
@@ -6,6 +5,7 @@ import { LookupField } from "@/components/combobox";
 import { Pagination } from "@/components/pagination";
 import { PeriodFilter } from "@/components/period-filter";
 import { EmptyState, PageHeader, Select } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { dayRange, formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { pageNumber, pageWindow } from "@/lib/pagination";
 import { resolvePeriod } from "@/lib/finance";
@@ -78,19 +78,19 @@ export default async function MovementsPage({
             <tbody className="divide-y divide-slate-100">
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(r.createdAt)}</td>
-                  <td className="px-4 py-2">
-                    <Link href={`/estoque/movimentacoes?produto=${r.productId}`} className="hover:underline">
+                  <td data-main className="px-4 py-2 whitespace-nowrap">{formatDateTime(r.createdAt)}</td>
+                  <td data-label="Produto" className="px-4 py-2">
+                    <RowLink href={`/estoque/movimentacoes?produto=${r.productId}`} className="hover:underline">
                       {r.productName}
-                    </Link>
+                    </RowLink>
                   </td>
-                  <td className="px-4 py-2">{STOCK_REASON_LABEL[r.reason]}</td>
-                  <td className="px-4 py-2 text-right whitespace-nowrap">
+                  <td data-label="Motivo" className="px-4 py-2">{STOCK_REASON_LABEL[r.reason]}</td>
+                  <td data-label="Quantidade" className="px-4 py-2 text-right whitespace-nowrap">
                     <SignedQty value={r.quantity} unit={r.unit} />
                   </td>
-                  <td className="px-4 py-2 text-right whitespace-nowrap">{r.balanceAfter != null ? `${formatQuantity(r.balanceAfter)} ${r.unit}` : "—"}</td>
-                  {costs && <td className="px-4 py-2 text-right">{r.unitCostCents != null ? formatMoney(r.unitCostCents) : "—"}</td>}
-                  <td className="px-4 py-2 text-slate-600">
+                  <td data-label="Saldo depois" className="px-4 py-2 text-right whitespace-nowrap">{r.balanceAfter != null ? `${formatQuantity(r.balanceAfter)} ${r.unit}` : "—"}</td>
+                  {costs && <td data-label="Custo unit." className="px-4 py-2 text-right">{r.unitCostCents != null ? formatMoney(r.unitCostCents) : "—"}</td>}
+                  <td data-label="Origem / observação" className="px-4 py-2 text-slate-600">
                     {r.saleId && (
                       <MaybeLink on={can(session, "faturamento")} href={`/vendas/${r.saleId}`}>
                         Venda nº {r.saleNumber}
@@ -108,7 +108,7 @@ export default async function MovementsPage({
                     )}
                     {r.notes && <span className="block text-xs">{r.notes}</span>}
                   </td>
-                  <td className="px-4 py-2 text-slate-600">{r.userName}</td>
+                  <td data-label="Quem" className="px-4 py-2 text-slate-600">{r.userName}</td>
                 </tr>
               ))}
             </tbody>
@@ -125,8 +125,8 @@ export default async function MovementsPage({
 function MaybeLink({ on, href, children }: { on: boolean; href: string; children: React.ReactNode }) {
   if (!on) return <span>{children}</span>;
   return (
-    <Link href={href} className="text-emerald-700 hover:underline">
+    <RowLink href={href} className="text-emerald-700 hover:underline">
       {children}
-    </Link>
+    </RowLink>
   );
 }

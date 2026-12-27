@@ -22,7 +22,7 @@ export function Field({
   children?: ReactNode;
 }) {
   return (
-    <div className={cx("flex flex-col gap-1", className)}>
+    <div className={cx("flex min-w-0 flex-col gap-1", className)}>
       <label htmlFor={name} className="text-sm font-medium text-slate-700">
         {label}
       </label>
@@ -103,7 +103,7 @@ export function ButtonLink({
   return (
     <Link
       className={cx(
-        "inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-semibold active:scale-[0.98]",
+        "tap inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-semibold active:scale-[0.98]",
         btn[variant],
         className,
       )}
@@ -116,14 +116,14 @@ export function PageHeader({ title, actions }: { title: string; actions?: ReactN
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold text-slate-900 md:text-3xl">{title}</h1>
-      <div className="flex gap-2">{actions}</div>
+      <div className="flex flex-wrap items-center gap-2">{actions}</div>
     </div>
   );
 }
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
   return (
-    <div className={cx("rounded-lg border border-slate-200 bg-white p-5 shadow-sm", className)} {...props} />
+    <div className={cx("min-w-0 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-5", className)} {...props} />
   );
 }
 

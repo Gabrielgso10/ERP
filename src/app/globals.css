@@ -146,6 +146,15 @@
       scroll-padding-block: 5.5rem;
     }
   }
+  /* Campo nunca empurra a tela para o lado em aparelho estreito. */
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+  fieldset {
+    min-width: 0;
+  }
   ::selection {
     background: var(--color-emerald-200);
   }
@@ -205,16 +214,14 @@
       linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth) / 2) no-repeat;
   }
 
+  /* Só a opacidade muda: a placa de vídeo cuida sozinha, sem repintar a tela em aparelho simples. */
   .skeleton {
-    background: linear-gradient(100deg, var(--color-slate-200) 40%, var(--color-slate-100) 50%, var(--color-slate-200) 60%) 0 0 / 200% 100%;
-    animation: shimmer 1.4s linear infinite;
+    background: var(--color-slate-200);
+    animation: pulse-soft 1.2s ease-in-out infinite alternate;
   }
-  @keyframes shimmer {
-    from {
-      background-position: 150% 0;
-    }
+  @keyframes pulse-soft {
     to {
-      background-position: -50% 0;
+      opacity: 0.45;
     }
   }
 
@@ -301,6 +308,116 @@
     .drawer-dialog[open]::backdrop {
       background: transparent;
     }
+  }
+}
+
+/*
+ * Tela estreita: cada linha da tabela vira um cartão, com o título da coluna em cima do valor (data-label) e a
+ * célula principal ocupando a linha toda (data-main). Nada fica escondido atrás de rolagem lateral.
+ * Fora de @layer de propósito: precisa valer mais que as classes de espaçamento das células.
+ */
+@media screen and (width < 48rem) {
+  .table-card table,
+  table.stack {
+    display: block;
+
+    & thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    & tbody,
+    & tfoot {
+      display: block;
+    }
+    & tr {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+      align-items: start;
+      gap: 0.5rem 1rem;
+      padding: 0.75rem 1rem;
+    }
+    & tr[hidden],
+    & td:empty {
+      display: none;
+    }
+    & td {
+      min-width: 0;
+      width: auto;
+      padding: 0;
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    & td:not(.flex) {
+      display: block;
+    }
+    & td.flex {
+      flex-wrap: wrap;
+    }
+    & td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      width: 100%;
+      font-size: 0.75rem;
+      font-weight: 400;
+      color: var(--color-slate-500);
+    }
+    & td[data-main] {
+      order: -1;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    & td[data-main],
+    & td[data-wide] {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+/*
+ * Tela de toque (celular, tablet, totem): alvos de pelo menos 44 px e letra de 16 px nos campos, porque
+ * abaixo disso o iPhone dá zoom sozinho ao tocar. Com mouse, nada muda.
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"], [type="color"], [type="range"]),
+  select,
+  textarea {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+  input:is([type="checkbox"], [type="radio"]):not(.sr-only) {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+  }
+  label:has(> input:is([type="checkbox"], [type="radio"])),
+  button,
+  summary,
+  .tap,
+  .btn-secondary,
+  .combo-option {
+    min-height: 2.75rem;
+  }
+  button {
+    min-width: 2.75rem;
+  }
+  .tap:not(.flex) {
+    display: inline-flex;
+    align-items: center;
+  }
+  .combo-option {
+    display: flex;
+    align-items: center;
+  }
+}
+@media screen and (pointer: coarse) and (width < 48rem) {
+  .table-card td[data-main] > a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
   }
 }
 

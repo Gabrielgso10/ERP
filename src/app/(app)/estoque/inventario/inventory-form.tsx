@@ -1,17 +1,30 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { memo, useActionState, useCallback, useMemo, useState } from "react";
 import { confirmSubmit } from "@/components/confirm";
 import { Button, FormMessage, Input } from "@/components/ui";
 import { formatQuantity, parseQuantity } from "@/lib/format";
+import { normalizeText } from "@/lib/search";
 import { inventoryAction } from "../actions";
 import { SignedQty } from "../tabs";
 
 type Row = { id: string; name: string; unit: string; category: string | null; stockQty: string };
 
+/** Linhas montadas de cada vez: com milhares de produtos, a tela inteira travaria celulares simples. */
+const STEP = 100;
+
 export function InventoryForm({ rows }: { rows: Row[] }) {
   const [state, action, pending] = useActionState(inventoryAction, {});
   const [counts, setCounts] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState("");
+  const [limit, setLimit] = useState(STEP);
+  const setCount = useCallback((id: string, value: string) => setCounts((c) => ({ ...c, [id]: value })), []);
+  const names = useMemo(() => new Map(rows.map((r) => [r.id, normalizeText(r.name)])), [rows]);
+  const term = normalizeText(filter);
+  const matching = term ? rows.filter((r) => names.get(r.id)!.includes(term)) : rows;
+  const shown = new Set(matching.slice(0, limit).map((r) => r.id));
+  // Produto já contado continua no formulário (escondido, se for o caso): é assim que ele é enviado.
+  const mounted = rows.filter((r) => shown.has(r.id) || counts[r.id]?.trim());
   const filled = Object.values(counts).filter((v) => v.trim() !== "").length;
   return (
     <form
@@ -20,6 +33,21 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
       className="space-y-4"
     >
       <FormMessage message={state.message} ok={state.ok} />
+      {rows.length > STEP && (
+        <Input
+          name="filtro"
+          type="search"
+          aria-label="Filtrar produtos"
+          placeholder="Filtrar pelo nome do produto"
+          className="w-full max-w-md"
+          value={filter}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            setLimit(STEP);
+          }}
+          onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+        />
+      )}
       <div className="table-card">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-600">
@@ -32,36 +60,21 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {rows.map((r) => {
-              const name = `count_${r.id}`;
-              const raw = counts[r.id] ?? "";
-              const q = raw.trim() ? parseQuantity(raw) : null;
-              const diff = q != null ? (Number(q) - Number(r.stockQty)).toFixed(3) : null;
-              return (
-                <tr key={r.id}>
-                  <td className="px-4 py-2">{r.name}</td>
-                  <td className="px-4 py-2 text-slate-600">{r.category}</td>
-                  <td className="px-4 py-2 text-right">
-                    {formatQuantity(r.stockQty)} {r.unit}
-                  </td>
-                  <td className="px-4 py-2">
-                    <Input
-                      name={name}
-                      aria-label={`Contado de ${r.name}`}
-                      inputMode="decimal"
-                      className="w-full"
-                      value={raw}
-                      onChange={(e) => setCounts((c) => ({ ...c, [r.id]: e.target.value }))}
-                    />
-                    {state.errors?.[name] && <p className="text-xs text-red-600">{state.errors[name]}</p>}
-                  </td>
-                  <td className="px-4 py-2 text-right">{diff != null ? <SignedQty value={diff} unit={r.unit} /> : ""}</td>
-                </tr>
-              );
-            })}
+            {mounted.map((r) => (
+              <InventoryRow key={r.id} row={r} value={counts[r.id] ?? ""} error={state.errors?.[`count_${r.id}`]} hidden={!shown.has(r.id)} onChange={setCount} />
+            ))}
           </tbody>
         </table>
+        {matching.length === 0 && <p className="px-4 py-3 text-sm text-slate-500">Nenhum produto com esse filtro.</p>}
       </div>
+      {matching.length > limit && (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+          <Button type="button" variant="secondary" onClick={() => setLimit((n) => n + STEP)}>
+            Mostrar mais {Math.min(STEP, matching.length - limit)}
+          </Button>
+          {limit} de {matching.length} produtos na tela
+        </div>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-slate-600">Observação (opcional)</span>
@@ -72,3 +85,42 @@ export function InventoryForm({ rows }: { rows: Row[] }) {
     </form>
   );
 }
+
+/** Uma linha por produto. Memorizada: digitar em uma não redesenha as outras. */
+const InventoryRow = memo(function InventoryRow({
+  row: r,
+  value,
+  error,
+  hidden,
+  onChange,
+}: {
+  row: Row;
+  value: string;
+  error?: string;
+  hidden: boolean;
+  onChange: (id: string, value: string) => void;
+}) {
+  const q = value.trim() ? parseQuantity(value) : null;
+  const diff = q != null ? (Number(q) - Number(r.stockQty)).toFixed(3) : null;
+  return (
+    <tr hidden={hidden && !error}>
+      <td data-main className="px-4 py-2">{r.name}</td>
+      <td data-label="Categoria" className="px-4 py-2 text-slate-600">{r.category}</td>
+      <td data-label="No sistema" className="px-4 py-2 text-right">
+        {formatQuantity(r.stockQty)} {r.unit}
+      </td>
+      <td data-label="Contado" className="px-4 py-2">
+        <Input
+          name={`count_${r.id}`}
+          aria-label={`Contado de ${r.name}`}
+          inputMode="decimal"
+          className="w-full"
+          value={value}
+          onChange={(e) => onChange(r.id, e.target.value)}
+        />
+        {error && <p className="text-xs text-red-600">{error}</p>}
+      </td>
+      <td data-label={diff != null ? "Diferença" : undefined} className="px-4 py-2 text-right">{diff != null ? <SignedQty value={diff} unit={r.unit} /> : ""}</td>
+    </tr>
+  );
+});

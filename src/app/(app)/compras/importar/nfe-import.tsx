@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useMemo, useState, useTransition } from "react";
 import { Button, Card, FormMessage, Input, Select, cx } from "@/components/ui";
+import { Combobox } from "@/components/combobox";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import { formatDate } from "@/lib/finance";
 import { importNfeAction, readNfeAction, type NfePreview } from "./actions";
@@ -11,6 +12,7 @@ type Product = { id: string; name: string; unit: string };
 type Line = { productId: string; quantity: string; newName: string; newUnit: string; sellable: boolean; price: string };
 
 const UNITS = ["UN", "KG", "G", "L", "ML", "CX", "PCT", "DZ"];
+const NEW_PRODUCT = { id: "novo", name: "+ Cadastrar como produto novo" };
 const qtyInput = (q: string) => String(Number(q)).replace(".", ",");
 // Mesma regra do servidor (parseQuantity): vírgula ou ponto como decimal.
 const qtyApi = (q: string) => q.trim().replace(",", ".");
@@ -23,7 +25,8 @@ export function NfeImport({ products }: { products: Product[] }) {
   const [reading, startReading] = useTransition();
   const [lines, setLines] = useState<Line[]>([]);
   const [state, action, saving] = useActionState(importNfeAction, {});
-  const productMap = new Map(products.map((p) => [p.id, p]));
+  const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const choices = useMemo(() => products.map((p) => ({ id: p.id, name: `${p.name} (${p.unit})` })), [products]);
 
   function read(form: FormData) {
     setReadError(null);
@@ -173,7 +176,7 @@ export function NfeImport({ products }: { products: Product[] }) {
                   const qty = qtyNumber(l.quantity);
                   return (
                     <tr key={i}>
-                      <td className="px-3 py-2">
+                      <td data-main className="px-3 py-2">
                         <span className="font-medium">{it.description}</span>
                         <span className="block text-xs text-slate-500">
                           cód. {it.supplierCode || "—"}
@@ -181,24 +184,18 @@ export function NfeImport({ products }: { products: Product[] }) {
                           {it.ncm ? ` · NCM ${it.ncm}` : ""}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-right whitespace-nowrap">
+                      <td data-label="Na nota" className="px-3 py-2 text-right whitespace-nowrap">
                         {formatQuantity(it.quantity)} {it.unit}
                         <span className="block text-xs text-slate-500">{formatMoney(it.totalCents)}</span>
                       </td>
-                      <td className="min-w-64 px-3 py-2">
-                        <Select
+                      <td data-wide data-label="Produto no sistema" className="min-w-64 px-3 py-2">
+                        <Combobox
                           aria-label={`Produto do item ${i + 1}`}
+                          options={choices}
+                          pinned={NEW_PRODUCT}
                           value={l.productId}
-                          onChange={(e) => update(i, { productId: e.target.value })}
-                          className="w-full"
-                        >
-                          <option value="novo">+ Cadastrar como produto novo</option>
-                          {products.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name} ({p.unit})
-                            </option>
-                          ))}
-                        </Select>
+                          onChange={(id) => update(i, { productId: id || "novo" })}
+                        />
                         {isNew && (
                           <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_6rem]">
                             <Input aria-label={`Nome do produto novo ${i + 1}`} value={l.newName} onChange={(e) => update(i, { newName: e.target.value })} />
@@ -223,7 +220,7 @@ export function NfeImport({ products }: { products: Product[] }) {
                           </div>
                         )}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
+                      <td data-label="Entra no estoque" className="px-3 py-2 whitespace-nowrap">
                         <Input
                           aria-label={`Quantidade que entra no estoque do item ${i + 1}`}
                           inputMode="decimal"
@@ -234,7 +231,7 @@ export function NfeImport({ products }: { products: Product[] }) {
                         <span className="text-slate-500">{unit}</span>
                         {unit && it.unit !== unit && <span className="block text-xs text-amber-700">Nota em {it.unit}: confira a conversão</span>}
                       </td>
-                      <td className={cx("px-3 py-2 text-right whitespace-nowrap", qty <= 0 && "text-red-600")}>
+                      <td data-label="Custo unitário" className={cx("px-3 py-2 text-right whitespace-nowrap", qty <= 0 && "text-red-600")}>
                         {qty > 0 ? formatMoney(unitCost(it.totalCents, qty)) : "—"}
                         {unit && <span className="text-xs text-slate-500">/{unit}</span>}
                       </td>

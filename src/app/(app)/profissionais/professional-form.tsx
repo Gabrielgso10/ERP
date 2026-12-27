@@ -107,20 +107,20 @@ export function ProfessionalForm({ professional, showCommission }: { professiona
             <tbody className="divide-y divide-slate-100">
               {days.map((d, i) => (
                 <tr key={i}>
-                  <td className="px-3 py-2">
+                  <td data-main className="px-3 py-2">
                     <label className="flex items-center gap-2">
                       <input type="checkbox" name={`d${i}_on`} defaultChecked={sv ? sv[`d${i}_on`] === "on" : d.on} />
                       {WEEKDAYS[i]}
                     </label>
                     {e[`d${i}`] && <p className="text-xs text-red-600">{e[`d${i}`]}</p>}
                   </td>
-                  <td className="px-3 py-2">
+                  <td data-label="Entrada" className="px-3 py-2">
                     <Input type="time" name={`d${i}_start`} aria-label={`Entrada ${WEEKDAYS[i]}`} defaultValue={v(`d${i}_start`, d.start)} className="w-28" />
                   </td>
-                  <td className="px-3 py-2">
+                  <td data-label="Saída" className="px-3 py-2">
                     <Input type="time" name={`d${i}_end`} aria-label={`Saída ${WEEKDAYS[i]}`} defaultValue={v(`d${i}_end`, d.end)} className="w-28" />
                   </td>
-                  <td className="flex items-center gap-1 px-3 py-2">
+                  <td data-wide data-label="Intervalo (opcional)" className="flex items-center gap-1 px-3 py-2">
                     <Input type="time" name={`d${i}_break_start`} aria-label={`Início do intervalo ${WEEKDAYS[i]}`} defaultValue={v(`d${i}_break_start`, d.breakStart)} className="w-28" />
                     <span className="text-slate-400">às</span>
                     <Input type="time" name={`d${i}_break_end`} aria-label={`Fim do intervalo ${WEEKDAYS[i]}`} defaultValue={v(`d${i}_break_end`, d.breakEnd)} className="w-28" />

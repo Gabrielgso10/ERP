@@ -25,7 +25,7 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
   const st = statusInfo(appt.status);
   const hasSale = !!appt.saleId;
   const editable = canEdit(appt.status, hasSale);
-  const opts = editable ? await loadFormOptions(session.companyId) : null;
+  const opts = editable ? await loadFormOptions(session.companyId, appt.customerId) : null;
   const durationMin = Math.round((appt.endsAt.getTime() - appt.startsAt.getTime()) / 60000);
   const sumDuration = services.reduce((s, x) => s + x.durationMin, 0);
 
@@ -116,9 +116,9 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
             <tbody className="divide-y divide-slate-100">
               {services.map((s) => (
                 <tr key={s.id}>
-                  <td className="py-1">{s.description}</td>
-                  <td className="py-1 text-right">{s.durationMin} min</td>
-                  <td className="py-1 text-right">{formatMoney(s.priceCents)}</td>
+                  <td data-main className="py-1">{s.description}</td>
+                  <td data-label="Duração" className="py-1 text-right">{s.durationMin} min</td>
+                  <td data-label="Preço" className="py-1 text-right">{formatMoney(s.priceCents)}</td>
                 </tr>
               ))}
             </tbody>
@@ -165,7 +165,6 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
               professionalId: appt.professionalId,
               date: start.date,
               time: formatTime(start.minutes),
-              customerId: appt.customerId,
               customerName: appt.customerName,
               customerPhone: appt.customerPhone,
               serviceIds: services.map((s) => s.serviceId).filter((x): x is string => !!x),

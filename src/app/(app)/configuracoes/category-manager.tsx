@@ -52,7 +52,7 @@ function KindCard({ kind, rows }: { kind: CategoryKind; rows: Row[] }) {
       )}
       <form action={action} className="flex gap-2">
         <input type="hidden" name="kind" value={kind} />
-        <Input id={`cat-${kind}`} name="name" placeholder="Nova categoria" aria-label={`Nova categoria de ${KIND_LABEL[kind].toLowerCase()}`} className="flex-1" />
+        <Input id={`cat-${kind}`} name="name" placeholder="Nova categoria" aria-label={`Nova categoria de ${KIND_LABEL[kind].toLowerCase()}`} className="min-w-0 flex-1" />
         <Button variant="secondary" disabled={pending}>
           Adicionar
         </Button>

@@ -2,20 +2,19 @@
 
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { Button, ButtonLink, Field, FormMessage, Input, Select, Textarea, cx } from "@/components/ui";
+import { Lookup, type LookupOption } from "@/components/combobox";
 import { formatMoney } from "@/lib/format";
 import { formatTime, parseTime, toLocal } from "@/lib/agenda";
 import { freeSlotsAction, saveAppointmentAction } from "./actions";
 
 export type FormProfessional = { id: string; name: string; color: string };
 export type FormService = { id: string; name: string; priceCents: number; durationMin: number };
-export type FormCustomer = { id: string; name: string; phone: string | null };
 
 export type AppointmentInitial = {
   id?: string;
   professionalId?: string;
   date: string;
   time?: string;
-  customerId?: string | null;
   customerName?: string;
   customerPhone?: string | null;
   serviceIds?: string[];
@@ -27,13 +26,13 @@ export function AppointmentForm({
   initial,
   professionals,
   services,
-  customers,
+  customer: initialCustomer,
   cancelHref,
 }: {
   initial: AppointmentInitial;
   professionals: FormProfessional[];
   services: FormService[];
-  customers: FormCustomer[];
+  customer: LookupOption | null;
   cancelHref: string;
 }) {
   const [state, action, pending] = useActionState(saveAppointmentAction.bind(null, initial.id ?? null), {});
@@ -48,7 +47,7 @@ export function AppointmentForm({
     sv?.serviceIds ? sv.serviceIds.split(",").filter(Boolean) : initial.serviceIds ?? [],
   );
   const [customDuration, setCustomDuration] = useState(sv?.durationMin ?? (initial.durationMin ? String(initial.durationMin) : ""));
-  const [customerId, setCustomerId] = useState(sv?.customerId ?? initial.customerId ?? "");
+  const [customer, setCustomer] = useState(initialCustomer);
   const [serviceFilter, setServiceFilter] = useState("");
   const [slots, setSlots] = useState<number[] | null>(null);
   const [slotsNote, setSlotsNote] = useState("");
@@ -82,7 +81,6 @@ export function AppointmentForm({
     };
   }, [professionalId, date, duration, initial.id]);
 
-  const customer = customers.find((c) => c.id === customerId);
   const filteredServices = serviceFilter.trim()
     ? services.filter((s) => s.name.toLowerCase().includes(serviceFilter.trim().toLowerCase()) || selected.includes(s.id))
     : services;
@@ -141,24 +139,17 @@ export function AppointmentForm({
         )}
       </div>
 
-      <Field label="Cliente cadastrado" name="customerId" error={e.customerId} className="md:col-span-3">
-        <Select name="customerId" value={customerId} onChange={(ev) => setCustomerId(ev.target.value)}>
-          <option value="">Sem cadastro (digite o nome ao lado)</option>
-          {customers.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
+      <Field label="Cliente cadastrado" name="customerId" error={e.customerId} hint={customer ? undefined : "Sem cadastro? Digite só o nome."} className="md:col-span-3">
+        <Lookup kind="clientes" name="customerId" id="customerId" selected={customer} onSelect={setCustomer} placeholder="Buscar por nome ou telefone" />
       </Field>
       {customer ? (
         <input type="hidden" name="customerName" value={customer.name} />
       ) : (
-        <Field label="Nome do cliente *" name="customerName" error={e.customerName} className="md:col-span-2">
+        <Field label="Nome do cliente *" name="customerName" error={e.customerName} className="md:col-span-3 lg:col-span-2">
           <Input name="customerName" defaultValue={sv?.customerName ?? initial.customerName ?? ""} maxLength={120} />
         </Field>
       )}
-      <Field label="Telefone/WhatsApp" name="customerPhone" className={customer ? "md:col-span-3" : "md:col-span-1"}>
+      <Field label="Telefone/WhatsApp" name="customerPhone" className={customer ? "md:col-span-3" : "md:col-span-3 lg:col-span-1"}>
         <Input
           name="customerPhone"
           inputMode="tel"

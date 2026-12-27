@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { companyTerms } from "@/lib/segments";
 import { countProducts, listProducts } from "@/server/products";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { Pagination } from "@/components/pagination";
 import { SearchBox } from "@/components/search-box";
 import { pageNumber, pageWindow } from "@/lib/pagination";
@@ -50,22 +50,22 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                 const low = isLowStock(r);
                 return (
                   <tr key={r.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-2">
-                      <Link href={`/produtos/${r.id}`} className="font-medium text-emerald-700 hover:underline">
+                    <td data-main className="px-4 py-2">
+                      <RowLink href={`/produtos/${r.id}`} className="font-medium text-emerald-700 hover:underline">
                         {r.name}
-                      </Link>
+                      </RowLink>
                       {!r.sellable && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">insumo</span>}
                     </td>
-                    <td className="px-4 py-2 text-slate-600">{r.category ?? ""}</td>
-                    <td className="px-4 py-2">{r.sku ?? r.barcode}</td>
-                    <td className="px-4 py-2 text-right">{r.sellable ? formatMoney(r.priceCents) : "—"}</td>
+                    <td data-label="Categoria" className="px-4 py-2 text-slate-600">{r.category ?? ""}</td>
+                    <td data-label="Código" className="px-4 py-2">{r.sku ?? r.barcode}</td>
+                    <td data-label="Preço" className="px-4 py-2 text-right">{r.sellable ? formatMoney(r.priceCents) : "—"}</td>
                     {costs && (
-                      <td className="px-4 py-2 text-right text-slate-600">{r.sellable ? formatPct(margin(r.priceCents, r.costCents).marginPct) : ""}</td>
+                      <td data-label="Margem" className="px-4 py-2 text-right text-slate-600">{r.sellable ? formatPct(margin(r.priceCents, r.costCents).marginPct) : ""}</td>
                     )}
-                    <td className={`px-4 py-2 text-right ${low ? "font-medium text-red-600" : ""}`}>
+                    <td data-label="Estoque" className={`px-4 py-2 text-right ${low ? "font-medium text-red-600" : ""}`}>
                       {formatQuantity(r.stockQty)} {r.unit}
                     </td>
-                    <td className="px-4 py-2">
+                    <td data-label="Situação" className="px-4 py-2">
                       <Badge active={r.active} />
                     </td>
                   </tr>

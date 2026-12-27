@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
-import { db, schema } from "@/db";
 import { requirePermission } from "@/server/auth";
+import { customerOption } from "@/server/customers";
 import { getEntry, listCategories, listGroup } from "@/server/finance";
 import { Card, PageHeader } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
@@ -22,17 +21,9 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
   const entry = await getEntry(session.companyId, id);
   if (!entry) notFound();
   const isPay = entry.type === "pagar";
-  const c = schema.customers;
-  const [categories, customers, group] = await Promise.all([
+  const [categories, customer, group] = await Promise.all([
     listCategories(session.companyId, entry.type),
-    isPay
-      ? Promise.resolve([])
-      : db
-          .select({ id: c.id, name: c.name })
-          .from(c)
-          .where(and(eq(c.companyId, session.companyId), eq(c.active, true)))
-          .orderBy(asc(c.name))
-          .limit(5000),
+    customerOption(session.companyId, isPay ? null : entry.customerId),
     entry.groupId ? listGroup(session.companyId, entry.groupId) : Promise.resolve([]),
   ]);
   const status = financeStatus(entry);
@@ -70,7 +61,7 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
           </Card>
           <Card>
             <h2 className="mb-4 font-semibold">Editar</h2>
-            <EntryForm type={entry.type} entry={entry} categories={categories} customers={customers} />
+            <EntryForm type={entry.type} entry={entry} categories={categories} customer={customer && { id: customer.id, name: customer.name }} />
           </Card>
         </div>
         <div className="space-y-6">

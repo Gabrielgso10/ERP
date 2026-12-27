@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requirePermission } from "@/server/auth";
 import { Badge, ButtonLink, EmptyState, PageHeader } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { Pagination } from "@/components/pagination";
 import { SearchBox } from "@/components/search-box";
 import { countRows } from "@/server/paging";
@@ -56,16 +56,16 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
             <tbody className="divide-y divide-slate-100">
               {rows.map(({ supplier: s, lastPurchase, totalCents }) => (
                 <tr key={s.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-2">
-                    <Link href={`/fornecedores/${s.id}`} className="font-medium text-emerald-700 hover:underline">
+                  <td data-main className="px-4 py-2">
+                    <RowLink href={`/fornecedores/${s.id}`} className="font-medium text-emerald-700 hover:underline">
                       {s.name}
-                    </Link>
+                    </RowLink>
                   </td>
-                  <td className="px-4 py-2 text-slate-600">{s.contactName}</td>
-                  <td className="px-4 py-2">{formatPhone(s.phone)}</td>
-                  <td className="px-4 py-2">{lastPurchase ? formatDate(lastPurchase) : "—"}</td>
-                  <td className="px-4 py-2 text-right">{formatMoney(Number(totalCents))}</td>
-                  <td className="px-4 py-2">
+                  <td data-label="Contato" className="px-4 py-2 text-slate-600">{s.contactName}</td>
+                  <td data-label="Telefone" className="px-4 py-2">{formatPhone(s.phone)}</td>
+                  <td data-label="Última compra" className="px-4 py-2">{lastPurchase ? formatDate(lastPurchase) : "—"}</td>
+                  <td data-label="Total comprado" className="px-4 py-2 text-right">{formatMoney(Number(totalCents))}</td>
+                  <td data-label="Situação" className="px-4 py-2">
                     <Badge active={s.active} />
                   </td>
                 </tr>

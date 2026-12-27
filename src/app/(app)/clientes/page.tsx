@@ -3,6 +3,7 @@ import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { countCustomers, listCustomers } from "@/server/customers";
 import { customersWithBirthday } from "@/server/customer-history";
 import { Badge, ButtonLink, EmptyState, PageHeader, cx } from "@/components/ui";
+import { RowLink } from "@/components/row-link";
 import { Pagination } from "@/components/pagination";
 import { SearchBox } from "@/components/search-box";
 import { pageNumber, pageWindow } from "@/lib/pagination";
@@ -31,7 +32,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           key={x.href}
           href={x.href}
           className={cx(
-            "-mb-px border-b-2 px-4 py-2",
+            "tap -mb-px border-b-2 px-4 py-2",
             x.on ? "border-emerald-600 font-medium text-emerald-800" : "border-transparent text-slate-600 hover:text-slate-900",
           )}
         >
@@ -69,15 +70,15 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                   const wa = whatsappLink(row.phone, birthdayMessage(row.name, from));
                   return (
                     <tr key={row.id} className={cx("hover:bg-slate-50", info.inDays === 0 && "bg-amber-50")}>
-                      <td className="px-4 py-2">
-                        <Link href={`/clientes/${row.id}`} className="font-medium text-emerald-700 hover:underline">
+                      <td data-main className="px-4 py-2">
+                        <RowLink href={`/clientes/${row.id}`} className="font-medium text-emerald-700 hover:underline">
                           {row.name}
-                        </Link>
+                        </RowLink>
                       </td>
-                      <td className="px-4 py-2">{formatDayMonth(row.birthDate!)}</td>
-                      <td className="px-4 py-2">{birthdayLabel(info)}</td>
-                      <td className="px-4 py-2">{info.turning} anos</td>
-                      <td className="px-4 py-2">{formatPhone(row.phone)}</td>
+                      <td data-label="Aniversário" className="px-4 py-2">{formatDayMonth(row.birthDate!)}</td>
+                      <td data-label="Quando" className="px-4 py-2">{birthdayLabel(info)}</td>
+                      <td data-label="Idade" className="px-4 py-2">{info.turning} anos</td>
+                      <td data-label="Telefone" className="px-4 py-2">{formatPhone(row.phone)}</td>
                       <td className="px-4 py-2 text-right">
                         {wa && (
                           <a href={wa} target="_blank" rel="noopener noreferrer" className="text-emerald-700 hover:underline">
@@ -124,14 +125,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                 const b = birthdayInfo(r.birthDate, today);
                 return (
                   <tr key={r.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-2">
-                      <Link href={`/clientes/${r.id}`} className="font-medium text-emerald-700 hover:underline">
+                    <td data-main className="px-4 py-2">
+                      <RowLink href={`/clientes/${r.id}`} className="font-medium text-emerald-700 hover:underline">
                         {r.name}
-                      </Link>
+                      </RowLink>
                     </td>
-                    <td className="px-4 py-2">{formatDocument(r.document)}</td>
-                    <td className="px-4 py-2">{formatPhone(r.phone)}</td>
-                    <td className="px-4 py-2">
+                    <td data-label="CPF/CNPJ" className="px-4 py-2">{formatDocument(r.document)}</td>
+                    <td data-label="Telefone" className="px-4 py-2">{formatPhone(r.phone)}</td>
+                    <td data-label="Aniversário" className="px-4 py-2">
                       {b ? (
                         <>
                           {formatDayMonth(r.birthDate!)}
@@ -141,8 +142,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                         ""
                       )}
                     </td>
-                    <td className="px-4 py-2">{r.city ? `${r.city}${r.state ? "/" + r.state : ""}` : ""}</td>
-                    <td className="px-4 py-2">
+                    <td data-label="Cidade" className="px-4 py-2">{r.city ? `${r.city}${r.state ? "/" + r.state : ""}` : ""}</td>
+                    <td data-label="Situação" className="px-4 py-2">
                       <Badge active={r.active} />
                     </td>
                   </tr>

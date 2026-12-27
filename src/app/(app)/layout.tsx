@@ -23,9 +23,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const companyName = company.tradeName ?? company.name;
   const header = company.logoVersion ? (
-    <div className="flex min-w-0 items-center gap-3 md:flex-col md:items-stretch md:gap-2">
+    <div className="flex min-w-0 items-center gap-3 lg:flex-col lg:items-stretch lg:gap-2">
       <Link href="/painel" className="shrink-0 rounded-md" title="Ir para o painel">
-        <CompanyLogo version={company.logoVersion} name={companyName} className="h-10 max-w-32 md:h-16 md:w-full md:max-w-none" />
+        <CompanyLogo version={company.logoVersion} name={companyName} className="h-10 max-w-32 lg:h-16 lg:w-full lg:max-w-none" />
       </Link>
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold">{companyName}</p>
@@ -79,7 +79,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   );
 
   return (
-    <div data-app-theme data-theme={themeOf(company.theme)} className="flex min-h-screen flex-col bg-slate-50 text-slate-900 md:flex-row print:flex-col">
+    <div data-app-theme data-theme={themeOf(company.theme)} className="flex min-h-screen flex-col bg-slate-50 text-slate-900 lg:flex-row print:flex-col">
       <Suspense>
         <NavProgress />
       </Suspense>
@@ -89,7 +89,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {company.logoVersion && <CompanyLogo version={company.logoVersion} name={companyName} className="h-14 max-w-48" />}
         <strong>{companyName}</strong>
       </div>
-      <main className="page-enter min-w-0 flex-1 p-4 md:p-8 print:p-0">{children}</main>
+      <main className="page-enter min-w-0 flex-1 p-4 md:p-6 lg:p-8 print:p-0">{children}</main>
       <ConfirmHost />
     </div>
   );
