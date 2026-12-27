@@ -79,11 +79,15 @@ describe("estoque mínimo e sugestão de compra", () => {
     expect(isLowStock({ stockQty: "5", minStock: "5" })).toBe(true);
     expect(isLowStock({ stockQty: "6", minStock: "5" })).toBe(false);
     expect(isLowStock({ stockQty: "0", minStock: "0" })).toBe(false);
+    // Vendeu mais do que havia: avisa mesmo sem mínimo.
+    expect(isLowStock({ stockQty: "-2", minStock: "0" })).toBe(true);
   });
   it("sugere chegar ao dobro do mínimo, arredondando unidades inteiras", () => {
     expect(suggestedPurchaseQty("3", "12", "UN")).toBe("21.000");
     expect(suggestedPurchaseQty("2.5", "5", "KG")).toBe("7.500");
     expect(suggestedPurchaseQty("0.5", "1", "UN")).toBe("2.000");
+    expect(suggestedPurchaseQty("-2", "0", "UN")).toBe("2.000");
+    expect(suggestedPurchaseQty("4", "0", "UN")).toBe("0.000");
   });
 });
 

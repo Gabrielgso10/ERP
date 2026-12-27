@@ -156,18 +156,19 @@ export function scaleRecipe<T extends { quantity: string }>(lines: T[], batches:
 
 /**
  * Quanto comprar de um produto abaixo do mínimo: o suficiente para chegar ao dobro
- * do estoque mínimo. Em unidades inteiras (UN, CX...) arredonda para cima.
+ * do estoque mínimo (sem mínimo, até zerar o negativo). Em unidades inteiras (UN, CX...) arredonda para cima.
  */
 export function suggestedPurchaseQty(stockQty: string | number, minStock: string | number, unit: string): string {
   const min = toMilli(minStock);
-  if (min <= 0) return "0.000";
-  const need = Math.max(0, 2 * min - toMilli(stockQty));
+  // Sem mínimo definido, só repõe o que ficou negativo.
+  const need = Math.max(0, (min > 0 ? 2 * min : 0) - toMilli(stockQty));
   const fractional = ["KG", "G", "L", "ML"].includes(unit.toUpperCase());
   return fromMilli(fractional ? need : Math.ceil(need / 1000) * 1000);
 }
 
 export function isLowStock(p: { stockQty: string | number; minStock: string | number }): boolean {
-  return toMilli(p.minStock) > 0 && toMilli(p.stockQty) <= toMilli(p.minStock);
+  const qty = toMilli(p.stockQty);
+  return qty < 0 || (toMilli(p.minStock) > 0 && qty <= toMilli(p.minStock));
 }
 
 /* ------------------------- contas a pagar da compra ---------------------- */

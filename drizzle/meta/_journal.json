@@ -113,6 +113,13 @@
       "when": 1798385403977,
       "tag": "0015_comissao_venda",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798394652208,
+      "tag": "0016_desfazer_movimento_caixa",
+      "breakpoints": true
     }
   ]
 }

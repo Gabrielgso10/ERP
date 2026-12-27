@@ -28,8 +28,9 @@ const securityHeaders = [
 // ERP é 100% dinâmico (dados por empresa/usuário), então não usamos
 // Cache Components por enquanto. Dá para ligar depois em telas públicas.
 const nextConfig: NextConfig = {
-  // Gera .next/standalone (servidor Node enxuto) para rodar em Docker no servidor gratuito.
-  output: "standalone",
+  // .next/standalone (servidor Node enxuto) só na imagem Docker, que define NEXT_STANDALONE=1.
+  // Fora dela, `npm start` (next start) roda sem o aviso de incompatibilidade com standalone.
+  output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
   poweredByHeader: false,
   // Bibliotecas fiscais (SOAP, assinatura XML, libxml nativa): ficam fora do bundle e rodam no Node.
   // Na imagem Docker vão com o node_modules de produção completo (ver Dockerfile).

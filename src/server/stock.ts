@@ -105,7 +105,10 @@ export async function setStockTo(tx: Tx, companyId: string, productId: string, c
 
 /* ------------------------------- consultas ------------------------------ */
 
-/** Produtos ativos no ou abaixo do estoque mínimo, do mais crítico para o menos. */
+/** No ou abaixo do mínimo, ou negativo (vendeu mais do que havia), mesmo sem mínimo definido. */
+const lowStockSql = sql`((${p.minStock} > 0 and ${p.stockQty} <= ${p.minStock}) or ${p.stockQty} < 0)`;
+
+/** Produtos ativos no ou abaixo do estoque mínimo (ou negativos), do mais crítico para o menos. */
 export async function lowStockProducts(companyId: string, limit = 200) {
   return db
     .select({
@@ -118,8 +121,8 @@ export async function lowStockProducts(companyId: string, limit = 200) {
       sellable: p.sellable,
     })
     .from(p)
-    .where(and(eq(p.companyId, companyId), eq(p.active, true), sql`${p.minStock} > 0`, sql`${p.stockQty} <= ${p.minStock}`))
-    .orderBy(sql`${p.stockQty} / nullif(${p.minStock}, 0)`, asc(p.name))
+    .where(and(eq(p.companyId, companyId), eq(p.active, true), lowStockSql))
+    .orderBy(sql`${p.stockQty} >= 0`, sql`${p.stockQty} / nullif(${p.minStock}, 0)`, asc(p.name))
     .limit(limit);
 }
 
@@ -127,7 +130,7 @@ export async function countLowStock(companyId: string) {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(p)
-    .where(and(eq(p.companyId, companyId), eq(p.active, true), sql`${p.minStock} > 0`, sql`${p.stockQty} <= ${p.minStock}`));
+    .where(and(eq(p.companyId, companyId), eq(p.active, true), lowStockSql));
   return r?.n ?? 0;
 }
 
@@ -139,7 +142,7 @@ export async function stockPosition(companyId: string, f: StockFilter = {}) {
   const term = f.q?.trim();
   if (term) conds.push(sql`(${p.name} ilike ${`%${term}%`} or ${p.sku} ilike ${`%${term}%`} or ${p.barcode} ilike ${`%${term}%`})`);
   if (f.category) conds.push(eq(p.category, f.category));
-  if (f.situacao === "baixo") conds.push(sql`${p.minStock} > 0 and ${p.stockQty} <= ${p.minStock}`);
+  if (f.situacao === "baixo") conds.push(lowStockSql);
   if (f.situacao === "zerado") conds.push(sql`${p.stockQty} <= 0`);
   if (f.tipo === "venda") conds.push(eq(p.sellable, true));
   if (f.tipo === "insumo") conds.push(eq(p.sellable, false));

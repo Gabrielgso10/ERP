@@ -323,7 +323,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                       {item.name}
                     </Link>
                     <span className="text-red-600">
-                      {formatQuantity(item.stockQty)} {item.unit} (mín. {formatQuantity(item.minStock)})
+                      {formatQuantity(item.stockQty)} {item.unit} ({Number(item.minStock) > 0 ? `mín. ${formatQuantity(item.minStock)}` : "negativo, confira"})
                     </span>
                   </li>
                 ))}

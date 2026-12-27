@@ -3,7 +3,8 @@ import { requireSession } from "@/server/auth";
 import { getCashSummary, getOpenCashRegister, listCashMovements, listClosedCashRegisters } from "@/server/cash";
 import { ButtonLink, Card, EmptyState, PageHeader } from "@/components/ui";
 import { formatDateTime, formatMoney } from "@/lib/format";
-import { CashMovementForm, CloseCashForm, OpenCashForm } from "./cash-forms";
+import { CashMovementForm, CloseCashForm, OpenCashForm, UndoMovementButton } from "./cash-forms";
+import { isManager } from "@/lib/permissions";
 import { CashSummaryCards } from "./cash-summary";
 
 export const metadata = { title: "Caixa" };
@@ -45,17 +46,29 @@ export default async function CashPage() {
             <CashMovementForm />
             {movements.length > 0 && (
               <ul className="mt-4 divide-y divide-slate-100 text-sm">
-                {movements.map((m) => (
-                  <li key={m.id} className="flex justify-between py-2">
-                    <span>
-                      {formatDateTime(m.createdAt)} · {m.type === "sangria" ? "Sangria" : "Suprimento"}
-                      {m.notes && <span className="text-slate-500"> · {m.notes}</span>}
-                    </span>
-                    <span className={m.type === "sangria" ? "text-red-600" : "text-emerald-700"}>
-                      {m.type === "sangria" ? "-" : "+"} {formatMoney(m.amountCents)}
-                    </span>
-                  </li>
-                ))}
+                {movements.map((m) => {
+                  const label = `${m.type === "sangria" ? "a sangria" : "o suprimento"} de ${formatMoney(m.amountCents)}`;
+                  const canUndo = !m.canceledAt && (isManager(session.role) || m.userId === session.userId);
+                  return (
+                    <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <span className={m.canceledAt ? "text-slate-400 line-through" : ""}>
+                        {formatDateTime(m.createdAt)} · {m.type === "sangria" ? "Sangria" : "Suprimento"}
+                        {m.notes && <span className="text-slate-500"> · {m.notes}</span>}
+                      </span>
+                      <span className="flex items-center gap-3">
+                        {m.canceledAt && <span className="text-xs text-slate-500">desfeito</span>}
+                        {canUndo && <UndoMovementButton id={m.id} label={label} />}
+                        <span
+                          className={
+                            m.canceledAt ? "text-slate-400 line-through" : m.type === "sangria" ? "text-red-600" : "text-emerald-700"
+                          }
+                        >
+                          {m.type === "sangria" ? "-" : "+"} {formatMoney(m.amountCents)}
+                        </span>
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Card>
