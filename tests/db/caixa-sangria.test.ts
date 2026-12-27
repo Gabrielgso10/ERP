@@ -86,3 +86,45 @@ describe.skipIf(!hasDb)("sangria e suprimento", async () => {
     expect((await cancelCashMovement({ companyId: other.companyId, userId: null, manager: true, movementId: s.id })).ok).toBe(false);
   });
 });
+
+describe.skipIf(!hasDb)("cancelar venda depois da sangria", async () => {
+  const { db, schema } = await import("@/db");
+  const { eq } = await import("drizzle-orm");
+  const { registerCashMovement, getCashSummary } = await import("@/server/cash");
+  const { cancelSale } = await import("@/server/sales");
+  const ids: string[] = [];
+
+  afterAll(async () => {
+    for (const id of ids) {
+      await db.delete(schema.cashMovements).where(eq(schema.cashMovements.companyId, id));
+      await db.delete(schema.salePayments).where(eq(schema.salePayments.companyId, id));
+      await db.delete(schema.sales).where(eq(schema.sales.companyId, id));
+      await db.delete(schema.cashRegisters).where(eq(schema.cashRegisters.companyId, id));
+      await db.delete(schema.companies).where(eq(schema.companies.id, id));
+    }
+  });
+
+  // Reteste no Windows: gaveta 10, venda 7 em dinheiro, sangria 17, cancelar a venda.
+  it("recusa o cancelamento que deixaria a gaveta negativa e aceita depois do suprimento", async () => {
+    const companyId = randomUUID();
+    ids.push(companyId);
+    await db.insert(schema.companies).values({ id: companyId, name: "Teste cancelamento" });
+    const [cash] = await db.insert(schema.cashRegisters).values({ companyId, openingCents: 1000 }).returning();
+    const [sale] = await db
+      .insert(schema.sales)
+      .values({ companyId, number: 1, cashRegisterId: cash.id, subtotalCents: 700, totalCents: 700 })
+      .returning();
+    await db.insert(schema.salePayments).values({ companyId, saleId: sale.id, method: "dinheiro", amountCents: 700 });
+    expect(await registerCashMovement({ companyId, userId: null, type: "sangria", amountCents: 1700, notes: null })).toEqual({ ok: true });
+    const session = { companyId, userId: null as unknown as string, role: "owner" as const, name: "Teste", ver: 1 };
+
+    await expect(cancelSale(session, sale.id, "teste")).rejects.toThrow(/Faltam R\$\s7,00 na gaveta/);
+    const [still] = await db.select({ status: schema.sales.status }).from(schema.sales).where(eq(schema.sales.id, sale.id));
+    expect(still.status).toBe("completed");
+    expect((await getCashSummary(companyId, cash.id)).expectedCashCents).toBe(0);
+
+    await registerCashMovement({ companyId, userId: null, type: "suprimento", amountCents: 700, notes: null });
+    await cancelSale(session, sale.id, "teste");
+    expect((await getCashSummary(companyId, cash.id)).expectedCashCents).toBe(0);
+  });
+});

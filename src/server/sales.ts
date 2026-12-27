@@ -4,6 +4,7 @@ import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { SessionPayload } from "@/lib/session";
 import { applyStockMove, lockProducts, type Tx } from "./stock";
+import { getCashSummary } from "./cash";
 import { AgendaError, linkAppointmentToSale, unlinkSaleFromAppointment } from "./agenda";
 import { lineTotalCents, validateSale, type SaleInput, saleInputSchema } from "@/lib/sales";
 
@@ -241,6 +242,15 @@ export async function cancelSale(session: SessionPayload, saleId: string, reason
       .update(s)
       .set({ status: "canceled", canceledAt: new Date(), canceledBy: session.userId, cancelReason: reason })
       .where(eq(s.id, sale.id));
+
+    // O dinheiro devolvido sai da gaveta: se uma sangria já levou esse dinheiro, a gaveta ficaria negativa.
+    const { expectedCashCents } = await getCashSummary(companyId, sale.cashRegisterId, tx);
+    if (expectedCashCents < 0) {
+      const falta = (-expectedCashCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      throw new SaleError(
+        `Faltam ${falta} na gaveta para devolver o dinheiro desta venda (já saiu em sangria). Desfaça a sangria ou registre um suprimento no Caixa e cancele de novo.`,
+      );
+    }
 
     const items = await tx
       .select({ productId: schema.saleItems.productId, quantity: schema.saleItems.quantity })
