@@ -8,7 +8,7 @@ import { encrypt } from "@/server/fiscal/crypto";
 import { readCertificate } from "@/server/fiscal/certificate";
 import { fiscalSettingsSchema } from "@/lib/fiscal/settings-schema";
 import { formToObject, zodErrors, type FormState } from "@/lib/validators";
-import { onlyDigits } from "@/lib/format";
+import { normalizeCnpj } from "@/lib/format";
 
 const f = schema.fiscalSettings;
 
@@ -60,7 +60,7 @@ export async function uploadCertificate(_prev: FormState, form: FormData): Promi
 
   const [current] = await db.select({ cnpj: f.cnpj }).from(f).where(eq(f.companyId, session.companyId)).limit(1);
   const warn =
-    info.cnpj && current?.cnpj && onlyDigits(current.cnpj) !== info.cnpj
+    info.cnpj && current?.cnpj && normalizeCnpj(current.cnpj) !== info.cnpj
       ? ` Atenção: o CNPJ do certificado (${info.cnpj}) é diferente do informado na configuração.`
       : "";
 

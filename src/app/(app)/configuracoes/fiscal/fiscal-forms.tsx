@@ -1,5 +1,6 @@
 "use client";
 
+import { CSOSN_ACEITOS } from "@/lib/fiscal/csosn";
 import { useActionState, useTransition } from "react";
 import { askConfirm } from "@/components/confirm";
 import { Button, Card, Field, FormMessage, Input, Select } from "@/components/ui";
@@ -45,7 +46,7 @@ export function FiscalSettingsForm({ initial, hasCsc, isOwner }: { initial: Fisc
         <Field label="Razão social" name="legalName" error={e.legalName} className="md:col-span-4">
           <Input name="legalName" defaultValue={v("legalName")} />
         </Field>
-        <Field label="CNPJ" name="cnpj" error={e.cnpj} className="md:col-span-2">
+        <Field label="CNPJ" name="cnpj" error={e.cnpj} hint="CNPJ alfanumérico disponível somente em simulação." className="md:col-span-2">
           <Input name="cnpj" defaultValue={v("cnpj")} />
         </Field>
         <Field label="Nome fantasia" name="tradeName" error={e.tradeName} className="md:col-span-2">
@@ -116,7 +117,7 @@ export function FiscalSettingsForm({ initial, hasCsc, isOwner }: { initial: Fisc
         <Field label="CFOP padrão" name="defaultCfop" error={e.defaultCfop} className="md:col-span-2" hint="5102 = venda de mercadoria. 5405 = com ST.">
           <Input name="defaultCfop" defaultValue={v("defaultCfop") || "5102"} />
         </Field>
-        <Field label="CSOSN padrão" name="defaultCsosn" error={e.defaultCsosn} className="md:col-span-2" hint="102 = Simples sem crédito. 500 = ICMS já retido (ST).">
+        <Field label="CSOSN padrão" name="defaultCsosn" error={e.defaultCsosn} className="md:col-span-2" hint={`Códigos aceitos: ${CSOSN_ACEITOS}. Confirme o código com a contabilidade.`}>
           <Input name="defaultCsosn" defaultValue={v("defaultCsosn") || "102"} />
         </Field>
         <Field label="NCM padrão" name="defaultNcm" error={e.defaultNcm} className="md:col-span-2" hint="Usado em produto sem NCM. Ex.: 19052090 (pães).">

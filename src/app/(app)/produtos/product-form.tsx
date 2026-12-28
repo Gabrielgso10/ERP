@@ -1,5 +1,6 @@
 "use client";
 
+import { CSOSN_ACEITOS } from "@/lib/fiscal/csosn";
 import { useActionState, useRef, useState } from "react";
 import type { Product } from "@/db/schema";
 import { Button, ButtonLink, Field, FormMessage, Input } from "@/components/ui";
@@ -103,7 +104,7 @@ export function ProductForm({ product, categories = [], showCost, canSetStock = 
       <Field label="CFOP" name="cfop" error={e.cfop} hint="Vazio = padrão da empresa" className="md:col-span-2">
         <Input name="cfop" inputMode="numeric" maxLength={4} defaultValue={v("cfop", product?.cfop ?? "")} />
       </Field>
-      <Field label="CSOSN" name="csosn" error={e.csosn} hint="Vazio = padrão da empresa" className="md:col-span-2">
+      <Field label="CSOSN" name="csosn" error={e.csosn} hint={`Códigos aceitos: ${CSOSN_ACEITOS}. Em branco, usa o padrão da empresa.`} className="md:col-span-2">
         <Input name="csosn" inputMode="numeric" maxLength={3} defaultValue={v("csosn", product?.csosn ?? "")} />
       </Field>
       <label className="flex items-center gap-2 text-sm md:col-span-6">

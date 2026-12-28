@@ -56,7 +56,8 @@ export function isValidCpf(value: string): boolean {
 
 /** Normaliza CNPJ: remove pontuação e deixa maiúsculo (CNPJ pode ser alfanumérico desde jul/2026). */
 export function normalizeCnpj(value: string | null | undefined): string {
-  return (value ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+  // Remova só a máscara. Não transforme símbolos inválidos em um documento válido.
+  return (value ?? "").replace(/[.\/\s-]/g, "").replace(/[a-z]/g, (c) => c.toUpperCase());
 }
 
 /**

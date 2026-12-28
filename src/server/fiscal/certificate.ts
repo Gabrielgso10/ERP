@@ -69,6 +69,6 @@ export function readCertificate(pfx: Buffer, password: string): CertificateInfo 
   if (!cert) throw new Error("Nenhum certificado encontrado no arquivo.");
   const cn = String(cert.subject.getField("CN")?.value ?? "");
   // ICP-Brasil: "RAZAO SOCIAL:12345678000199"
-  const cnpj = cn.match(/:(\d{14})\b/)?.[1] ?? null;
+  const cnpj = cn.match(/:([A-Z0-9]{12}\d{2})\b/)?.[1] ?? null;
   return { subject: cn, cnpj, validFrom: cert.validity.notBefore, validTo: cert.validity.notAfter };
 }

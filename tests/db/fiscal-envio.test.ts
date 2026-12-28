@@ -61,7 +61,7 @@ vi.mock("@/lib/fiscal/venda", async (importOriginal) => {
   });
   return {
     ...actual,
-    saleToNfce: (sale: FiscalSale, config: FiscalConfig) => actual.saleToNfce(fixed(sale.id), config),
+    saleToNfce: (sale: FiscalSale, config: FiscalConfig) => actual.saleToNfce({ ...fixed(sale.id), customer: sale.customer }, config),
     itemsMissingNcm: () => [],
     fiscalProblems: () => [],
   };
@@ -387,6 +387,128 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
       expect(retry).toMatchObject({ status: "processando", needsCheck: true, protocol: null, accessKey: chaveDeAcesso(calls[0]) });
     },
   );
+
+  it("homologação simulada: CNPJ alfa do cliente não impede NFC-e sem destinatário", async () => {
+    const { session, saleId } = await newSale();
+    const document = "12ABC34501DE35";
+    const [cliente] = await db.insert(schema.customers)
+      .values({ companyId: session.companyId, name: "Cliente Teste", document }).returning();
+    await db.update(schema.sales).set({ customerId: cliente.id }).where(eq(schema.sales.id, saleId));
+    expect((await emit.loadFiscalSale(session.companyId, saleId))?.customer?.document).toBe(document);
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    expect(doc.status).toBe("autorizado");
+    expect(doc.number).toBe(1);
+    expect(calls).toHaveLength(1);
+    const info = calls[0].NFe[0].infNFe;
+    expect(info.ide.tpAmb).toBe(2);
+    expect(info.emit.CNPJCPF).toBe(CONFIG.cnpj);
+    expect(info).not.toHaveProperty("dest");
+    expect(JSON.stringify(doc.payload)).not.toContain(document);
+  });
+
+  it("recusa CSOSN desconhecido e CNPJ alfa fora da simulação antes da reserva", async () => {
+    const { session, saleId } = await newSale();
+    const { cnpj, defaultCsosn } = CONFIG;
+    try {
+      for (const codigo of ["101", "201", "202", "203", "900"]) {
+        CONFIG.defaultCsosn = codigo;
+        await expect(emit.emitForSale(session, saleId, "nfce")).rejects.toThrow(/CSOSN/);
+      }
+      CONFIG.defaultCsosn = "500";
+      CONFIG.cnpj = "12ABC34501DE35";
+      await expect(emit.emitForSale(session, saleId, "nfce")).rejects.toThrow(/alfanumérico/);
+      expect(await docs(saleId)).toHaveLength(0);
+      expect(await db.select().from(schema.fiscalSequences).where(eq(schema.fiscalSequences.companyId, session.companyId))).toHaveLength(0);
+      settings.environment = "simulacao";
+      const doc = await emit.emitForSale(session, saleId, "nfce");
+      expect(doc.accessKey?.slice(6, 20)).toBe(CONFIG.cnpj);
+      expect(doc.number).toBe(1);
+      expect(calls).toHaveLength(0);
+    } finally {
+      Object.assign(CONFIG, { cnpj, defaultCsosn });
+    }
+  });
+
+  const codigos = ["102", "103", "300", "400", "500"];
+  // Simula o conteúdo já entregue por uma versão anterior, sem usar o mapeamento em teste.
+  it.each([...codigos, "500 no grupo 102"])("transmite somente a contingência original compatível: %s", async (caso) => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("connect ECONNREFUSED");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    expect(doc.status).toBe("contingencia");
+    const valido = caso !== "500 no grupo 102";
+    const codigo = valido ? caso : "500";
+    const grupo = caso === "500" ? "ICMSSN500" : "ICMSSN102";
+    const { ide, emit: emitente } = calls.at(-1)!.NFe[0].infNFe;
+    // Recorte sintético com os campos de chave e ICMS. O ensaio XSD cobre o XML completo.
+    const xml = `<NFe><infNFe><ide>${Object.entries(ide).map(([k, v]) => `<${k}>${v}</${k}>`).join("")}</ide>` +
+      `<emit><CNPJ>${emitente.CNPJCPF}</CNPJ></emit><det nItem="1"><imposto><ICMS><${grupo}>` +
+      `<orig>0</orig><CSOSN>${codigo}</CSOSN></${grupo}></ICMS></imposto></det></infNFe></NFe>`;
+    await db.update(schema.fiscalDocuments).set({ xml }).where(eq(schema.fiscalDocuments.id, doc.id));
+    const enviados: Json[] = [];
+    transmissao = async (p) => {
+      enviados.push(p);
+      return answer("100", "Autorizado", p, { nProt: "135260000000002" });
+    };
+    const clients = await import("@/server/fiscal/clients");
+    const real = await vi.importActual<typeof clients>("@/server/fiscal/clients");
+    const parser = vi.spyOn(clients, "contingencyPayloadFromXml").mockImplementation(real.contingencyPayloadFromXml);
+    const resumo = await emit.transmitContingency(session, doc.id).finally(() => parser.mockRestore());
+    expect(enviados).toHaveLength(valido ? 1 : 0);
+    const [final] = await docs(saleId);
+    expect(final.accessKey).toBe(doc.accessKey);
+    if (!valido) {
+      expect(final.status).toBe("contingencia");
+      expect(final.xml).toBe(xml);
+      return;
+    }
+    expect(resumo.authorized).toBe(1);
+    const info = [enviados[0].NFe].flat()[0].infNFe;
+    expect(String([info.det].flat()[0].imposto.ICMS[grupo].CSOSN)).toBe(codigo);
+    expect(chaveDeAcesso(enviados[0])).toBe(doc.accessKey);
+  });
+
+  it.each(codigos)("reenvia o snapshot da incerta sem recalcular o CSOSN %s", async (codigo) => {
+    const { session, saleId } = await newSale();
+    autorizacao = fail("socket hang up");
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const original = structuredClone(calls[0]);
+    const grupo = codigo === "500" ? "ICMSSN500" : "ICMSSN102";
+    original.NFe[0].infNFe.det[0].imposto.ICMS = { [grupo]: { orig: 0, CSOSN: Number(codigo) } };
+    await db.update(schema.fiscalDocuments).set({ payload: { nfceJsonV1: JSON.stringify(original) } }).where(eq(schema.fiscalDocuments.id, doc.id));
+    autorizacao = async (p) => answer("100", "Autorizado", p, { nProt: "135260000000555" });
+    expect((await emit.retryUncertain(session, doc.id)).status).toBe("autorizado");
+    expect(calls).toHaveLength(2);
+    expect(JSON.stringify(calls[1])).toBe(JSON.stringify(original));
+  });
+
+  it("reenvia 500 original mesmo após mudança para 102 e bloqueia grupo legado incoerente", async () => {
+    const { defaultCsosn } = CONFIG;
+    try {
+      for (const legado of [false, true]) {
+        const { session, saleId } = await newSale();
+        CONFIG.defaultCsosn = "500";
+        autorizacao = fail("socket hang up");
+        const doc = await emit.emitForSale(session, saleId, "nfce");
+        const original = structuredClone(calls.at(-1)!);
+        const imposto = original.NFe[0].infNFe.det[0].imposto;
+        expect(imposto.ICMS).toEqual({ ICMSSN500: { orig: 0, CSOSN: 500 } });
+        if (legado) {
+          imposto.ICMS = { ICMSSN102: { orig: 0, CSOSN: 500 } };
+          await db.update(schema.fiscalDocuments).set({ payload: { nfceJsonV1: JSON.stringify(original) } }).where(eq(schema.fiscalDocuments.id, doc.id));
+        }
+        CONFIG.defaultCsosn = "102";
+        autorizacao = async (p) => answer("100", "Autorizado", p, { nProt: "135260000000555" });
+        const antes = calls.length;
+        const resultado = await emit.retryUncertain(session, doc.id);
+        expect(resultado.needsCheck).toBe(legado);
+        expect(calls.length).toBe(antes + (legado ? 0 : 1));
+        if (!legado) expect(calls.at(-1)).toEqual(original);
+      }
+    } finally {
+      CONFIG.defaultCsosn = defaultCsosn;
+    }
+  });
 
   it("preserva valores e ordem após mudança de cadastro, sem aceitar outra empresa", async () => {
     const { session, saleId } = await newSale();
