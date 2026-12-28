@@ -49,7 +49,7 @@ export interface ItemVenda {
   unidade: string;
   valorUnitarioCentavos: number;
   cfop?: string; // padrão 5102
-  /** CSOSN 102 = sem crédito, 500 = ICMS cobrado anteriormente por ST ou antecipação */
+  /** CSOSN do item, preservado mesmo quando vários códigos usam o mesmo grupo XML. */
   icmsSituacaoTributaria?: string;
   icmsOrigem?: number;
 }

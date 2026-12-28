@@ -332,7 +332,16 @@ describe("CNPJ alfanumérico e CSOSN do Simples", () => {
     expect(productSchema.shape.csosn.parse(" ")).toBeNull();
   });
 
-  it.each(["900", "101", "050", "XYZ"])("recusa %s inclusive na montagem direta", (code) => {
+  it.each(["102", "103", "300", "400", "500"])("preserva CSOSN %s no grupo correspondente", (codigo) => {
+    expect(productSchema.shape.csosn.parse(codigo)).toBe(codigo);
+    expect(fiscalSettingsSchema.shape.defaultCsosn.parse(codigo)).toBe(codigo);
+    const venda = saleToNfce(SALE, { ...config, defaultCsosn: codigo })!;
+    const nota = montarNfce(venda, { ...dados, emitente: venda.emitente });
+    const grupo = codigo === "500" ? "ICMSSN500" : "ICMSSN102";
+    expect(nota.NFe[0].infNFe.det[0].imposto.ICMS).toEqual({ [grupo]: { orig: 0, CSOSN: Number(codigo) } });
+  });
+
+  it.each(["900", "101", "201", "202", "203", "050", "XYZ"])("recusa %s inclusive na montagem direta", (code) => {
     expect(productSchema.shape.csosn.safeParse(code).success).toBe(false);
     expect(fiscalSettingsSchema.shape.defaultCsosn.safeParse(code).success).toBe(false);
     expect(() => saleToNfce({ ...SALE, items: [{ ...SALE.items[0], csosn: code }] }, config)).toThrow(/CSOSN/);

@@ -25,7 +25,8 @@ for (const cnpj of ["11222333000181", "12ABC34501DE35"]) {
     nfe: { ambiente: 2, versaoDF: "4.00", idCSC: 1, tokenCSC: "1".repeat(36) },
     lib: { connection: { timeout: 30000 }, useForSchemaValidation: "validateSchemaJsBased" },
   } });
-  for (const codigo of ["102", "500"]) {
+  for (const codigo of ["102", "103", "300", "400", "500"]) {
+    const grupo = codigo === "500" ? "ICMSSN500" : "ICMSSN102";
     const dataEmissao = new Date("2026-12-10T15:00:00Z");
     const normal = montarNfce({
       referencia: "sintetica", emitente, ...(codigo === "102" ? { cpfConsumidor: "52998224725" } : { cnpjConsumidor: "12ABC34501DE35" }),
@@ -40,11 +41,11 @@ for (const cnpj of ["11222333000181", "12ABC34501DE35"]) {
       assert.ok(xml.includes('Id="NFe' + key + '"'), "Chave divergente");
       assert.ok(xml.includes("<CNPJ>" + cnpj + "</CNPJ>"));
       assert.ok(xml.includes("?p=" + key + "|"), "QR divergente");
-      assert.ok(xml.includes("<ICMSSN" + codigo + ">"));
+      assert.ok(xml.includes("<" + grupo + ">"));
       const parsed = new XmlParser().convertXmlEnvioNFeToJson(xml);
       assert.equal(chaveDeAcesso(parsed), key, "Chave após releitura do XML");
       const info = [parsed.NFe].flat()[0].infNFe;
-      assert.equal(String([info.det].flat()[0].imposto.ICMS["ICMSSN" + codigo].CSOSN), codigo);
+      assert.equal(String([info.det].flat()[0].imposto.ICMS[grupo].CSOSN), codigo);
       if (codigo === "500") assert.match(xml, /<dest><CNPJ>12ABC34501DE35<\/CNPJ>/);
       exemplos.push(xml);
     }

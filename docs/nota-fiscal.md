@@ -59,7 +59,7 @@ Se qualquer item estiver aberto, a empresa continua em Simulação ou Homologaç
 ## Regras implementadas
 
 - Só Simples Nacional e MEI (CRT 1, 2 e 4). Regime normal ainda não.
-- O emissor aceita CSOSN 102 e 500. No produto, o campo em branco usa o padrão da empresa.
+- O emissor aceita os códigos 102, 103, 300 e 400 no grupo `ICMSSN102` e 500 no grupo `ICMSSN500`. No produto, o campo em branco usa o padrão da empresa.
   Antes de atualizar, confira o padrão em Configurações → Nota fiscal e os produtos com outros códigos.
   Os cadastros antigos são preservados, mas um código não suportado impede salvar o cadastro ou emitir a NFC-e
   até a revisão. Não apague nem troque o código para contornar o aviso. Se a operação exigir outro grupo

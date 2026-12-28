@@ -5,7 +5,7 @@
  * Venda mista (produto + serviço): os produtos vão numa NFC-e e os serviços numa NFS-e. O desconto
  * e os pagamentos da venda são divididos entre as duas notas proporcionalmente ao valor de cada parte.
  */
-import { grupoCsosn, CSOSN_NAO_SUPORTADO } from "./csosn";
+import { CSOSN_ACEITOS, grupoCsosn, CSOSN_NAO_SUPORTADO } from "./csosn";
 import { normalizeCnpj, onlyDigits, isValidCnpj, isValidCpf } from "../format";
 import { ratearDesconto } from "./emissor";
 import {
@@ -121,7 +121,7 @@ export function fiscalProblems(c: FiscalConfig, kind: FiscalKindKey, now = new D
     else if (c.certValidTo && c.certValidTo < now) p.push("certificado A1 dentro da validade (o atual venceu)");
   }
   if (kind === "nfce") {
-    if (!grupoCsosn(c.defaultCsosn)) p.push("CSOSN padrão implementado (102 ou 500)");
+    if (!grupoCsosn(c.defaultCsosn)) p.push(`CSOSN padrão implementado (${CSOSN_ACEITOS})`);
     if (![1, 2, 4].includes(c.crt)) p.push("regime Simples Nacional ou MEI (regime normal ainda não é suportado)");
     if (!c.stateRegistration) p.push("inscrição estadual");
     if (!c.street || !c.district || !c.city) p.push("endereço completo (rua, bairro e cidade)");
