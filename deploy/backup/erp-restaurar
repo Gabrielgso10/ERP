@@ -18,8 +18,9 @@ ler_chave() {
 }
 
 ao_sair() {
-  rm -rf "${tmp:-}"
-  [ "$modo" != ensaio ] || apagar_base erp_ensaio || true
+  [ -z "${tmp:-}" ] || rm -rf "$tmp"
+  [ -z "${preparo:-}" ] || rm -rf "$preparo"
+  apagar_base
 }
 
 abrir_pacote() {
@@ -52,6 +53,30 @@ select format('Conferido: %s empresas, %s vendas, última venda em %s.', (select
 SQL
 }
 
+# Só aceita, no destino, arquivos iguais aos da cópia (de uma tentativa anterior interrompida).
+conferir_fiscais() {
+  local f
+  while IFS= read -r -d '' f; do
+    cmp -s "$FISCAL_DIR/$f" "$preparo/arquivos/$f" ||
+      erro "em $FISCAL_DIR já existe um arquivo que não é desta cópia: $f. Nada dele foi alterado, e o banco não foi restaurado."
+  done < <(cd "$FISCAL_DIR" && find . -name '.erp-tmp-*' -prune -o ! -type d -print0)
+}
+
+# O "ln" cria o arquivo inteiro de uma vez e nunca sobrescreve: se surgir outro no caminho, ele falha.
+publicar_fiscais() {
+  local f
+  while IFS= read -r -d '' f; do
+    [ -d "$FISCAL_DIR/$f" ] || mkdir "$FISCAL_DIR/$f"
+    chown "$(stat -c %u:%g "$preparo/arquivos/$f")" "$FISCAL_DIR/$f"
+    chmod "$(stat -c %a "$preparo/arquivos/$f")" "$FISCAL_DIR/$f"
+  done < <(cd "$preparo/arquivos" && find . -type d -print0)
+  while IFS= read -r -d '' f; do
+    [ -e "$FISCAL_DIR/$f" ] || ln "$preparo/arquivos/$f" "$FISCAL_DIR/$f"
+  done < <(cd "$preparo/arquivos" && find . ! -type d -print0)
+}
+
+base_vazia() { [ -z "$(contagens "$1")" ] || erro "a base $1 já tem dados. Restaure num servidor novo, antes de ligar o app."; }
+
 modo=${1:-}
 case $modo in
   listar)
@@ -59,27 +84,42 @@ case $modo in
     listar_externas ;;
   ensaio | definitivo)
     SECONDS=0
-    base=${PGDATABASE:-erp}
-    if [ "$modo" = definitivo ]; then
-      [ "$(contagens "$base" | wc -l)" = 0 ] || erro "a base $base já tem dados. Restaure num servidor novo, antes de ligar o app."
-      [ -z "$(ls -A "$FISCAL_DIR")" ] || erro "a pasta de arquivos fiscais não está vazia"
-    fi
+    destino=${PGDATABASE:-erp}
+    [ "$modo" = ensaio ] || base_vazia "$destino"
     travar 5
     trap ao_sair EXIT
-    tmp=$(mktemp -d "$BACKUP_DIR/.tmp-XXXXXX")
+    limpar_pastas "$BACKUP_DIR"
+    limpar_bases
+    tmp=$(criar_pasta "$BACKUP_DIR")
     abrir_pacote "${2:-}"
-    if [ "$modo" = ensaio ]; then
-      base=erp_ensaio
-      apagar_base $base
-      createdb -T template0 $base
-    fi
-    restaurar_banco "$base" "$tmp/p/banco.dump"
-    conferir "$base"
+
+    # Primeiro, tudo o que pode dar errado, sem tocar no destino.
     if [ "$modo" = definitivo ]; then
-      tar -xzpf "$tmp/p/fiscal.tgz" -C "$FISCAL_DIR"
+      limpar_pastas "$FISCAL_DIR"
+      preparo=$(criar_pasta "$FISCAL_DIR")
     else
-      tar -tzf "$tmp/p/fiscal.tgz" > "$tmp/fiscal.lista"
+      preparo=$(criar_pasta "$tmp")
     fi
-    msg "$([ "$modo" = ensaio ] && echo 'Ensaio OK, base descartável apagada' || echo 'Restauração concluída'), em ${SECONDS}s." ;;
+    mkdir "$preparo/arquivos"
+    # Mantém as permissões originais; enquanto isso, a pasta de preparo é fechada para os outros usuários.
+    (umask 000; tar -xzpf "$tmp/p/fiscal.tgz" -C "$preparo/arquivos")
+    [ "$modo" = ensaio ] || conferir_fiscais
+    criar_base
+    restaurar_banco "$base_tmp" "$tmp/p/banco.dump"
+    conferir "$base_tmp"
+    apagar_base
+    if [ "$modo" = ensaio ]; then
+      msg "Ensaio OK, base descartável apagada, em ${SECONDS}s."
+      exit 0
+    fi
+
+    # Depois os arquivos e, por último, o banco, numa transação só. Interrompeu no meio? O banco continua vazio
+    # e é só repetir: os arquivos iguais já publicados são aceitos.
+    publicar_fiscais
+    conferir_fiscais
+    base_vazia "$destino"
+    restaurar_banco "$destino" "$tmp/p/banco.dump"
+    conferir "$destino" > /dev/null
+    msg "Restauração concluída, em ${SECONDS}s." ;;
   *) sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac

@@ -4,15 +4,27 @@
 #   erp-backup agora     faz uma cópia já (ex.: antes de atualizar)
 #   erp-backup chave     cria o par de chaves da cópia externa
 #   erp-backup vencido   sai com 0 se já está na hora da próxima cópia
+#   erp-backup reenviar-aviso   envia de novo o último aviso, se ele não saiu
 set -Eeuo pipefail
 LIB=${ERP_BACKUP_LIB:-/usr/local/lib/erp-backup}
 MARCA=${BACKUP_DIR:-/backups}/.ultimo-ok
 
 # Aviso fora do servidor (Healthchecks.io ou compatível). Só vai o nome da etapa: nada de dados dos clientes.
 # Se o servidor inteiro cair, o aviso vem de lá: o serviço estranha a falta da mensagem diária.
+# O estado do aviso é separado do estado da cópia: aviso que não sai fica pendente e é reenviado, sem refazer a cópia.
+PENDENTE=${BACKUP_DIR:-/backups}/.aviso-pendente
 avisar() {
   [ -n "${BACKUP_AVISO_URL:-}" ] || return 0
-  wget -q -T 20 -O /dev/null --post-data "$2" "${BACKUP_AVISO_URL%/}$1" || echo "Não consegui enviar o aviso." >&2
+  if wget -q -T 20 -O /dev/null --post-data "$2" "${BACKUP_AVISO_URL%/}$1"; then
+    rm -f "$PENDENTE"
+  else
+    printf '%s\n%s\n' "$1" "$2" > "$PENDENTE" || true
+    echo "AVISO NÃO ENVIADO (vou tentar de novo): $2" >&2
+  fi
+}
+reenviar_aviso() {
+  [ -s "$PENDENTE" ] || return 0
+  avisar "$(sed -n 1p "$PENDENTE")" "$(sed -n 2p "$PENDENTE")"
 }
 
 vencido() {
@@ -26,7 +38,7 @@ vencido() {
 
 ao_sair() {
   local codigo=$?
-  [ -z "${tmp:-}" ] || { rm -rf "$tmp"; apagar_base erp_verificacao || true; }
+  [ -z "${tmp:-}" ] || { rm -rf "$tmp"; apagar_base; }
   [ $codigo = 0 ] && return
   # Cada nova tentativa do mesmo dia guarda só uma cópia local, para não encher o disco se o destino ficar fora do ar.
   if [ -e "$BACKUP_DIR/$nome.tar" ] && [ "$(find "$BACKUP_DIR" -maxdepth 1 -name "${nome%-*}-*.tar" | wc -l)" -gt 1 ]; then
@@ -50,8 +62,8 @@ agora() {
   fi
   mkdir -p "$BACKUP_DIR"
   travar
-  rm -rf "$BACKUP_DIR"/.tmp-*
-  tmp=$(mktemp -d "$BACKUP_DIR/.tmp-XXXXXX")
+  limpar_pastas "$BACKUP_DIR"
+  tmp=$(criar_pasta "$BACKUP_DIR")
   mkdir "$tmp/pacote"
 
   etapa="ler o banco"
@@ -63,16 +75,16 @@ agora() {
 
   etapa="testar a restauração do banco"
   # A cópia só vale se restaurar: abre numa base descartável e conta as linhas de cada tabela.
-  apagar_base erp_verificacao
-  createdb -T template0 erp_verificacao
-  restaurar_banco erp_verificacao "$tmp/pacote/banco.dump"
-  contagens erp_verificacao > "$tmp/pacote/contagens.txt"
+  limpar_bases
+  criar_base
+  restaurar_banco "$base_tmp" "$tmp/pacote/banco.dump"
+  contagens "$base_tmp" > "$tmp/pacote/contagens.txt"
   diff <(cut -d'|' -f1 "$tmp/pacote/contagens.txt") <(contagens "$banco" | cut -d'|' -f1) > /dev/null || erro "faltam tabelas na cópia"
   ! grep -q '^public.companies|0$' "$tmp/pacote/contagens.txt" || erro "a cópia saiu sem empresas"
-  apagar_base erp_verificacao
+  apagar_base
 
   etapa="empacotar os arquivos fiscais"
-  tar -czf "$tmp/pacote/fiscal.tgz" -C "$FISCAL_DIR" .
+  tar -czf "$tmp/pacote/fiscal.tgz" --exclude "./.erp-tmp-*" -C "$FISCAL_DIR" .
   (cd "$tmp/pacote" && sha256sum banco.dump contagens.txt fiscal.tgz > SHA256SUMS)
   tar -cf "$tmp/$nome.tar" -C "$tmp/pacote" SHA256SUMS contagens.txt fiscal.tgz banco.dump
 
@@ -106,6 +118,7 @@ agora() {
 case ${1:-} in
   agora) agora ;;
   vencido) vencido "${2:-$(date +%s)}" ;;
+  reenviar-aviso) reenviar_aviso ;;
   chave)
     age-keygen 2>/dev/null
     echo "
@@ -115,8 +128,9 @@ BACKUP_CHAVE_PUBLICA=age1..." ;;
   servico)
     while true; do
       # Se falhar, tenta de novo em uma hora.
-      if vencido "$(date +%s)"; then "$0" agora || sleep 3300; fi
-      sleep 300
+      if vencido "$(date +%s)"; then "$0" agora || espera=3600; fi
+      sleep "${espera:-300}"; espera=
+      reenviar_aviso
     done ;;
-  *) sed -n '2,7s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac

@@ -7,10 +7,15 @@ Todo dia, a partir das 3h, o serviço `backup`:
 3. guarda o pacote em `./backups` por 14 dias;
 4. cifra com a sua chave pública e envia para fora do servidor;
 5. baixa de volta o que enviou e compara;
-6. avisa que deu certo. Se algo falhar, avisa a etapa e tenta de novo em uma hora.
+6. avisa que deu certo. Se algo falhar, avisa a etapa e tenta de novo cerca de uma hora depois, até conseguir.
 
-O servidor só tem a chave **pública**, que fecha as cópias mas não abre. Quem invadir o servidor ou a conta do
-armazenamento não lê as cópias antigas.
+O que fica protegido e o que não fica:
+
+- **Cópias externas: cifradas.** O servidor só tem a chave **pública**, que fecha mas não abre. Quem invadir a conta do
+  armazenamento não lê nada.
+- **Cópias locais (`./backups`): sem cifra**, só com permissão restrita ao administrador do servidor. Quem tiver acesso total
+  ao servidor lê essas cópias, como já lê o próprio banco. Elas existem para uma recuperação rápida; não as copie para outro
+  lugar sem cifrar.
 
 ## Configurar (uma vez, sem custo)
 
@@ -53,8 +58,13 @@ O plano grátis (20 monitores) aceita uso por empresa. O aviso vem de fora, ent�
 1. Crie a conta em https://healthchecks.io e um *check* com **Period** de 1 dia e **Grace** de 3 horas.
 2. Copie o endereço (`https://hc-ping.com/...`) para `BACKUP_AVISO_URL` no `.env`.
 
-Chega e-mail quando a cópia falha e também quando passa um dia sem notícia. O aviso leva só a etapa, o nome do arquivo e o
+Chega e-mail quando a cópia falha e também quando passa um dia (mais 3 horas) sem notícia. O aviso leva só a etapa, o nome do arquivo e o
 espaço usado, nunca dados dos clientes.
+
+A cópia e o aviso são coisas separadas. Se a cópia deu certo e só o aviso não saiu, o registro mostra "AVISO NÃO ENVIADO", a
+cópia vale e o aviso é reenviado a cada 5 minutos. Se ele nunca sair, o Healthchecks reclama da falta de notícia: um e-mail
+de atraso pode ser só isso. Para saber qual dos dois, veja
+`docker compose -f docker-compose.prod.yml logs --tail 50 backup`.
 
 ### 4. Ligar e testar
 
@@ -96,8 +106,16 @@ base em uso. Confira se a quantidade de empresas e a data da última venda fazem
 5. **Antes de emitir nota fiscal**, confira na SEFAZ o último número autorizado de cada empresa. O que foi emitido depois da
    última cópia não está no sistema, e a numeração pode repetir. Lance também as vendas feitas nesse intervalo.
 
-`definitivo` recusa uma base que já tenha dados: não há como passar por cima da base em uso por engano. A perda máxima é o
-que foi registrado desde a última cópia (até um dia).
+**O que o `definitivo` garante.** Ele testa a cópia inteira antes de mexer no destino, publica os XMLs sem sobrescrever nada
+e grava o banco por último, de uma vez só. Recusa se a base já tiver dados ou se houver, na pasta fiscal, um arquivo
+diferente dos da cópia.
+
+**Se ele parar no meio** (queda de energia, erro), rode o mesmo comando de novo, com o mesmo arquivo: o banco continua vazio
+e os XMLs já publicados são aceitos por serem iguais. Se a mensagem apontar um arquivo que não é da cópia, mova-o para outro
+lugar, sem apagar, e repita. Se disser que a base já tem dados, o banco já entrou: siga para o passo 3 e confira.
+
+**Quanto se perde:** o que foi registrado depois da última cópia boa. Com tudo funcionando, até cerca de um dia; se as cópias
+vinham falhando, mais. Por isso o aviso de falha precisa ser resolvido no mesmo dia.
 
 Para voltar a uma cópia local, passe o nome: `restaurar ensaio erp-AAAAMMDD-HHMMSS.tar`. As cópias locais não pedem chave.
 
@@ -108,6 +126,7 @@ docker build -t erp-backup deploy/backup
 docker run --rm --network none --user postgres -v "$PWD":/repo:ro erp-backup bash /repo/scripts/testar-backup.sh
 ```
 
-Roda na CI, com dados fictícios e sem rede: cópia, cifra, envio para uma pasta, aviso, restauração em base nova, e as
-recusas (chave errada, arquivo truncado, base em uso, base vazia, destino fora do ar). Não cobre a conta real do Backblaze
+Roda na CI, com dados fictícios e sem rede: cópia, cifra, envio para uma pasta, aviso, restauração em base nova, repetição depois
+de interrupção, preservação de bases e arquivos alheios, e as recusas (chave errada, arquivo truncado, base em uso, base
+vazia, destino fora do ar). Não cobre a conta real do Backblaze
 nem a do Healthchecks: isso se confere no passo 4.

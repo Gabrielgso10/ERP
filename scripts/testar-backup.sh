@@ -65,7 +65,26 @@ insert into sales (company_id, number, cash_register_id, subtotal_cents, total_c
 SQL
 mkdir -p "$t/fiscal/empresa-a/autorizados"
 echo '<nfe>Padaria Secreta</nfe>' > "$t/fiscal/empresa-a/autorizados/1.xml"
+chmod 640 "$t/fiscal/empresa-a/autorizados/1.xml"
 original=$(retrato erp)
+# Coisas de outra pessoa, com nomes parecidos com os nossos: têm de sobreviver a tudo.
+for b in erp_verificacao erp_ensaio erp_tmp_alheia; do
+  createdb $b; sql $b <<< "create table sentinela (n int); insert into sentinela values (7)"
+done
+mkdir "$t/backups/.tmp-alheia" "$t/backups/.erp-tmp-alheia"; echo 7 | tee "$t/backups/.tmp-alheia/x" > "$t/backups/.erp-tmp-alheia/x"
+base_bancos=$(bancos)
+sentinelas() {
+  for b in erp_verificacao erp_ensaio erp_tmp_alheia; do [ "$(sql $b <<< 'select n from sentinela')" = 7 ] || falha "$1: mexeu na base alheia $b"; done
+  [ "$(cat "$t/backups/.tmp-alheia/x" "$t/backups/.erp-tmp-alheia/x" | tr -d '\n')" = 77 ] || falha "$1: apagou pasta alheia"
+  [ "$(bancos)" = "${2:-$base_bancos}" ] || falha "$1: sobrou base temporária: $(bancos)"
+  [ "$(find "$t/backups" -name '.erp-tmp-*' | wc -l)" = 1 ] || falha "$1: sobrou pasta temporária"
+}
+# Troca o pg_restore por um que faz algo antes: $1 = comando, com $alvo = base de destino.
+com_gancho() {
+  mkdir -p "$t/gancho"
+  printf '#!/bin/bash\nalvo=; for a; do [ "$ant" = -d ] && alvo=$a; ant=$a; done\n%s\nexec %s "$@"\n' "$1" "$(command -v pg_restore)" > "$t/gancho/pg_restore"
+  chmod +x "$t/gancho/pg_restore"
+}
 
 ### Falhas não deixam rastro de sucesso
 touch -d "@$(($(date +%s) - 20 * 86400))" "$t/backups/erp-20200101-0300.dump"
@@ -100,6 +119,19 @@ recusa env BACKUP_CHAVE_PUBLICA= erp-backup agora; diz "BACKUP_CHAVE_PUBLICA"
 recusa env BACKUP_B2_KEY=x BACKUP_DESTINO= erp-backup agora; diz "BACKUP_B2_BUCKET"
 ok "configuração errada é recusada, sem mostrar a chave"
 
+com_gancho 'exit 1'
+recusa env PATH="$t/gancho:$PATH" erp-backup agora; diz "testar a restauração"
+sentinelas "cópia com falha"
+com_gancho 'touch "$PRONTO"; sleep 30'
+export PRONTO=$t/pronto
+env PATH="$t/gancho:$PATH" erp-backup agora > "$t/saida" 2>&1 & pid=$!
+while [ ! -e "$PRONTO" ]; do sleep 0.1; done
+kill -9 $pid; wait $pid 2>/dev/null || true; pkill -f 'sleep 30' || true
+[ "$(bancos)" != "$base_bancos" ] || falha "a interrupção deveria ter deixado uma base para trás"
+passa erp-backup agora
+sentinelas "cópia depois de interrupção"
+ok "bases e pastas de outros sobrevivem; as nossas são limpas mesmo depois de interrupção"
+
 ### Caminho feliz
 rm -f "$t"/fora/* "$t"/backups/erp-*.tar; limpar_avisos
 passa erp-backup agora
@@ -107,8 +139,7 @@ passa erp-backup agora
 [ ! -e "$t/backups/erp-20200101-0300.dump" ] || falha "cópia local de 20 dias não foi apagada"
 grep -q 'aviso.invalid/abc$' "$t/avisos" && ! grep -q '/fail' "$t/avisos" || falha "sucesso não avisado"
 ! grep -q 'Secreta' "$t/avisos" "$t/saida" || falha "dado de cliente saiu no aviso"
-[ "$(bancos)" = 'erp postgres' ] || falha "base de verificação ficou para trás: $(bancos)"
-[ -z "$(find "$t/backups" -name '.tmp*')" ] || falha "sobrou arquivo temporário"
+sentinelas "cópia"
 [ -z "$(find "$t/backups" -name 'erp-*' -perm /077)" ] || falha "cópia local legível por outros usuários"
 arquivo=$(find "$t/fora" -name 'erp-*.tar.age')
 ! grep -aq -e 'Secreta' -e 'PGDMP' "$arquivo" || falha "a cópia externa está legível sem a chave"
@@ -117,7 +148,7 @@ ok "cópia feita, testada, cifrada, enviada e avisada"
 ### Restauração a partir da cópia externa
 passa erp-restaurar listar; diz "$(basename "$arquivo")"
 passa erp-restaurar ensaio < "$t/chave"; diz "2 empresas"
-[ "$(bancos)" = 'erp postgres' ] || falha "base do ensaio ficou para trás"
+sentinelas "ensaio"
 [ "$(retrato erp)" = "$original" ] || falha "o ensaio mexeu na base em uso"
 ok "ensaio restaura a cópia externa sem tocar na base em uso"
 
@@ -138,13 +169,52 @@ ok "ensaio também aceita a cópia local, sem chave"
 
 # "Servidor novo": base vazia e volume fiscal vazio.
 createdb erp_novo
+novo() { env PGDATABASE=erp_novo FISCAL_DIR="$t/novo-fiscal" "$@" erp-restaurar definitivo < "$t/chave"; }
+vazia() { [ "$(sql erp_novo <<< "select count(*) from pg_tables where schemaname = 'public'")" = 0 ] || falha "$1: o banco foi alterado"; }
+xml=$t/novo-fiscal/empresa-a/autorizados/1.xml
+com_novo=$(bancos)
+
 echo x > "$t/novo-fiscal/resto"
-recusa env PGDATABASE=erp_novo FISCAL_DIR="$t/novo-fiscal" erp-restaurar definitivo < "$t/chave"; diz "não está vazia"
+recusa novo; diz "não é desta cópia"
+vazia "arquivo alheio"; [ "$(cat "$t/novo-fiscal/resto")" = x ] || falha "arquivo alheio alterado"
 rm "$t/novo-fiscal/resto"
-passa env PGDATABASE=erp_novo FISCAL_DIR="$t/novo-fiscal" erp-restaurar definitivo < "$t/chave"
+
+# Arquivo que surge no meio da restauração, no mesmo caminho e em outro.
+com_gancho "mkdir -p '$(dirname "$xml")'; echo concorrente > '$xml'"
+recusa novo PATH="$t/gancho:$PATH"
+vazia "mesmo caminho"; [ "$(cat "$xml")" = concorrente ] || falha "sobrescreveu o arquivo concorrente"
+rm "$xml"
+com_gancho "echo concorrente > '$t/novo-fiscal/outro'"
+recusa novo PATH="$t/gancho:$PATH"; diz "não é desta cópia"
+vazia "outro caminho"; [ "$(cat "$t/novo-fiscal/outro")" = concorrente ] || falha "apagou o arquivo concorrente"
+rm "$t/novo-fiscal/outro"
+ok "restauração definitiva preserva arquivo que já existia ou surgiu no meio, e não toca no banco"
+
+# Interrompida com os XMLs já publicados e o banco por fazer: é só repetir.
+com_gancho '[ "$alvo" != erp_novo ] || exit 1'
+recusa novo PATH="$t/gancho:$PATH"
+vazia "falha no banco"; [ -e "$xml" ] || falha "o XML deveria estar publicado antes do banco"
+mkdir "$t/semtar"; printf '#!/bin/sh\ncase "$*" in *fiscal.tgz*) exit 1;; esac\nexec %s "$@"\n' "$(command -v tar)" > "$t/semtar/tar"; chmod +x "$t/semtar/tar"
+recusa novo PATH="$t/semtar:$PATH"; vazia "falha na extração"
+sentinelas "definitivo com falha" "$com_novo"
+passa novo
 [ "$(retrato erp_novo)" = "$original" ] || falha "a restauração definitiva ficou diferente"
-cmp "$t/fiscal/empresa-a/autorizados/1.xml" "$t/novo-fiscal/empresa-a/autorizados/1.xml" || falha "XML fiscal não voltou"
-ok "servidor novo recebe banco e arquivos fiscais iguais"
+diff -r "$t/fiscal" "$t/novo-fiscal" || falha "os arquivos fiscais não voltaram iguais"
+[ "$(find "$t/novo-fiscal" -name 1.xml -perm 640)" = "$xml" ] || falha "a permissão do XML mudou"
+sentinelas "definitivo" "$com_novo"
+recusa novo; diz "já tem dados"
+ok "servidor novo recebe tudo igual, também ao repetir depois de falha ou interrupção"
+
+### Aviso que não sai
+mkdir "$t/mudo"; printf '#!/bin/sh\nexit 1\n' > "$t/mudo/wget"; chmod +x "$t/mudo/wget"
+rm -f "$t/backups/.ultimo-ok"; limpar_avisos; antes=$(fora)
+sleep 1
+passa env PATH="$t/mudo:$PATH" erp-backup agora; diz "enviada e conferida"; diz "AVISO NÃO ENVIADO"
+[ -s "$t/backups/.ultimo-ok" ] && [ -s "$t/backups/.aviso-pendente" ] || falha "os dois estados não ficaram separados"
+passa erp-backup reenviar-aviso
+grep -q 'aviso.invalid/abc$' "$t/avisos" && [ ! -e "$t/backups/.aviso-pendente" ] || falha "o aviso pendente não foi reenviado"
+[ "$(fora)" = "$((antes + 1))" ] || falha "reenviar o aviso refez a cópia"
+ok "aviso que não sai fica pendente e é reenviado sem refazer a cópia"
 
 ### Sem destino externo
 limpar_avisos

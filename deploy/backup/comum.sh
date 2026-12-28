@@ -6,7 +6,38 @@ FISCAL_DIR=${FISCAL_DIR:-/fiscal}
 erro() { echo "ERRO: $*" >&2; exit 1; }
 msg() { echo "$(date '+%d/%m/%Y %H:%M:%S') $*"; }
 sql() { psql -X -qAt -v ON_ERROR_STOP=1 -d "$1"; }
-apagar_base() { dropdb --if-exists --force "$1" 2>/dev/null; }
+
+# Bases e pastas temporárias têm nome único e uma marca nossa. Só o que tem a marca é apagado: algo de outra
+# origem com nome parecido fica intacto. O que uma execução interrompida deixou sai na próxima (sob a trava).
+MARCA_NOSSA="temporária do erp-backup"
+criar_base() {
+  base_tmp=erp_tmp_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+  sql postgres <<< "create database $base_tmp template template0"
+  sql postgres <<< "comment on database $base_tmp is '$MARCA_NOSSA'"
+}
+apagar_base() {
+  [ -n "${base_tmp:-}" ] || return 0
+  dropdb --if-exists --force "$base_tmp" 2>/dev/null || true
+  base_tmp=
+}
+criar_pasta() {
+  local p
+  p=$(mktemp -d "$1/.erp-tmp-XXXXXX")
+  echo "$MARCA_NOSSA" > "$p/.marca"
+  echo "$p"
+}
+limpar_pastas() {
+  local p
+  for p in "$1"/.erp-tmp-*; do
+    if [ "$(cat "$p/.marca" 2>/dev/null)" = "$MARCA_NOSSA" ]; then rm -rf "$p"; fi
+  done
+}
+limpar_bases() {
+  local b
+  for b in $(sql postgres <<< "select datname from pg_database where datname ~ '^erp_tmp_[0-9a-f]{16}\$' and shobj_description(oid, 'pg_database') = '$MARCA_NOSSA'"); do
+    dropdb --if-exists --force "$b"
+  done
+}
 
 # Destino externo: um bucket do Backblaze B2 ou, em BACKUP_DESTINO, qualquer destino do rclone (ou uma pasta).
 # O rclone lê a configuração destas variáveis; nada fica gravado em arquivo.
