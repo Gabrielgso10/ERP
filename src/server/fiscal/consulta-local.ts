@@ -102,7 +102,7 @@ export async function consultarLocal(documento: DocumentoConsulta, transporte?: 
   const doc = { ...documento };
   const pedido = pedidoConsulta(doc);
   if (!pedido || pedido.tpAmb !== "2" || !pedido.chNFe.startsWith("35")) return concluir("fora_do_escopo");
-  // Só valores validados (ambiente e chave numéricos, serviço e versão constantes).
+  // Só valores validados (ambiente numérico e chave alfanumérica, serviço e versão constantes).
   const corpo = `<s:Envelope xmlns:s="${SOAP}"><s:Body><nfeDadosMsg xmlns="${WSDL}">` +
     `<consSitNFe xmlns="${NFE}" versao="${pedido.versao}"><tpAmb>${pedido.tpAmb}</tpAmb>` +
     `<xServ>${pedido.xServ}</xServ><chNFe>${pedido.chNFe}</chNFe></consSitNFe></nfeDadosMsg></s:Body></s:Envelope>`;

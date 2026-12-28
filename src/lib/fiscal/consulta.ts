@@ -4,12 +4,12 @@ import { digitoChave } from "./emissor";
 // MOC NFeConsultaProtocolo, EP01–05 e ER01–10. Dados do documento local,
 // nunca parâmetros livres do navegador. O transporte autenticado ainda não existe.
 const ambiente = z.enum(["1", "2"]);
-const chave = z.string().regex(/^\d{20}65\d{22}$/).refine((s) => s[43] === digitoChave(s.slice(0, 43)));
+const chave = z.string().regex(/^\d{6}[0-9A-Z]{12}\d{2}65\d{22}$/).refine((s) => s[43] === digitoChave(s.slice(0, 43)));
 const protocolo = z.string().regex(/^[123]\d{14}(?:\d{2})?$/);
 const local = z.object({
   tpAmb: ambiente,
   chNFe: chave,
-  cnpj: z.string().regex(/^\d{14}$/),
+  cnpj: z.string().regex(/^[0-9A-Z]{12}\d{2}$/),
   protocoloAutorizacao: protocolo.nullable(),
   cancelamentoPendente: z.boolean(),
 }).refine((d) => d.chNFe.slice(6, 20) === d.cnpj);

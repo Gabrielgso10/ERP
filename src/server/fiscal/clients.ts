@@ -1,4 +1,5 @@
 import "server-only";
+import { normalizeCnpj } from "@/lib/format";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import type { FiscalSettings } from "@/db/schema";
@@ -26,6 +27,7 @@ export const OPENSSL_MISSING =
   "o servidor não tem o programa openssl, que a emissão usa para ler o certificado A1. No Windows, instale o Git for Windows ou o OpenSSL e inclua a pasta do openssl.exe no PATH; a imagem Docker já o inclui.";
 
 function baseConfig(s: FiscalSettings) {
+  if (/[A-Z]/.test(normalizeCnpj(s.cnpj))) throw new Error("CNPJ alfanumérico disponível somente em simulação.");
   if (!s.certEnc || !s.certPasswordEnc) throw new Error("Envie o certificado A1 em Configurações > Nota fiscal.");
   if (s.environment === "simulacao") throw new Error("Ambiente de simulação não envia notas.");
   if (!opensslAvailable()) throw new Error(`Não foi possível ler o certificado: ${OPENSSL_MISSING}`);
@@ -34,7 +36,7 @@ function baseConfig(s: FiscalSettings) {
     pathCertificado: decrypt(s.certEnc),
     senhaCertificado: decryptText(s.certPasswordEnc)!,
     UF: (s.state ?? "").toUpperCase(),
-    CPFCNPJ: (s.cnpj ?? "").replace(/\D/g, ""),
+    CPFCNPJ: normalizeCnpj(s.cnpj),
     armazenarXMLAutorizacao: true,
     pathXMLAutorizacao: path.join(pasta, "autorizados"),
     armazenarXMLRetorno: true,

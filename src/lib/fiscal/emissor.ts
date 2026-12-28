@@ -15,6 +15,8 @@
 // Custos que continuam existindo (não dependem do ERP): o CNPJ do cliente e o
 // certificado digital A1 dele (~R$ 100 a 250/ano, pago pelo próprio cliente).
 // CSC da NFC-e (gerado no portal da SEFAZ) e emissor nacional da NFS-e são gratuitos.
+import { normalizeCnpj } from "../format";
+import { icmsSimples } from "./csosn";
 import {
   type Ambiente, type Emitente, type Servico, type Venda,
   totalItem, totalProdutos, totalVenda,
@@ -141,7 +143,7 @@ export function montarNfce(v: Venda, d: DadosNfce): Json {
     };
     const imposto: Json = simples
       ? {
-        ICMS: { ICMSSN102: { orig: i.icmsOrigem ?? 0, CSOSN: Number(i.icmsSituacaoTributaria ?? "102") } },
+        ICMS: icmsSimples(i.icmsSituacaoTributaria ?? "102", i.icmsOrigem ?? 0),
         // Simples Nacional: PIS/COFINS recolhidos no DAS, CST 49 com valores zerados
         PIS: { PISOutr: { CST: "49", vBC: 0, pPIS: 0, vPIS: 0 } },
         COFINS: { COFINSOutr: { CST: "49", vBC: 0, pCOFINS: 0, vCOFINS: 0 } },
@@ -181,7 +183,7 @@ export function montarNfce(v: Venda, d: DadosNfce): Json {
       verProc: "ERP 1.0",
     },
     emit: {
-      CNPJCPF: digitos(e.cnpj),
+      CNPJCPF: normalizeCnpj(e.cnpj),
       xNome: exigir(e.razaoSocial, "a razão social"),
       ...(e.nomeFantasia ? { xFant: e.nomeFantasia } : {}),
       enderEmit: {
@@ -201,8 +203,12 @@ export function montarNfce(v: Venda, d: DadosNfce): Json {
       CRT: crt,
     },
     // dest precisa vir logo depois de emit (ordem do schema)
-    ...(v.cpfConsumidor
-      ? { dest: { CPF: digitos(v.cpfConsumidor), ...(v.nomeConsumidor ? { xNome: v.nomeConsumidor } : {}), indIEDest: 9 } }
+    ...(v.cpfConsumidor || v.cnpjConsumidor
+      ? { dest: {
+          ...(v.cnpjConsumidor ? { CNPJ: normalizeCnpj(v.cnpjConsumidor) } : { CPF: digitos(v.cpfConsumidor!) }),
+          ...(v.nomeConsumidor ? { xNome: v.nomeConsumidor } : {}),
+          indIEDest: 9,
+        } }
       : {}),
     det,
     total: {
@@ -234,7 +240,7 @@ export function montarDps(s: Servico, d: DadosDps): Json {
   const opSimpNac = e.opcaoSimplesNacional ?? 3;
   // A ordem das chaves vira a ordem das tags no XML: siga a do schema DPS_v1.01
   const prest: Json = {
-    CNPJ: digitos(e.cnpj),
+    CNPJ: normalizeCnpj(e.cnpj),
     ...(e.inscricaoMunicipal ? { IM: e.inscricaoMunicipal } : {}),
     regTrib: {
       opSimpNac,
@@ -245,7 +251,7 @@ export function montarDps(s: Servico, d: DadosDps): Json {
   const t = s.tomador;
   const toma: Json | undefined = t
     ? {
-      ...(t.cnpj ? { CNPJ: digitos(t.cnpj) } : t.cpf ? { CPF: digitos(t.cpf) } : {}),
+      ...(t.cnpj ? { CNPJ: normalizeCnpj(t.cnpj) } : t.cpf ? { CPF: digitos(t.cpf) } : {}),
       xNome: t.nome,
       ...(t.email ? { email: t.email } : {}),
     }
@@ -345,13 +351,13 @@ export function resultadoReenvio(cStat: string, motivo: string): { status: "auto
   return { status: "rejeitado", protocolo: null, mensagem: `Resposta do reenvio: ${texto}. Confira a situação da chave com a gestão.` };
 }
 
-/** Chave de acesso (44 dígitos) da NFC-e montada, com o dígito verificador (módulo 11). */
+/** Chave de acesso (44 posições) da NFC-e montada, com o dígito verificador (módulo 11). */
 export function chaveDeAcesso(payload: Json): string | null {
   const nota = Array.isArray(payload?.NFe) ? payload.NFe[0] : payload?.NFe;
   const ide = nota?.infNFe?.ide;
-  const cnpj = String(nota?.infNFe?.emit?.CNPJCPF ?? nota?.infNFe?.emit?.CNPJ ?? "").replace(/\D/g, "");
+  const cnpj = normalizeCnpj(String(nota?.infNFe?.emit?.CNPJCPF ?? nota?.infNFe?.emit?.CNPJ ?? ""));
   const dh = /^\d{2}(\d{2})-(\d{2})/.exec(String(ide?.dhEmi ?? ""));
-  if (!ide || !dh || cnpj.length !== 14) return null;
+  if (!ide || !dh || !/^[0-9A-Z]{12}\d{2}$/.test(cnpj)) return null;
   const pad = (v: unknown, n: number) => String(v ?? "").replace(/\D/g, "").padStart(n, "0");
   const base =
     pad(ide.cUF, 2) + dh[1] + dh[2] + cnpj + pad(ide.mod, 2) + pad(ide.serie, 3) + pad(ide.nNF, 9) + pad(ide.tpEmis, 1) + pad(ide.cNF, 8);
@@ -360,9 +366,10 @@ export function chaveDeAcesso(payload: Json): string | null {
 }
 
 export function digitoChave(base: string): string {
-  if (!/^\d{43}$/.test(base)) return "";
+  // NT Conjunta DFe 2025.001, seção 5: letras só nas 12 posições iniciais do CNPJ.
+  if (!/^\d{6}[0-9A-Z]{12}\d{25}$/.test(base)) return "";
   let soma = 0;
-  for (let i = 0; i < 43; i++) soma += Number(base[42 - i]) * (2 + (i % 8));
+  for (let i = 0; i < 43; i++) soma += (base.charCodeAt(42 - i) - 48) * (2 + (i % 8));
   const resto = soma % 11;
   return String(resto < 2 ? 0 : 11 - resto);
 }

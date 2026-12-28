@@ -1,4 +1,6 @@
 import "server-only";
+import { normalizeCnpj } from "@/lib/format";
+import { CSOSN_NAO_SUPORTADO, grupoCsosn } from "@/lib/fiscal/csosn";
 import { protocoloCancelamento, recusaCancelamento } from "@/lib/fiscal/cancelamento";
 import { isDeepStrictEqual } from "node:util";
 import { originalNfce, snapshotNfce } from "@/lib/fiscal/original";
@@ -33,6 +35,31 @@ import { contingencyPayloadFromXml, nfceClient, nfseClient, OPENSSL_MISSING } fr
 export class FiscalError extends Error {}
 
 const d = schema.fiscalDocuments;
+
+// O ensaio local de XML não homologa o ciclo completo (inclusive consulta e cancelamento).
+function exigirCnpjCompativel(...documentos: (string | null | undefined)[]) {
+  if (documentos.some((doc) => /[A-Z]/.test(normalizeCnpj(doc)))) {
+    throw new FiscalError("CNPJ alfanumérico disponível somente em simulação. Envio bloqueado até validar o ciclo fiscal completo.");
+  }
+}
+
+// Uma nota antiga pode ter CSOSN 500 dentro de ICMSSN102. Nunca corrigir ou reenviar esse conteúdo em silêncio.
+function validarReenvio(payload: Json) {
+  const notas = Array.isArray(payload.NFe) ? payload.NFe : [payload.NFe];
+  const info = notas[0]?.infNFe;
+  if (notas.length !== 1 || !info?.det) throw new FiscalError("Conteúdo da NFC-e incompleto.");
+  exigirCnpjCompativel(info.emit?.CNPJCPF, info.emit?.CNPJ, info.dest?.CNPJCPF, info.dest?.CNPJ);
+  const itens = Array.isArray(info.det) ? info.det : [info.det];
+  if (!itens.length) throw new FiscalError("NFC-e sem itens.");
+  for (const item of itens) {
+    const icms = item?.imposto?.ICMS;
+    const grupos = Object.keys(icms ?? {});
+    const grupo = grupos[0];
+    if (grupos.length !== 1 || grupoCsosn(String(icms[grupo]?.CSOSN)) !== grupo) {
+      throw new FiscalError(CSOSN_NAO_SUPORTADO);
+    }
+  }
+}
 const ACTIVE = ["simulado", "processando", "autorizado", "contingencia"] as const;
 
 export async function listSaleDocuments(companyId: string, saleId: string) {
@@ -157,6 +184,7 @@ export async function emitForSale(
   if (existing) return existing;
 
   const config = toFiscalConfig(settings);
+  if (settings.environment !== "simulacao") exigirCnpjCompativel(config.cnpj, sale.customer?.document);
   const problems = fiscalProblems(config, kind);
   if (problems.length) throw new FiscalError(`Para emitir, complete em Configurações > Nota fiscal: ${problems.join(", ")}.`);
 
@@ -401,7 +429,8 @@ export async function retryUncertain(session: { companyId: string }, docId: stri
   try {
     const payload = originalNfce(doc.payload) ?? await rebuildLegacyNfce(session.companyId, doc, settings);
     const info = payload.NFe?.[0]?.infNFe;
-    const issuer = toFiscalConfig(settings).cnpj?.replace(/\D/g, "");
+    validarReenvio(payload);
+    const issuer = normalizeCnpj(toFiscalConfig(settings).cnpj);
     if (!issuer || info?.emit?.CNPJCPF !== issuer || !doc.accessKey || chaveDeAcesso(payload) !== doc.accessKey ||
         payload.NFe.length !== 1 || info.ide?.tpEmis !== 1 || info.ide.tpAmb !== (doc.environment === "producao" ? 1 : 2)) {
       throw new Error("Dados da emissão divergentes.");
@@ -507,7 +536,9 @@ export async function transmitContingency(session: { companyId: string }, docId?
       // Reenvia o XML assinado (mesma chave). O JSON guardado não serve: o jsonb do Postgres
       // reordena as chaves e a ordem dos grupos importa no XML da NF-e.
       if (!doc.xml) throw new Error("Nota de contingência sem o XML assinado.");
-      const r = readNfceResponse(await client.NFCE_TransmitirContingencia(await contingencyPayloadFromXml(doc.xml)));
+      const payload = await contingencyPayloadFromXml(doc.xml);
+      validarReenvio(payload);
+      const r = readNfceResponse(await client.NFCE_TransmitirContingencia(payload));
       const res = r.cStat ? resultadoReenvio(r.cStat, r.motivo) : null;
       if (res?.status === "pendente" || (res?.status === "autorizado" && !confirmed(r, doc.accessKey))) {
         update = { needsCheck: true, message: res.status === "pendente" ? res.mensagem : "Confira a chave e o protocolo na consulta pública. Resposta 100 incompleta ou divergente." };
@@ -610,7 +641,7 @@ export async function cancelDocument(
   }
   const settings = await getFiscalSettings(session.companyId);
   const { CODIGO_UF, dataHoraBrasilia, AMBIENTE } = await import("@/lib/fiscal/emissor");
-  const issuer = settings?.cnpj?.replace(/\D/g, "");
+  const issuer = normalizeCnpj(settings?.cnpj);
   const uf = CODIGO_UF[settings?.state?.toUpperCase() ?? ""];
   const key = doc.accessKey;
   if (!settings || settings.environment !== doc.environment || !issuer || !key || !/^\d{44}$/.test(key) ||

@@ -49,7 +49,7 @@ export interface ItemVenda {
   unidade: string;
   valorUnitarioCentavos: number;
   cfop?: string; // padrão 5102
-  /** CSOSN 102 = Simples Nacional sem crédito (caso comum) */
+  /** CSOSN 102 = sem crédito, 500 = ICMS cobrado anteriormente por ST ou antecipação */
   icmsSituacaoTributaria?: string;
   icmsOrigem?: number;
 }
@@ -66,6 +66,7 @@ export interface Venda {
   itens: ItemVenda[];
   pagamentos: Pagamento[];
   cpfConsumidor?: string;
+  cnpjConsumidor?: string;
   nomeConsumidor?: string;
   descontoCentavos?: number;
   dataEmissao?: Date;

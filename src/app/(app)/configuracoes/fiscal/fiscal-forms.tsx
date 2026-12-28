@@ -45,7 +45,7 @@ export function FiscalSettingsForm({ initial, hasCsc, isOwner }: { initial: Fisc
         <Field label="Razão social" name="legalName" error={e.legalName} className="md:col-span-4">
           <Input name="legalName" defaultValue={v("legalName")} />
         </Field>
-        <Field label="CNPJ" name="cnpj" error={e.cnpj} className="md:col-span-2">
+        <Field label="CNPJ" name="cnpj" error={e.cnpj} hint="CNPJ alfanumérico disponível somente em simulação." className="md:col-span-2">
           <Input name="cnpj" defaultValue={v("cnpj")} />
         </Field>
         <Field label="Nome fantasia" name="tradeName" error={e.tradeName} className="md:col-span-2">

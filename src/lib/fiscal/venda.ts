@@ -5,7 +5,8 @@
  * Venda mista (produto + serviço): os produtos vão numa NFC-e e os serviços numa NFS-e. O desconto
  * e os pagamentos da venda são divididos entre as duas notas proporcionalmente ao valor de cada parte.
  */
-import { onlyDigits, isValidCnpj, isValidCpf } from "../format";
+import { grupoCsosn, CSOSN_NAO_SUPORTADO } from "./csosn";
+import { normalizeCnpj, onlyDigits, isValidCnpj, isValidCpf } from "../format";
 import { ratearDesconto } from "./emissor";
 import {
   FormaPagamento,
@@ -83,7 +84,7 @@ const PAYMENT_CODES: Record<string, Pagamento["forma"]> = {
 
 export function emitenteFrom(c: FiscalConfig): Emitente {
   return {
-    cnpj: onlyDigits(c.cnpj),
+    cnpj: normalizeCnpj(c.cnpj),
     razaoSocial: c.legalName ?? undefined,
     nomeFantasia: c.tradeName ?? undefined,
     inscricaoEstadual: c.stateRegistration ?? undefined,
@@ -111,7 +112,8 @@ export function emitenteFrom(c: FiscalConfig): Emitente {
 export function fiscalProblems(c: FiscalConfig, kind: FiscalKindKey, now = new Date()): string[] {
   const p: string[] = [];
   const real = c.environment !== "simulacao";
-  if (!c.cnpj || !isValidCnpj(onlyDigits(c.cnpj))) p.push("CNPJ da empresa válido");
+  if (!c.cnpj || !isValidCnpj(c.cnpj)) p.push("CNPJ da empresa válido");
+  else if (real && /[A-Z]/.test(normalizeCnpj(c.cnpj))) p.push("usar simulação para CNPJ alfanumérico");
   if (!c.legalName) p.push("razão social");
   if (!c.cityIbge || !/^\d{7}$/.test(c.cityIbge)) p.push("código IBGE do município (7 dígitos)");
   if (real) {
@@ -119,6 +121,7 @@ export function fiscalProblems(c: FiscalConfig, kind: FiscalKindKey, now = new D
     else if (c.certValidTo && c.certValidTo < now) p.push("certificado A1 dentro da validade (o atual venceu)");
   }
   if (kind === "nfce") {
+    if (!grupoCsosn(c.defaultCsosn)) p.push("CSOSN padrão implementado (102 ou 500)");
     if (![1, 2, 4].includes(c.crt)) p.push("regime Simples Nacional ou MEI (regime normal ainda não é suportado)");
     if (!c.stateRegistration) p.push("inscrição estadual");
     if (!c.street || !c.district || !c.city) p.push("endereço completo (rua, bairro e cidade)");
@@ -225,19 +228,24 @@ export function saleToNfce(sale: FiscalSale, c: FiscalConfig): Venda | null {
     unidade: i.unit,
     valorUnitarioCentavos: i.unitPriceCents,
     cfop: i.cfop || c.defaultCfop,
-    icmsSituacaoTributaria: i.csosn || c.defaultCsosn,
+    icmsSituacaoTributaria: i.csosn ?? c.defaultCsosn,
     icmsOrigem: 0,
   }));
 
-  const doc = onlyDigits(sale.customer?.document);
+  for (const item of itens) {
+    if (!grupoCsosn(item.icmsSituacaoTributaria ?? "")) throw new Error(`${item.descricao}: ${CSOSN_NAO_SUPORTADO}`);
+  }
+  const doc = normalizeCnpj(sale.customer?.document);
   return {
     referencia: sale.id,
     emitente: emitenteFrom(c),
     itens,
     pagamentos,
     descontoCentavos: totals.product.discount,
-    cpfConsumidor: doc.length === 11 && isValidCpf(doc) ? doc : undefined,
-    nomeConsumidor: doc.length === 11 ? sale.customer?.name : undefined,
+    cpfConsumidor: /^\d{11}$/.test(doc) && isValidCpf(doc) ? doc : undefined,
+    // Preserva o contrato atual do caixa fora do laboratório (identificação por CPF).
+    cnpjConsumidor: c.environment === "simulacao" && isValidCnpj(doc) ? doc : undefined,
+    nomeConsumidor: doc.length === 11 || doc.length === 14 ? sale.customer?.name : undefined,
     dataEmissao: new Date(),
   };
 }
@@ -258,7 +266,7 @@ export function saleToNfse(sale: FiscalSale, c: FiscalConfig): Servico | null {
   if (codes.length > 1) {
     throw new Error("Os serviços desta venda têm códigos de tributação diferentes. Ajuste o cadastro para usar o mesmo código.");
   }
-  const doc = onlyDigits(sale.customer?.document);
+  const doc = normalizeCnpj(sale.customer?.document);
   const tomador = sale.customer
     ? {
         nome: sale.customer.name,
@@ -289,7 +297,7 @@ export function qrCodeFromXml(xml: string | null | undefined): string | null {
 
 /** Chave de acesso formatada em blocos de 4 (como no DANFE). */
 export function formatAccessKey(key: string | null | undefined): string {
-  return (key ?? "").replace(/\D/g, "").replace(/(\d{4})(?=\d)/g, "$1 ");
+  return (key ?? "").replace(/\s/g, "").replace(/([0-9A-Z]{4})(?=[0-9A-Z])/g, "$1 ");
 }
 
 export const FISCAL_ENV_LABELS: Record<FiscalEnv, string> = {

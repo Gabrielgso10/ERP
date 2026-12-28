@@ -1,5 +1,9 @@
+import { isValidCnpj } from "@/lib/format";
+import { customerSchema, productSchema } from "@/lib/validators";
+import { originalNfce, snapshotNfce } from "@/lib/fiscal/original";
+import { pedidoConsulta } from "@/lib/fiscal/consulta";
 import { describe, expect, it } from "vitest";
-import { chaveDeAcesso, classificarFalhaEnvio, contingencyRejection, dataHoraBrasilia, erroDeComunicacao, resultadoReenvio, montarDps, montarNfce, paraContingenciaOffline, ratearDesconto, validarJustificativa } from "@/lib/fiscal/emissor";
+import { digitoChave, chaveDeAcesso, classificarFalhaEnvio, contingencyRejection, dataHoraBrasilia, erroDeComunicacao, resultadoReenvio, montarDps, montarNfce, paraContingenciaOffline, ratearDesconto, validarJustificativa } from "@/lib/fiscal/emissor";
 import {
   allocatePayments,
   fiscalProblems,
@@ -277,5 +281,56 @@ describe("contingência off-line da NFC-e", () => {
     expect(key.slice(34, 35)).toBe("1");
     expect(key.slice(35, 43)).toBe("87654321");
     expect(chaveDeAcesso({})).toBeNull();
+  });
+});
+
+describe("CNPJ alfanumérico e CSOSN do Simples", () => {
+  const cnpj = "12ABC34501DE35";
+  const config = { ...CONFIG, environment: "simulacao" as const, cnpj: "12.ABC.345/01DE-35" };
+  const dados = { ambiente: "homologacao" as const, serie: "1", numero: 1, codigoNumerico: "12345678", dataEmissao: new Date("2026-12-10T15:00:00Z") };
+
+  it("preserva o exemplo da Receita, valida os dois DVs e mantém os cadastros legados", () => {
+    const form = { environment: "simulacao", crt: "1", simplesOption: "3", cnpj: config.cnpj, defaultCsosn: "500" };
+    expect(fiscalProblems(config, "nfce")).toEqual([]);
+    expect(fiscalProblems({ ...CONFIG, cnpj }, "nfce").join()).toContain("simulação");
+    expect(fiscalSettingsSchema.parse(form).cnpj).toBe(cnpj);
+    expect(customerSchema.shape.document.parse(config.cnpj.toLowerCase())).toBe(cnpj);
+    expect(customerSchema.shape.document.parse("529.982.247-25")).toBe("52998224725");
+    expect(customerSchema.shape.document.parse("11.222.333/0001-81")).toBe(CONFIG.cnpj);
+    for (const bad of ["12ABC34501DE45", "12ABC34501DE36", "12ABC34501DE3X", "12ABC34501DE35!"]) {
+      expect(isValidCnpj(bad)).toBe(false);
+      expect(fiscalSettingsSchema.safeParse({ ...form, cnpj: bad }).success).toBe(false);
+    }
+  });
+
+  it("preserva chave, emitente, destinatário, grupos e ordem no snapshot, sem inventar retenção", () => {
+    const venda = saleToNfce({ ...SALE, customer: { ...SALE.customer!, document: cnpj } }, config)!;
+    venda.itens[1].icmsSituacaoTributaria = "500";
+    const payload = montarNfce(venda, { ...dados, emitente: venda.emitente });
+    const original = originalNfce(snapshotNfce(payload))!;
+    expect(JSON.stringify(original)).toBe(JSON.stringify(payload));
+    const info = original.NFe[0].infNFe;
+    expect(info.emit.CNPJCPF).toBe(cnpj);
+    expect(info.dest.CNPJ).toBe(cnpj);
+    expect(info.det[0].imposto.ICMS).toEqual({ ICMSSN102: { orig: 0, CSOSN: 102 } });
+    expect(info.det[1].imposto.ICMS).toEqual({ ICMSSN500: { orig: 0, CSOSN: 500 } });
+    const key = "35261212ABC34501DE35650010000000011123456781";
+    expect(chaveDeAcesso(original)).toBe(key);
+    expect(formatAccessKey(key).replaceAll(" ", "")).toBe(key);
+    const doc = { tpAmb: "2" as const, cnpj, chNFe: key, protocoloAutorizacao: null, cancelamentoPendente: false };
+    expect(pedidoConsulta(doc)?.chNFe).toBe(key);
+    expect(pedidoConsulta({ ...doc, chNFe: key.slice(0, -1) + "0" })).toBeNull();
+    expect(digitoChave("A" + key.slice(1, -1))).toBe("");
+    expect(digitoChave(key.slice(0, 18) + "B" + key.slice(19, -1))).toBe("");
+    expect(saleToNfse({ ...SALE, customer: { ...SALE.customer!, document: cnpj } }, config)?.tomador?.cnpj).toBe(cnpj);
+  });
+
+  it.each(["900", "101", "050", "XYZ"])("recusa %s inclusive na montagem direta", (code) => {
+    expect(productSchema.shape.csosn.safeParse(code).success).toBe(false);
+    expect(fiscalSettingsSchema.shape.defaultCsosn.safeParse(code).success).toBe(false);
+    expect(() => saleToNfce({ ...SALE, items: [{ ...SALE.items[0], csosn: code }] }, config)).toThrow(/CSOSN/);
+    const venda = saleToNfce(SALE, config)!;
+    venda.itens[0].icmsSituacaoTributaria = code;
+    expect(() => montarNfce(venda, { ...dados, emitente: venda.emitente })).toThrow(/CSOSN/);
   });
 });

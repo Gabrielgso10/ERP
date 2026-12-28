@@ -1,3 +1,4 @@
+import { grupoCsosn, CSOSN_NAO_SUPORTADO } from "./fiscal/csosn";
 import { z } from "zod";
 import {
   isValidDocument,
@@ -116,7 +117,7 @@ export const productSchema = z.object({
       .nullable(),
   ),
   cfop: optText.pipe(z.string().regex(/^\d{4}$/, "CFOP tem 4 dígitos").nullable()),
-  csosn: optText.pipe(z.string().regex(/^\d{3}$/, "CSOSN tem 3 dígitos").nullable()),
+  csosn: optText.pipe(z.string().refine((code) => grupoCsosn(code) !== null, CSOSN_NAO_SUPORTADO).nullable()),
   /** Desmarcado = insumo (não aparece no PDV). */
   sellable: checkbox,
   active: checkbox,

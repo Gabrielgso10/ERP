@@ -1,3 +1,4 @@
+import { grupoCsosn, CSOSN_NAO_SUPORTADO } from "./csosn";
 import { z } from "zod";
 import { isValidCnpj, normalizeCnpj, onlyDigits } from "../format";
 
@@ -64,7 +65,7 @@ export const fiscalSettingsSchema = z.object({
     return n;
   }),
   defaultCfop: z.string().trim().regex(/^\d{4}$/, "CFOP tem 4 dígitos").default("5102"),
-  defaultCsosn: z.string().trim().regex(/^\d{3}$/, "CSOSN tem 3 dígitos").default("102"),
+  defaultCsosn: z.string().trim().refine((code) => grupoCsosn(code) !== null, CSOSN_NAO_SUPORTADO).default("102"),
   defaultNcm: digits(8, "NCM"),
   defaultServiceCode: digits(6, "Código de tributação nacional"),
 });

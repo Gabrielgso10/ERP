@@ -346,6 +346,55 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     },
   );
 
+  it("recusa CSOSN desconhecido e CNPJ alfa fora da simulação antes da reserva", async () => {
+    const { session, saleId } = await newSale();
+    const { cnpj, defaultCsosn } = CONFIG;
+    try {
+      CONFIG.defaultCsosn = "900";
+      await expect(emit.emitForSale(session, saleId, "nfce")).rejects.toThrow(/CSOSN/);
+      CONFIG.defaultCsosn = "500";
+      CONFIG.cnpj = "12ABC34501DE35";
+      await expect(emit.emitForSale(session, saleId, "nfce")).rejects.toThrow(/alfanumérico/);
+      expect(await docs(saleId)).toHaveLength(0);
+      expect(await db.select().from(schema.fiscalSequences).where(eq(schema.fiscalSequences.companyId, session.companyId))).toHaveLength(0);
+      settings.environment = "simulacao";
+      const doc = await emit.emitForSale(session, saleId, "nfce");
+      expect(doc.accessKey?.slice(6, 20)).toBe(CONFIG.cnpj);
+      expect(doc.number).toBe(1);
+      expect(calls).toHaveLength(0);
+    } finally {
+      Object.assign(CONFIG, { cnpj, defaultCsosn });
+    }
+  });
+
+  it("reenvia 500 original mesmo após mudança para 102 e bloqueia grupo legado incoerente", async () => {
+    const { defaultCsosn } = CONFIG;
+    try {
+      for (const legado of [false, true]) {
+        const { session, saleId } = await newSale();
+        CONFIG.defaultCsosn = "500";
+        autorizacao = fail("socket hang up");
+        const doc = await emit.emitForSale(session, saleId, "nfce");
+        const original = structuredClone(calls.at(-1)!);
+        const imposto = original.NFe[0].infNFe.det[0].imposto;
+        expect(imposto.ICMS).toEqual({ ICMSSN500: { orig: 0, CSOSN: 500 } });
+        if (legado) {
+          imposto.ICMS = { ICMSSN102: { orig: 0, CSOSN: 500 } };
+          await db.update(schema.fiscalDocuments).set({ payload: { nfceJsonV1: JSON.stringify(original) } }).where(eq(schema.fiscalDocuments.id, doc.id));
+        }
+        CONFIG.defaultCsosn = "102";
+        autorizacao = async (p) => answer("100", "Autorizado", p, { nProt: "135260000000555" });
+        const antes = calls.length;
+        const resultado = await emit.retryUncertain(session, doc.id);
+        expect(resultado.needsCheck).toBe(legado);
+        expect(calls.length).toBe(antes + (legado ? 0 : 1));
+        if (!legado) expect(calls.at(-1)).toEqual(original);
+      }
+    } finally {
+      CONFIG.defaultCsosn = defaultCsosn;
+    }
+  });
+
   it("preserva valores e ordem após mudança de cadastro, sem aceitar outra empresa", async () => {
     const { session, saleId } = await newSale();
     autorizacao = fail("socket hang up");
