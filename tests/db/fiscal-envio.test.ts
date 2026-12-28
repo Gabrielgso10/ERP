@@ -3,6 +3,7 @@
  * contingência com número novo e duas telas enviando ao mesmo tempo. Nada sai para a SEFAZ.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Agent } from "node:https";
 import { randomUUID } from "node:crypto";
 import { chaveDeAcesso, type Json } from "@/lib/fiscal/emissor";
 import type { FiscalConfig, FiscalSale } from "@/lib/fiscal/venda";
@@ -72,8 +73,26 @@ let autorizacao: Handler = async () => [];
 let cancelar: (p: Json) => Promise<Json> = async () => ({});
 let transmissao: Handler = async () => [];
 
+// No ensaio da guarda, usa-se o cliente da aplicação e simula-se apenas sua fronteira com o SDK.
+const sdk = vi.hoisted(() => ({
+  ambiente: vi.fn(),
+  agente: vi.fn(() => new Agent()),
+  autorizar: vi.fn(),
+  transmitir: vi.fn(),
+}));
+vi.mock("@nfewizard/nfce", () => ({
+  NFCEWizard: class {
+    NFE_LoadEnvironment = sdk.ambiente;
+    getEnvironment() { return { getHttpAgent: sdk.agente }; }
+    NFCE_Autorizacao = sdk.autorizar;
+    NFCE_TransmitirContingencia = sdk.transmitir;
+  },
+}));
+vi.mock("@/server/fiscal/crypto", () => ({ decrypt: () => Buffer.alloc(0), decryptText: () => "teste" }));
+vi.mock("@/server/fiscal/workdir", () => ({ workDir: () => "teste" }));
+
 vi.mock("@/server/fiscal/clients", () => ({
-  nfceClient: async () => ({
+  nfceClient: vi.fn(async () => ({
     NFCE_Autorizacao: async (p: Json) => {
       calls.push(p);
       const ide = p.NFe[0].infNFe.ide;
@@ -82,7 +101,7 @@ vi.mock("@/server/fiscal/clients", () => ({
     },
     NFCE_TransmitirContingencia: async (p: Json) => transmissao(p),
     NFCE_Cancelamento: (p: Json) => cancelar(p),
-  }),
+  })),
   contingencyPayloadFromXml: async (xml: string) => JSON.parse(xml),
   nfseClient: async () => ({}),
 }));
@@ -130,6 +149,29 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
       await db.delete(schema.sales).where(eq(schema.sales.companyId, id));
       await db.delete(schema.companies).where(eq(schema.companies.id, id));
     }
+  });
+
+  it.each([false, true])("guarda TLS bloqueia antes do envio, inclusive em contingência (offlineOnly=%s)", async (offlineOnly) => {
+    const clients = await import("@/server/fiscal/clients");
+    const real = await vi.importActual<typeof clients>("@/server/fiscal/clients");
+    const { session, saleId } = await newSale();
+    vi.clearAllMocks();
+    vi.mocked(clients.nfceClient).mockImplementationOnce((config) =>
+      real.nfceClient({ ...config, companyId: session.companyId, certEnc: "teste", certPasswordEnc: "teste", cscEnc: "teste", cscId: 1 }),
+    );
+
+    const doc = await emit.emitForSale(session, saleId, "nfce", { offlineOnly });
+    expect(sdk.ambiente).toHaveBeenCalledOnce();
+    expect(sdk.agente).toHaveBeenCalledOnce();
+    expect(sdk.autorizar).not.toHaveBeenCalled();
+    expect(sdk.transmitir).not.toHaveBeenCalled();
+    expect(clients.nfceClient).toHaveBeenCalledOnce();
+    expect(calls).toHaveLength(0);
+    expect(doc.message).toMatch(/^Não enviada: NFC-e bloqueada/);
+    expect(await docs(saleId)).toEqual([expect.objectContaining({
+      id: doc.id, status: "erro", message: doc.message, sendingUntil: null,
+      needsCheck: false, protocol: null, xml: null,
+    })]);
   });
 
   const motivo = "Venda registrada em duplicidade";

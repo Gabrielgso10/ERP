@@ -76,8 +76,10 @@ responsável pela instalação. A verificação ocorre ao carregar o cliente fis
 O mesmo cliente gera a contingência off-line, então ela também fica bloqueada. Essa falha local não
 indica indisponibilidade da SEFAZ e não esclarece o resultado de tentativas anteriores.
 
-Confira se a imagem contém as autoridades certificadoras adicionais do pacote fiscal e se a validação
-TLS está ativa. Corrija a instalação e execute `node scripts/smoke-tls-nfce.mjs` na raiz do projeto com as
+Confira o relógio do servidor e a cadeia instalada. A guarda exige ao menos uma autoridade adicional
+vigente em PEM. Autoridades vencidas ou futuras podem coexistir com ela no mesmo arquivo. O TLS
+ainda precisa validar a cadeia apresentada pelo servidor e o nome do host na conexão.
+Corrija a instalação e execute `node scripts/smoke-tls-nfce.mjs` na raiz do projeto com as
 dependências instaladas e OpenSSL disponível. O build Docker também executa o teste com certificados
 temporários e conexão local. Antes de tentar novamente, confira a situação da nota no ERP.
 Nunca desative a verificação TLS para liberar o caixa.
