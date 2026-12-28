@@ -86,7 +86,7 @@ O projeto foi montado para rodar sem mensalidade de terceiros:
   sem tarifa por nota. Ver `prototipos/fiscal` e `docs/emissao-fiscal-comparativo.md`.
   O único custo fiscal é do próprio cliente: o certificado digital A1 dele (~R$ 100 a 250/ano).
 - **Hospedagem**: servidor Always Free da Oracle Cloud com Docker (`docker-compose.prod.yml`), HTTPS grátis
-  com Caddy/Let's Encrypt e backup diário. Ver `docs/hospedagem-gratuita.md`.
+  com Caddy/Let's Encrypt e backup diário cifrado, enviado para fora do servidor. Ver `docs/hospedagem-gratuita.md` e `docs/backup.md`.
   Vercel Hobby não serve: o plano grátis proíbe uso comercial.
 
 ## Rodando localmente
