@@ -82,8 +82,10 @@ export async function inventoryAction(_prev: FormState, form: FormData): Promise
   });
   if (!counted) return { message: "Produto não encontrado.", values };
   refresh();
+  // Produto excluído por outra pessoa durante a contagem: o resto é salvo, mas quem contou precisa saber.
+  const missing = counts.length - counted;
   return {
     ok: true,
-    message: `Inventário salvo: ${counted} produto(s) contado(s), ${changed} com diferença ajustada. Veja em Movimentações.`,
+    message: `Inventário salvo: ${counted} produto(s) contado(s), ${changed} com diferença ajustada.${missing ? ` Atenção: ${missing} produto(s) não encontrado(s) ficaram de fora.` : ""} Veja em Movimentações.`,
   };
 }
