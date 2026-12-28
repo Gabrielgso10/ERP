@@ -131,8 +131,10 @@ test("conferência sem conexão: o PDV continua bloqueado até ter o desfecho", 
   await page.route("**/pdv", (route) => (isAction(route) && !isFinalize(route.request().postData() ?? "") ? route.abort("connectionreset") : route.continue()));
   await page.reload();
   await expect(page.getByText(/Sem conexão para conferir a venda anterior/)).toBeVisible({ timeout: 15_000 });
+  // O carrinho recuperado (já enviado) fica travado, e finalizar continua recusado até ter o desfecho.
   await page.getByRole("button", { name: /^Pão francês/ }).first().click();
-  await page.getByRole("button", { name: "+ Dinheiro" }).click();
+  await expect(page.getByText(/Aguarde a conferência da venda anterior/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "+ Dinheiro" })).toBeDisabled();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await expect(page.getByText(/Ainda não deu para saber se a venda anterior foi registrada/)).toBeVisible();
   expect(await pendingKeys(page)).toHaveLength(1);
@@ -141,6 +143,8 @@ test("conferência sem conexão: o PDV continua bloqueado até ter o desfecho", 
   await page.unroute("**/pdv");
   await page.getByRole("button", { name: "Conferir a venda anterior" }).click();
   await expect(page.getByText(/A venda nº 1, que tinha ficado sem resposta, foi registrada/)).toBeVisible();
+  // O carrinho era dessa venda: some em vez de ser cobrado de novo.
+  await expect(page.getByLabel("Quantidade de Pão francês")).toHaveCount(0);
   expect(await pendingKeys(page)).toEqual([]);
   expect(await salesInList(page)).toHaveLength(1);
 });

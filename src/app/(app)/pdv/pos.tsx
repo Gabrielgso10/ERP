@@ -75,6 +75,9 @@ type Draft = {
   hadCustomer: boolean;
   hadNotes: boolean;
   sentAs: string | null;
+  /** Chave de repetição deste carrinho, criada junto com ele: duas abas com o mesmo rascunho (aba duplicada)
+   *  mandam a mesma chave, e o servidor grava uma venda só. */
+  requestId: string | null;
 };
 const draftKey = (operator: string) => `erp.pdv.carrinho:${operator}`;
 function readDraft(operator: string): Draft | null {
@@ -252,6 +255,12 @@ export function Pos({
   const draftReady = useRef(false);
   /** Chave da tentativa enviada com o carrinho atual (vai junto no rascunho). */
   const sentAs = useRef<string | null>(null);
+  /** Chave de repetição do carrinho atual: nasce com o carrinho e só muda com venda nova ou chave descartada. */
+  const cartId = useRef<string | null>(null);
+  /** Indicadores (sem o conteúdo) de cliente e observação que se perderam ao recuperar o carrinho. */
+  const lost = useRef({ customer: false, notes: false });
+  /** Chave do carrinho recuperado que está sendo conferida: carrinho travado enquanto isso. */
+  const [checkingDraft, setCheckingDraft] = useState<string | null>(null);
 
   // O leitor e a busca por nome compartilham o prefixo de quantidade.
   const { qty: searchQty, term } = splitQuantity(search);
@@ -264,8 +273,12 @@ export function Pos({
   }, [catalog, term]);
 
   function add(item: CatalogItem, qty = "1") {
-    // A venda já foi enviada: o que entrasse agora sumiria junto com o carrinho.
+    // A venda já foi enviada (ou o carrinho recuperado está em conferência): o que entrasse agora sumiria junto.
     if (submitting.current) return errorBeep();
+    if (checkingDraft) {
+      errorBeep();
+      return setError("Aguarde a conferência da venda anterior antes de incluir itens.");
+    }
     setError(null);
     setCart((prev) => {
       const found = prev.find((l) => l.key === item.key);
@@ -380,6 +393,8 @@ export function Pos({
   function reset() {
     dropQueuedScans();
     sentAs.current = null;
+    cartId.current = null;
+    lost.current = { customer: false, notes: false };
     // Um "3*" esquecido na busca multiplicaria a primeira leitura da próxima venda.
     setSearch("");
     setLinked(null);
@@ -444,7 +459,7 @@ export function Pos({
       errorBeep();
       return setError("A venda anterior ficou sem resposta. Toque em “Conferir a venda anterior” antes de mudar ou começar outra venda.");
     }
-    send(uncertain ?? { key, requestId: newRequestId(), input });
+    send(uncertain ?? { key, requestId: (cartId.current ??= newRequestId()), input });
   }
 
   /** Confere a tentativa sem resposta: reenvia o mesmo pedido, com a mesma chave. */
@@ -488,7 +503,12 @@ export function Pos({
         if (r.state === "alheia") return;
         removePending(operator, requestId);
         if (r.state === "registrada") dropSentDraft(requestId);
-        else if (sentAs.current === requestId) sentAs.current = null;
+        else if (sentAs.current === requestId) {
+          // Descartada: esta chave não serve mais; o carrinho ganha outra para a venda refeita.
+          sentAs.current = null;
+          if (cartId.current === requestId) cartId.current = null;
+        }
+        setCheckingDraft((id) => (id === requestId ? null : id));
         const note =
           r.state === "descartada"
             ? { text: "Uma venda que tinha ficado sem resposta não chegou a ser registrada. Se for o caso, faça a venda de novo." }
@@ -530,6 +550,8 @@ export function Pos({
       setUncertain(null);
       removePending(operator, attempt.requestId);
       sentAs.current = null;
+      // Chave sem volta (descartada, ou venda dela cancelada): o carrinho ganha outra para uma venda refeita.
+      if (!res.ok && res.settled && cartId.current === attempt.requestId) cartId.current = null;
       if (!res.ok) return res.prices ? showNewPrices(res.prices) : setError(res.message);
       setDone(res);
       // Estoque novo e telas já visitadas são atualizados por trás, sem segurar o aviso de venda registrada.
@@ -543,7 +565,18 @@ export function Pos({
 
   function draftNow(): Draft | null {
     if (linked || done || (cart.length === 0 && payments.length === 0)) return null;
-    return { v: 1, cart, professionalId, discount, payments, hadCustomer: !!customer, hadNotes: !!notes.trim(), sentAs: sentAs.current };
+    cartId.current ??= newRequestId();
+    return {
+      v: 1,
+      cart,
+      professionalId,
+      discount,
+      payments,
+      hadCustomer: !!customer || lost.current.customer,
+      hadNotes: !!notes.trim() || lost.current.notes,
+      sentAs: sentAs.current,
+      requestId: cartId.current,
+    };
   }
   useEffect(() => {
     if (draftReady.current) writeDraft(operator, draftNow());
@@ -553,6 +586,8 @@ export function Pos({
   function dropSentDraft(requestId: string) {
     if (sentAs.current !== requestId) return;
     sentAs.current = null;
+    cartId.current = null;
+    lost.current = { customer: false, notes: false };
     setCart([]);
     setPayments([]);
     setDiscount("");
@@ -566,6 +601,8 @@ export function Pos({
     draftReady.current = true;
     if (!d || cart.length) return;
     sentAs.current = d.sentAs;
+    cartId.current = d.requestId ?? null;
+    lost.current = { customer: d.hadCustomer, notes: d.hadNotes };
     setCart(d.cart);
     setPayments(d.payments);
     setDiscount(d.discount);
@@ -576,7 +613,10 @@ export function Pos({
       { text: `O carrinho foi recuperado depois de recarregar a página.${missing ? ` Escolha de novo ${missing}.` : ""}` },
     ]);
     // Já tinha sido enviado e o desfecho não chegou a esta aba: confere antes de deixar cobrar de novo.
-    if (d.sentAs && !listPending(operator).some((p) => p.requestId === d.sentAs)) resolveOrphan(d.sentAs);
+    if (d.sentAs) {
+      setCheckingDraft(d.sentAs);
+      if (!listPending(operator).some((p) => p.requestId === d.sentAs)) resolveOrphan(d.sentAs);
+    }
   });
   useEffect(() => {
     const t = setTimeout(restoreDraft, 0);
@@ -828,6 +868,13 @@ export function Pos({
             </button>
           </div>
         )}
+        {checkingDraft && (
+          <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            Conferindo se a venda deste carrinho já foi registrada. Aguarde para mexer nele.
+          </p>
+        )}
+        {/* Carrinho recuperado que já tinha sido enviado: travado até saber se virou venda, para nada novo sumir junto. */}
+        <fieldset disabled={checkingDraft !== null} className="contents">
         <div ref={cartRef}>
           <h2 className="mb-2 font-semibold">Itens</h2>
           {cart.length === 0 ? (
@@ -995,6 +1042,7 @@ export function Pos({
             )}
           </dl>
         </div>
+        </fieldset>
 
         {recovered.map((note, i) => (
           <p key={i} role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">

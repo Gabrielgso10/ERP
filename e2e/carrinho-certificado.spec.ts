@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { openCashRegister, signup, uniqueEmail } from "./helpers";
+import { createMember, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
 
 async function startCart(page: Page, tag: string) {
   const email = uniqueEmail(tag);
@@ -23,6 +23,9 @@ test("F5 no meio da venda: o carrinho volta, sem guardar a observação", async 
   await page.fill("[name=notes]", "entregar na portaria");
   await page.reload();
   await expect(page.getByText(/O carrinho foi recuperado/)).toBeVisible();
+  await expect(page.getByText(/Escolha de novo a observação/)).toBeVisible();
+  // Um segundo F5 antes de preencher de novo ainda lembra que faltava a observação.
+  await page.reload();
   await expect(page.getByText(/Escolha de novo a observação/)).toBeVisible();
   await expect(page.getByLabel("Quantidade de Pão francês")).toHaveValue("3");
   await expect(page.locator("[name=notes]")).toHaveValue("");
@@ -54,6 +57,12 @@ test("carrinho enviado e registrado antes do F5 não volta para ser cobrado de n
   await page.unroute("**/pdv");
 
   await page.reload();
+  // Enquanto confere, o carrinho recuperado fica travado: nada novo entra para sumir depois.
+  await expect(page.getByText(/Conferindo se a venda deste carrinho já foi registrada/)).toBeVisible();
+  await expect(page.getByLabel("Quantidade de Pão francês")).toBeDisabled();
+  await page.getByRole("button", { name: /^Pão francês/ }).first().click();
+  await expect(page.getByText(/Aguarde a conferência da venda anterior/)).toBeVisible();
+  await expect(page.getByLabel("Quantidade de Pão francês")).toHaveValue("3");
   await expect(page.getByText(/A venda nº 1, que tinha ficado sem resposta, foi registrada/)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByLabel("Quantidade de Pão francês")).toHaveCount(0);
   expect(await salesInList(page)).toHaveLength(1);
@@ -80,6 +89,30 @@ test("carrinho enviado que não chegou volta depois do F5 e é vendido uma vez",
   expect(await salesInList(page)).toHaveLength(1);
 });
 
+test("aba duplicada com o mesmo carrinho: finalizar nas duas grava uma venda só", async ({ page, context }) => {
+  await startCart(page, "duplicada");
+  // Aba aberta a partir desta (herda o sessionStorage, como "duplicar aba").
+  const [copy] = await Promise.all([context.waitForEvent("page"), page.evaluate(() => window.open(location.href))]);
+  await copy.waitForLoadState();
+  await expect(copy.getByText(/O carrinho foi recuperado/)).toBeVisible();
+  await expect(copy.getByLabel("Quantidade de Pão francês")).toHaveValue("3");
+
+  await page.getByRole("button", { name: "Finalizar venda" }).click();
+  await expect(page.getByText("Venda nº 1 registrada")).toBeVisible();
+  await copy.getByRole("button", { name: "Finalizar venda" }).click();
+  await expect(copy.getByText("Venda nº 1 registrada")).toBeVisible();
+  await expect(copy.getByText(/já tinha sido gravada na tentativa anterior/)).toBeVisible();
+  expect(await salesInList(copy)).toHaveLength(1);
+
+  // Compra igual de propósito depois disso é outra venda.
+  await page.getByRole("button", { name: "Nova venda" }).click();
+  await page.getByRole("button", { name: /^Pão francês/ }).first().click();
+  await page.getByRole("button", { name: "+ Dinheiro" }).click();
+  await page.getByRole("button", { name: "Finalizar venda" }).click();
+  await expect(page.getByText("Venda nº 2 registrada")).toBeVisible();
+  expect(await salesInList(page)).toHaveLength(2);
+});
+
 test("painel avisa o vencimento do certificado", async ({ page }) => {
   const email = uniqueEmail("cert");
   await signup(page, { company: "Padaria Certificado", name: "Dono", email, segment: "padaria" });
@@ -103,6 +136,24 @@ test("painel avisa o vencimento do certificado", async ({ page }) => {
     await set(-2);
     await page.reload();
     await expect(page.getByRole("alert").filter({ hasText: /O certificado digital venceu em/ })).toBeVisible();
+
+    // Quem só consulta não recebe o aviso; quem vende recebe, com "avise o administrador".
+    const viewer = uniqueEmail("cert-consulta");
+    const seller = uniqueEmail("cert-caixa");
+    await createMember(page, { name: "Só Consulta", email: viewer }, "Consulta", ["consulta"]);
+    await createMember(page, { name: "Caixa", email: seller }, "Caixa", ["vender"]);
+    for (const [who, sees] of [[viewer, false], [seller, true]] as const) {
+      await logout(page);
+      await login(page, who, "provisoria1");
+      await page.waitForURL("**/trocar-senha");
+      await page.fill("[name=current]", "provisoria1");
+      await page.fill("[name=password]", PASSWORD);
+      await page.fill("[name=confirm]", PASSWORD);
+      await page.getByRole("button", { name: "Criar senha e entrar" }).click();
+      await page.waitForURL("**/painel");
+      await expect(page.getByText(/O certificado digital venceu em/)).toHaveCount(sees ? 1 : 0);
+      if (sees) await expect(page.getByText(/Avise o administrador/).first()).toBeVisible();
+    }
   } finally {
     await db.end();
   }

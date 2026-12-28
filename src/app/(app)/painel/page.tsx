@@ -145,7 +145,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const certWarning = certificateWarning(certRow?.validTo ?? null);
   // Quem troca o certificado vê desde 30 dias; quem só vende, só na reta final (ou vencido), para avisar.
   const canFixCert = can(session, "configuracoes");
-  const showCert = certWarning && (canFixCert || certWarning.level === "urgente" || certWarning.level === "vencido");
+  const showCert =
+    certWarning && (canFixCert || (can(session, "vender") && (certWarning.level === "urgente" || certWarning.level === "vencido")));
   const birthdays = upcomingBirthdays(withBirthday, today, 7);
   const from = company.tradeName ?? company.name;
   const [nCustomers, nProducts, nServices] = counts;

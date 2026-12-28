@@ -123,8 +123,8 @@ Se o PDV mostrar "Sem resposta do servidor", **não refaça a venda**: toque em 
 
 - A conferência é definitiva: se a venda não estava gravada, a tentativa é descartada e um pedido atrasado que chegue depois é recusado.
 - Ao abrir ou recarregar, a conferência de uma tentativa muito recente (menos de 8 segundos) espera completar esse tempo, porque ela pode ser de outra aba ainda enviando; tentativas mais antigas são conferidas na hora. Numa rede muito lenta, uma venda ainda a caminho pode ser descartada; o PDV avisa e a venda é refeita uma vez só.
-- Depois de recarregar, o carrinho da venda avulsa volta como estava (itens, quantidades, desconto e pagamentos, só naquela aba). Cliente e observação não ficam guardados no navegador e precisam ser escolhidos de novo; o PDV avisa. Se o carrinho recuperado já tinha sido enviado e a venda foi registrada, ele é descartado em vez de virar outra venda.
-- A recuperação depois de recarregar usa o armazenamento do navegador (só um código da tentativa, nada da venda). Em navegação anônima ou com armazenamento bloqueado, ela vale só enquanto a página estiver aberta.
+- Depois de recarregar, o carrinho da venda avulsa volta como estava (itens, quantidades, desconto e pagamentos, só naquela aba). Cliente e observação não ficam guardados no navegador e precisam ser escolhidos de novo; o PDV avisa. Se o carrinho recuperado já tinha sido enviado, ele fica travado até a conferência: se a venda foi registrada, ele é descartado em vez de virar outra venda. Uma aba duplicada leva o mesmo carrinho com o mesmo código, então finalizar nas duas grava uma venda só.
+- A conferência depois de recarregar usa o armazenamento do navegador só com o código de cada tentativa. O carrinho recuperado (item abaixo) fica guardado só naquela aba e some ao fechá-la. Em navegação anônima ou com armazenamento bloqueado, as duas coisas valem só enquanto a página estiver aberta.
 
 ## Certificado digital perto de vencer
 
