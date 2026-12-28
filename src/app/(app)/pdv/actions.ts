@@ -13,6 +13,8 @@ export type FinalizeResult =
       number: number;
       totalCents: number;
       changeCents: number;
+      /** A venda já tinha sido gravada numa tentativa anterior (a resposta se perdeu): nada novo foi gravado. */
+      replayed: boolean;
       /** Notas emitidas sozinhas (se a emissão automática estiver ligada). */
       fiscal: { kind: "nfce" | "nfse"; ok: boolean; message: string }[];
     }

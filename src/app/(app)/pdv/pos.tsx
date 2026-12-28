@@ -24,6 +24,16 @@ import { findByCode, readScan, splitQuantity } from "@/lib/scanner";
 import { loadReceipt } from "../vendas/receipt-action";
 import { finalizeSale, type FinalizeResult } from "./actions";
 
+/** UUID v4. `crypto.randomUUID` só existe em HTTPS ou localhost; na rede local por http usamos getRandomValues. */
+function newRequestId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 export type PosProduct = {
   id: string;
   name: string;
@@ -145,6 +155,11 @@ export function Pos({
   const cartRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const submitting = useRef(false);
+  /**
+   * Chave de repetição da venda. Fica a mesma enquanto o conteúdo não muda: se a resposta se perde na rede
+   * e o caixa finaliza de novo, o servidor devolve a venda já gravada em vez de gravar outra.
+   */
+  const attempt = useRef<{ key: string; id: string } | null>(null);
   const searchWaiting = useRef(false);
   // Leituras à espera da lista completa. A referência decide (vale já no próximo evento); o número é só para a tela.
   const queuedScans = useRef<{ code: string; qty: string }[]>([]);
@@ -289,6 +304,7 @@ export function Pos({
     setNotes("");
     setError(null);
     setDone(null);
+    attempt.current = null;
     printer.reset();
     focusPayment.current = null;
     // Depois de uma venda o campo de busca é montado de novo e já nasce com o cursor (autoFocus).
@@ -321,19 +337,33 @@ export function Pos({
     if (err) return setError(err);
     setError(null);
     submitting.current = true;
+    const input = {
+      items: cart.map((l) => ({ kind: l.kind, id: l.id, quantity: parseQuantity(l.qty)!, shownPriceCents: l.priceCents })),
+      customerId: customer?.id ?? null,
+      appointmentId: linked?.id ?? null,
+      professionalId: professionalId || null,
+      discountCents,
+      payments: paymentInputs,
+      notes,
+    };
+    const key = JSON.stringify(input);
+    if (attempt.current?.key !== key) attempt.current = { key, id: newRequestId() };
+    const requestId = attempt.current.id;
     start(async () => {
-      const res = await finalizeSale({
-        items: cart.map((l) => ({ kind: l.kind, id: l.id, quantity: parseQuantity(l.qty)!, shownPriceCents: l.priceCents })),
-        customerId: customer?.id ?? null,
-        appointmentId: linked?.id ?? null,
-        professionalId: professionalId || null,
-        discountCents,
-        payments: paymentInputs,
-        notes,
-      }).finally(() => {
+      let res: FinalizeResult;
+      try {
+        res = await finalizeSale({ ...input, requestId });
+      } catch {
+        // Sem resposta (rede caiu, servidor reiniciou): a venda pode ou não ter sido gravada. O carrinho fica,
+        // e finalizar de novo sem mudar nada usa a mesma chave, então não grava duas vezes.
+        errorBeep();
+        setError("Sem resposta do servidor: não dá para saber se a venda foi registrada. Confira a conexão e toque em Finalizar de novo, sem mudar nada. Se ela já tiver sido registrada, não será repetida.");
+        return;
+      } finally {
         submitting.current = false;
-      });
+      }
       if (!res.ok) return res.prices ? showNewPrices(res.prices) : setError(res.message);
+      attempt.current = null;
       setDone(res);
       // Estoque novo e telas já visitadas são atualizados por trás, sem segurar o aviso de venda registrada.
       router.refresh();
@@ -398,6 +428,9 @@ export function Pos({
             />
           </svg>
           <p className="text-sm text-slate-500">Venda nº {done.number} registrada</p>
+          {done.replayed && (
+            <p className="text-sm text-slate-500">Ela já tinha sido gravada na tentativa anterior. Nada foi lançado de novo.</p>
+          )}
           <p className="my-2 font-display text-4xl font-bold text-slate-900 tabular-nums">{formatMoney(done.totalCents)}</p>
           {done.changeCents > 0 && (
             <p className="mb-4 rounded-md bg-amber-50 px-3 py-3 text-2xl font-bold text-amber-900 tabular-nums">

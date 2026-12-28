@@ -33,9 +33,17 @@ export async function createSale(session: SessionPayload, raw: SaleInput) {
   try {
     return await createSaleTx(session, raw);
   } catch (err) {
+    // Duas tentativas com a mesma chave sem caixa travado: a segunda esbarra no índice e relê a primeira.
+    if (isRequestConflict(err)) return createSaleTx(session, raw);
     if (err instanceof AgendaError) throw new SaleError(err.message);
     throw err;
   }
+}
+
+function isRequestConflict(err: unknown) {
+  const e = (err as { cause?: unknown })?.cause ?? err;
+  const pg = e as { code?: string; constraint_name?: string; constraint?: string };
+  return pg?.code === "23505" && (pg.constraint_name ?? pg.constraint) === "sales_company_request_uq";
 }
 
 async function createSaleTx(session: SessionPayload, raw: SaleInput) {
@@ -46,11 +54,24 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
 
   return db.transaction(async (tx) => {
     // Trava o caixa aberto: serializa as vendas da empresa (numeração e baixa de estoque).
+    // A repetição é conferida depois da trava, para duas tentativas simultâneas não passarem juntas.
     const [register] = await tx
       .select({ id: schema.cashRegisters.id })
       .from(schema.cashRegisters)
       .where(and(eq(schema.cashRegisters.companyId, companyId), eq(schema.cashRegisters.status, "open")))
       .for("update");
+    if (input.requestId) {
+      // Mesma tentativa de novo (a resposta se perdeu na rede): devolve a venda gravada, sem gravar outra.
+      const [same] = await tx
+        .select({ id: s.id, number: s.number, totalCents: s.totalCents, changeCents: s.changeCents, userId: s.userId })
+        .from(s)
+        .where(and(eq(s.companyId, companyId), eq(s.requestId, input.requestId)))
+        .limit(1);
+      if (same) {
+        if (same.userId !== session.userId) throw new SaleError("Esta tentativa de venda pertence a outra pessoa. Atualize a página.");
+        return { id: same.id, number: same.number, totalCents: same.totalCents, changeCents: same.changeCents, replayed: true };
+      }
+    }
     if (!register) throw new SaleError("Abra o caixa antes de vender.");
 
     if (input.customerId) {
@@ -167,6 +188,7 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
         totalCents,
         changeCents,
         notes: input.notes,
+        requestId: input.requestId,
       })
       .returning({ id: s.id, number: s.number });
 
@@ -200,7 +222,7 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
 
     await moveStock(tx, companyId, session.userId, sale.id, lines, -1, "venda");
 
-    return { id: sale.id, number: sale.number, totalCents, changeCents };
+    return { id: sale.id, number: sale.number, totalCents, changeCents, replayed: false };
   });
 }
 

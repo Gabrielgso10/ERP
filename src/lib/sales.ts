@@ -130,6 +130,8 @@ export const saleInputSchema = z.object({
   /** Profissional que atendeu (opcional; vindo da agenda, o servidor usa o do agendamento). */
   professionalId: uuid.nullable().optional().transform((v) => v ?? null),
   discountCents: cents("Desconto").default(0),
+  /** Chave de repetição gerada pelo PDV: a mesma chave nunca grava duas vendas. */
+  requestId: uuid.nullable().optional().transform((v) => v ?? null),
   payments: z
     .array(
       z.object({

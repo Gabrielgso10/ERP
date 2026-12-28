@@ -371,10 +371,16 @@ export const sales = pgTable(
     canceledAt: timestamp("canceled_at", { withTimezone: true }),
     canceledBy: uuid("canceled_by").references(() => users.id, { onDelete: "set null" }),
     cancelReason: text("cancel_reason"),
+    /**
+     * Chave que o PDV gera para cada tentativa de finalizar. Se a conexão cai depois de gravar e o caixa
+     * tenta de novo, a mesma chave devolve a venda que já existe, em vez de gravar outra.
+     */
+    requestId: uuid("request_id"),
     ...timestamps,
   },
   (t) => [
     uniqueIndex("sales_company_number_uq").on(t.companyId, t.number),
+    uniqueIndex("sales_company_request_uq").on(t.companyId, t.requestId).where(sql`request_id is not null`),
     index("sales_company_created_idx").on(t.companyId, t.createdAt),
     index("sales_register_idx").on(t.cashRegisterId),
     index("sales_professional_idx").on(t.companyId, t.professionalId),
