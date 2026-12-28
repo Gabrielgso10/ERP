@@ -71,6 +71,17 @@ Se qualquer item estiver aberto, a empresa continua em Simulação ou Homologaç
 
 ### Falhas no envio e contingência off-line da NFC-e
 
+**Se aparecer “NFC-e bloqueada” por falha na cadeia de confiança TLS**, interrompa a tentativa e avise o
+responsável pela instalação. A verificação ocorre ao carregar o cliente fiscal, antes de qualquer envio.
+O mesmo cliente gera a contingência off-line, então ela também fica bloqueada. Essa falha local não
+indica indisponibilidade da SEFAZ e não esclarece o resultado de tentativas anteriores.
+
+Confira se a imagem contém as autoridades certificadoras adicionais do pacote fiscal e se a validação
+TLS está ativa. Corrija a instalação e execute `node scripts/smoke-tls-nfce.mjs` na raiz do projeto com as
+dependências instaladas e OpenSSL disponível. O build Docker também executa o teste com certificados
+temporários e conexão local. Antes de tentar novamente, confira a situação da nota no ERP.
+Nunca desative a verificação TLS para liberar o caixa.
+
 O que acontece depende de a SEFAZ ter recebido ou não a nota (`classificarFalhaEnvio`):
 
 | Falha | Exemplo | O que o sistema faz |
