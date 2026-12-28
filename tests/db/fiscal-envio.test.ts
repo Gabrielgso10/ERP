@@ -83,11 +83,7 @@ vi.mock("@/server/fiscal/clients", () => ({
     NFCE_TransmitirContingencia: async (p: Json) => transmissao(p),
     NFCE_Cancelamento: (p: Json) => cancelar(p),
   }),
-  contingencyPayloadFromXml: async (xml: string) => {
-    if (!xml.startsWith("<")) return JSON.parse(xml);
-    const real = await vi.importActual<typeof import("@/server/fiscal/clients")>("@/server/fiscal/clients");
-    return real.contingencyPayloadFromXml(xml);
-  },
+  contingencyPayloadFromXml: async (xml: string) => JSON.parse(xml),
   nfseClient: async () => ({}),
 }));
 
@@ -412,7 +408,10 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
       enviados.push(p);
       return answer("100", "Autorizado", p, { nProt: "135260000000002" });
     };
-    const resumo = await emit.transmitContingency(session, doc.id);
+    const clients = await import("@/server/fiscal/clients");
+    const real = await vi.importActual<typeof clients>("@/server/fiscal/clients");
+    const parser = vi.spyOn(clients, "contingencyPayloadFromXml").mockImplementation(real.contingencyPayloadFromXml);
+    const resumo = await emit.transmitContingency(session, doc.id).finally(() => parser.mockRestore());
     expect(enviados).toHaveLength(valido ? 1 : 0);
     const [final] = await docs(saleId);
     expect(final.accessKey).toBe(doc.accessKey);
