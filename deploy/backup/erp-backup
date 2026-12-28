@@ -41,8 +41,9 @@ ao_sair() {
   [ -z "${tmp:-}" ] || { rm -rf "$tmp"; apagar_base; }
   [ $codigo = 0 ] && return
   # Cada nova tentativa do mesmo dia guarda só uma cópia local, para não encher o disco se o destino ficar fora do ar.
-  if [ -e "$BACKUP_DIR/$nome.tar" ] && [ "$(find "$BACKUP_DIR" -maxdepth 1 -name "${nome%-*}-*.tar" | wc -l)" -gt 1 ]; then
-    rm -f "$BACKUP_DIR/$nome.tar"
+  # "publicada" só é preenchida depois que esta tentativa criou o arquivo.
+  if [ -n "${publicada:-}" ] && [ "$(find "$BACKUP_DIR" -maxdepth 1 -name "${nome%-*}-*.tar" | wc -l)" -gt 1 ]; then
+    rm -f "$publicada"
   fi
   msg "BACKUP FALHOU na etapa: $etapa" >&2
   avisar /fail "Backup do ERP falhou na etapa: $etapa"
@@ -50,7 +51,6 @@ ao_sair() {
 
 agora() {
   etapa="conferir a configuração"
-  nome=erp-$(date +%Y%m%d-%H%M%S)
   trap ao_sair EXIT
   . "$LIB/comum.sh"
   local pub=${BACKUP_CHAVE_PUBLICA:-} banco=${PGDATABASE:-erp}
@@ -65,6 +65,8 @@ agora() {
   limpar_pastas "$BACKUP_DIR"
   tmp=$(criar_pasta "$BACKUP_DIR")
   mkdir "$tmp/pacote"
+  nome=erp-$(date +%Y%m%d-%H%M%S)
+  [ ! -e "$BACKUP_DIR/$nome.tar" ] || erro "já existe uma cópia com o nome $nome"
 
   etapa="ler o banco"
   # Uma base zerada não pode virar "a cópia mais recente" e encobrir as boas.
@@ -89,7 +91,9 @@ agora() {
   tar -cf "$tmp/$nome.tar" -C "$tmp/pacote" SHA256SUMS contagens.txt fiscal.tgz banco.dump
 
   etapa="guardar a cópia no servidor"
-  mv "$tmp/$nome.tar" "$BACKUP_DIR/$nome.tar"
+  # O "ln" nunca sobrescreve; o --immutable, no envio, também não.
+  ln "$tmp/$nome.tar" "$BACKUP_DIR/$nome.tar"
+  publicada=$BACKUP_DIR/$nome.tar
 
   local resumo
   if [ -n "$BACKUP_DESTINO" ]; then
@@ -97,7 +101,7 @@ agora() {
     age -r "$pub" -o "$tmp/$nome.tar.age" "$BACKUP_DIR/$nome.tar"
 
     etapa="enviar a cópia para fora do servidor"
-    rclone copyto "$tmp/$nome.tar.age" "$BACKUP_DESTINO/$nome.tar.age"
+    rclone copyto --immutable "$tmp/$nome.tar.age" "$BACKUP_DESTINO/$nome.tar.age"
 
     etapa="conferir a cópia que está fora do servidor"
     # Baixa de volta e compara: é a cópia de lá que vai ser usada se o servidor se perder.

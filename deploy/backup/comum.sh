@@ -11,13 +11,19 @@ sql() { psql -X -qAt -v ON_ERROR_STOP=1 -d "$1"; }
 # origem com nome parecido fica intacto. O que uma execução interrompida deixou sai na próxima (sob a trava).
 MARCA_NOSSA="temporária do erp-backup"
 criar_base() {
-  base_tmp=erp_tmp_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
-  sql postgres <<< "create database $base_tmp template template0"
-  sql postgres <<< "comment on database $base_tmp is '$MARCA_NOSSA'"
+  local b
+  b=erp_tmp_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+  # Se o nome já existir, o "create" falha e a execução para sem ter assumido a base.
+  sql postgres <<< "create database $b template template0"
+  sql postgres <<< "comment on database $b is '$MARCA_NOSSA'"
+  base_tmp=$b
+}
+bases_nossas() {
+  sql postgres <<< "select datname from pg_database where datname ~ '^erp_tmp_[0-9a-f]{16}\$' and shobj_description(oid, 'pg_database') = '$MARCA_NOSSA'"
 }
 apagar_base() {
   [ -n "${base_tmp:-}" ] || return 0
-  dropdb --if-exists --force "$base_tmp" 2>/dev/null || true
+  if bases_nossas 2>/dev/null | grep -qx "$base_tmp"; then dropdb --if-exists --force "$base_tmp" 2>/dev/null || true; fi
   base_tmp=
 }
 criar_pasta() {
@@ -34,9 +40,7 @@ limpar_pastas() {
 }
 limpar_bases() {
   local b
-  for b in $(sql postgres <<< "select datname from pg_database where datname ~ '^erp_tmp_[0-9a-f]{16}\$' and shobj_description(oid, 'pg_database') = '$MARCA_NOSSA'"); do
-    dropdb --if-exists --force "$b"
-  done
+  for b in $(bases_nossas); do dropdb --if-exists --force "$b"; done
 }
 
 # Destino externo: um bucket do Backblaze B2 ou, em BACKUP_DESTINO, qualquer destino do rclone (ou uma pasta).

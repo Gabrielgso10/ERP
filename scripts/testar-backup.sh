@@ -119,6 +119,33 @@ recusa env BACKUP_CHAVE_PUBLICA= erp-backup agora; diz "BACKUP_CHAVE_PUBLICA"
 recusa env BACKUP_B2_KEY=x BACKUP_DESTINO= erp-backup agora; diz "BACKUP_B2_BUCKET"
 ok "configuração errada é recusada, sem mostrar a chave"
 
+# Colisões forçadas: o sorteio e o relógio devolvem um nome que já é de outro.
+mkdir "$t/colide"
+alheia=erp_tmp_0000000000000000
+printf '#!/bin/sh\necho 0000000000000000\n' > "$t/colide/od"; chmod +x "$t/colide/od"
+createdb $alheia; sql $alheia <<< "create table sentinela (n int); insert into sentinela values (7)"
+recusa env PATH="$t/colide:$PATH" erp-backup agora; diz "testar a restauração"
+[ "$(sql $alheia <<< 'select n from sentinela')" = 7 ] || falha "a cópia apagou a base alheia de mesmo nome"
+passa erp-backup agora
+recusa env PATH="$t/colide:$PATH" erp-restaurar ensaio < "$t/chave"
+[ "$(sql $alheia <<< 'select n from sentinela')" = 7 ] || falha "o ensaio apagou a base alheia de mesmo nome"
+dropdb $alheia; rm "$t/colide/od"
+real_date=$(command -v date)
+printf '#!/bin/sh\ncase "$1" in +%%Y%%m%%d-*) echo 20300101-030000;; *) exec %s "$@";; esac\n' "$real_date" > "$t/colide/date"; chmod +x "$t/colide/date"
+echo boa > "$t/backups/erp-20300101-030000.tar"; echo outra > "$t/backups/erp-20300101-020000.tar"
+marca=$(cat "$t/backups/.ultimo-ok"); n_fora=$(fora)
+recusa env PATH="$t/colide:$PATH" erp-backup agora; diz "já existe uma cópia"
+[ "$(cat "$t/backups/erp-20300101-030000.tar")" = boa ] && [ "$(cat "$t/backups/erp-20300101-020000.tar")" = outra ] || falha "mexeu na cópia local anterior"
+rm "$t/backups/erp-20300101-030000.tar"
+echo boa > "$t/fora/erp-20300101-030000.tar.age"
+recusa env PATH="$t/colide:$PATH" erp-backup agora; diz "enviar a cópia"
+[ "$(cat "$t/fora/erp-20300101-030000.tar.age")" = boa ] || falha "sobrescreveu a cópia externa anterior"
+[ ! -e "$t/backups/erp-20300101-030000.tar" ] && [ -e "$t/backups/erp-20300101-020000.tar" ] || falha "a limpeza deveria tirar só a cópia desta tentativa"
+[ "$(cat "$t/backups/.ultimo-ok")" = "$marca" ] && [ "$(fora)" = "$((n_fora + 1))" ] || falha "a falha mudou a marca do último sucesso"
+rm "$t/backups/erp-20300101-020000.tar" "$t/fora/erp-20300101-030000.tar.age" "$t/backups/.ultimo-ok"
+sentinelas "colisão"
+ok "nome repetido nunca apaga nem sobrescreve base ou cópia que já existia"
+
 com_gancho 'exit 1'
 recusa env PATH="$t/gancho:$PATH" erp-backup agora; diz "testar a restauração"
 sentinelas "cópia com falha"
