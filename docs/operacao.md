@@ -9,6 +9,7 @@ Guia rápido para quem cuida do servidor. A instalação do zero está em `docs/
 | `POSTGRES_PASSWORD` | Senha do banco |
 | `AUTH_SECRET` | Assina os cookies de login. Trocar desconecta todo mundo (não perde dados). |
 | `FISCAL_SECRET` | Cifra certificados A1 e CSC. **Não troque** depois de os clientes enviarem certificados. |
+| `BACKUP_*` | Cópia fora do servidor e aviso de falha (`docs/backup.md`) |
 | `DOMINIO` | Domínio do HTTPS (Caddy + Let's Encrypt) |
 
 Guarde as três chaves num gerenciador de senhas. Sem o `FISCAL_SECRET`, um backup restaurado não abre os certificados
@@ -27,21 +28,15 @@ executou.
    ```bash
    docker compose -f docker-compose.prod.yml stop app
    ```
-4. **Backup imediato**, além do diário. Descubra o volume real montado em `/app/data/fiscal` (não presuma o nome:
-   um nome errado faz o Docker criar um volume vazio e o `tar` sai "válido" sem nada dentro):
+4. **Backup imediato**, além do diário (banco e arquivos fiscais, testado e enviado para fora do servidor):
    ```bash
-   APP=$(docker compose -f docker-compose.prod.yml ps -aq app)
-   VOL=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/data/fiscal"}}{{.Name}}{{end}}{{end}}' "$APP")
-   test -n "$VOL" && docker volume inspect "$VOL" >/dev/null || { echo "volume fiscal não encontrado"; exit 1; }
-   docker compose -f docker-compose.prod.yml exec -T db pg_dump -U erp -d erp -Fc > backups/antes-SHA.dump
-   docker run --rm -v "$VOL":/d:ro -v "$PWD/backups":/b alpine tar czf /b/fiscal-antes-SHA.tgz -C /d .
-   pg_restore --list backups/antes-SHA.dump > /dev/null && tar tzf backups/fiscal-antes-SHA.tgz | head
-   sha256sum backups/antes-SHA.dump backups/fiscal-antes-SHA.tgz > backups/antes-SHA.sha256
+   docker compose -f docker-compose.prod.yml exec backup erp-backup agora
    ```
-   O `tar tzf` deve listar as pastas das empresas (`autorizados`, `retornos`) se já houve envio real.
-   Confirme que as três chaves do `.env` (`POSTGRES_PASSWORD`, `AUTH_SECRET`, `FISCAL_SECRET`) estão no gerenciador
-   de senhas. Copie os três arquivos para fora do servidor. Na primeira atualização com dados reais, faça antes o
-   ensaio de "Recuperação de uma cópia autorizada" com esse backup.
+   Só continue se terminar com "enviada e conferida". Confirme que as chaves do `.env` (`POSTGRES_PASSWORD`,
+   `AUTH_SECRET`, `FISCAL_SECRET`) e a chave secreta das cópias estão no gerenciador de senhas. Na primeira atualização
+   com dados reais, rode antes o ensaio de restauração (`docs/backup.md`).
+   Se a instalação ainda usa o serviço de backup antigo (só `.dump`), esse comando não existe: antes de tudo, siga
+   "Primeira troca para o backup novo", em "Backup e restauração".
 5. **Atualizar:**
    ```bash
    cd ERP && git fetch && git checkout SHA
@@ -58,7 +53,7 @@ executou.
      faturamento do dia: desative esses usuários antes de reverter; antes da 0016, sangria desfeita volta a contar no esperado da gaveta; antes da 0015, o relatório perde a
      comissão gravada na venda; antes da 0013, cancelamento fiscal pendente é ignorado; antes da 0012, nota
      "a conferir" é ignorada e pode sair outro número para a mesma venda.
-   - **Nunca** restaure o backup por cima da base em uso. Restaure numa base nova (veja "Recuperação"), confira e só
+   - **Nunca** restaure o backup por cima da base em uso. Restaure numa base nova (`restaurar ensaio`, em `docs/backup.md`), confira e só
      então planeje a troca, sabendo que apaga o que foi gravado depois do backup.
 
 Migrações atuais: `drizzle/0000` a `drizzle/0021` (0021: funções da empresa, aditiva; 0020: índices, aditiva; 0019: código de recuperação e histórico de senha; 0016: desfazer sangria/suprimento, aditiva; 0017: tema de cores e logo da empresa, aditiva; 0018: acessos por usuário, aditiva). Ao acrescentar uma, atualize esta lista e diga se é só aditiva.
@@ -72,7 +67,18 @@ Migrações atuais: `drizzle/0000` a `drizzle/0021` (0021: funções da empresa,
 
 ## Backup e restauração
 
-O serviço `backup` grava um `pg_dump` por dia em `./backups` (guarda 14 dias). Copie a pasta para fora do servidor.
+O serviço `backup` copia o banco e os arquivos fiscais todo dia, testa a restauração, guarda 14 dias em `./backups` e envia
+uma cópia cifrada para fora do servidor, com aviso se falhar. Configuração, ensaio mensal e recuperação em servidor novo:
+**`docs/backup.md`**.
+
+### Primeira troca para o backup novo
+
+Os arquivos `erp-*.dump` antigos continuam em `./backups` e saem sozinhos depois de 14 dias. Com o código novo já baixado,
+troque só esse serviço, com o app ligado, e siga `docs/backup.md`:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build --no-deps backup
+```
 
 ### Ensaio local com dados fictícios
 
@@ -100,7 +106,9 @@ Exija a mensagem de sucesso e código de saída zero. O contêiner é removido a
 O ensaio não acessa a pilha do Compose nem valida arquivos de backup existentes, o histórico
 do migrador, certificados, chaves ou o volume fiscal.
 
-### Recuperação de uma cópia autorizada
+### Recuperação manual de um arquivo `.dump`
+
+Para cópias antigas (`.dump`). As novas usam `restaurar ensaio` e `restaurar definitivo` (`docs/backup.md`).
 
 Use uma instância de teste isolada e uma base de destino vazia, com o papel `erp` e versão
 compatível. Confirme o servidor e o destino antes de executar. Nunca aponte o ensaio para a

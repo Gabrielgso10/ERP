@@ -1,0 +1,85 @@
+#!/bin/bash
+# Restauração do backup do ERP.
+#   erp-restaurar listar              mostra as cópias que existem fora do servidor
+#   erp-restaurar ensaio [arquivo]    restaura numa base descartável, confere e apaga (não toca na base em uso)
+#   erp-restaurar definitivo [arquivo]   restaura num servidor novo; recusa se já houver dados
+# Sem [arquivo], usa a cópia externa mais recente. Um nome terminado em .tar usa a cópia local de ./backups.
+# A chave secreta é pedida na hora e não fica gravada.
+set -Eeuo pipefail
+. "${ERP_BACKUP_LIB:-/usr/local/lib/erp-backup}/comum.sh"
+
+ler_chave() {
+  if [ -t 0 ]; then
+    read -rsp "Cole a chave secreta (AGE-SECRET-KEY-...) e tecle Enter: " chave; echo
+  else
+    chave=$(grep -m1 '^AGE-SECRET-KEY-' || true)
+  fi
+  [[ $chave == AGE-SECRET-KEY-* ]] || erro "chave secreta não informada"
+}
+
+ao_sair() {
+  rm -rf "${tmp:-}"
+  [ "$modo" != ensaio ] || apagar_base erp_ensaio || true
+}
+
+abrir_pacote() {
+  local arquivo=$1
+  case $arquivo in
+    *.tar) cp "$BACKUP_DIR/$(basename "$arquivo")" "$tmp/pacote.tar" ;;
+    *)
+      [ -n "$BACKUP_DESTINO" ] || erro "destino externo não configurado no .env"
+      if [ -z "$arquivo" ]; then
+        arquivo=$(listar_externas | tail -n 1)
+        [ -n "$arquivo" ] || erro "nenhuma cópia encontrada fora do servidor"
+      fi
+      ler_chave
+      msg "Baixando $arquivo"
+      rclone copyto "$BACKUP_DESTINO/$arquivo" "$tmp/pacote.age"
+      age -d -i <(echo "$chave") -o "$tmp/pacote.tar" "$tmp/pacote.age" || erro "não abriu: chave errada ou arquivo danificado"
+      chave= ;;
+  esac
+  mkdir "$tmp/p"
+  tar -xf "$tmp/pacote.tar" -C "$tmp/p"
+  (cd "$tmp/p" && sha256sum -c SHA256SUMS > /dev/null) || erro "o conteúdo da cópia está danificado"
+  msg "Cópia aberta e íntegra: $(basename "$arquivo")"
+}
+
+conferir() {
+  diff "$tmp/p/contagens.txt" <(contagens "$1") || erro "a base restaurada não bate com a cópia"
+  sql "$1" <<'SQL'
+select format('Conferido: %s empresas, %s vendas, última venda em %s.', (select count(*) from companies), count(*),
+  coalesce(to_char(max(created_at) at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI'), '(nenhuma)')) from sales;
+SQL
+}
+
+modo=${1:-}
+case $modo in
+  listar)
+    [ -n "$BACKUP_DESTINO" ] || erro "destino externo não configurado no .env"
+    listar_externas ;;
+  ensaio | definitivo)
+    SECONDS=0
+    base=${PGDATABASE:-erp}
+    if [ "$modo" = definitivo ]; then
+      [ "$(contagens "$base" | wc -l)" = 0 ] || erro "a base $base já tem dados. Restaure num servidor novo, antes de ligar o app."
+      [ -z "$(ls -A "$FISCAL_DIR")" ] || erro "a pasta de arquivos fiscais não está vazia"
+    fi
+    travar 5
+    trap ao_sair EXIT
+    tmp=$(mktemp -d "$BACKUP_DIR/.tmp-XXXXXX")
+    abrir_pacote "${2:-}"
+    if [ "$modo" = ensaio ]; then
+      base=erp_ensaio
+      apagar_base $base
+      createdb -T template0 $base
+    fi
+    restaurar_banco "$base" "$tmp/p/banco.dump"
+    conferir "$base"
+    if [ "$modo" = definitivo ]; then
+      tar -xzpf "$tmp/p/fiscal.tgz" -C "$FISCAL_DIR"
+    else
+      tar -tzf "$tmp/p/fiscal.tgz" > "$tmp/fiscal.lista"
+    fi
+    msg "$([ "$modo" = ensaio ] && echo 'Ensaio OK, base descartável apagada' || echo 'Restauração concluída'), em ${SECONDS}s." ;;
+  *) sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac

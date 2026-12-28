@@ -1,0 +1,122 @@
+#!/bin/bash
+# Cópia de segurança do ERP: banco + arquivos fiscais, num pacote só.
+#   erp-backup servico   fica rodando e faz a cópia todo dia (é o que o Compose usa)
+#   erp-backup agora     faz uma cópia já (ex.: antes de atualizar)
+#   erp-backup chave     cria o par de chaves da cópia externa
+#   erp-backup vencido   sai com 0 se já está na hora da próxima cópia
+set -Eeuo pipefail
+LIB=${ERP_BACKUP_LIB:-/usr/local/lib/erp-backup}
+MARCA=${BACKUP_DIR:-/backups}/.ultimo-ok
+
+# Aviso fora do servidor (Healthchecks.io ou compatível). Só vai o nome da etapa: nada de dados dos clientes.
+# Se o servidor inteiro cair, o aviso vem de lá: o serviço estranha a falta da mensagem diária.
+avisar() {
+  [ -n "${BACKUP_AVISO_URL:-}" ] || return 0
+  wget -q -T 20 -O /dev/null --post-data "$2" "${BACKUP_AVISO_URL%/}$1" || echo "Não consegui enviar o aviso." >&2
+}
+
+vencido() {
+  [ -s "$MARCA" ] || return 0
+  local agora=$1 ultimo hora
+  ultimo=$(cat "$MARCA")
+  [ $((agora - ultimo)) -lt 93600 ] || return 0 # mais de 26 horas: atrasada, não espera o horário
+  hora=$(date -d "@$agora" +%H)
+  [ "$(date -d "@$agora" +%Y%m%d)" != "$(date -d "@$ultimo" +%Y%m%d)" ] && [ "$((10#$hora))" -ge "$((10#${BACKUP_HORA:-3}))" ]
+}
+
+ao_sair() {
+  local codigo=$?
+  [ -z "${tmp:-}" ] || { rm -rf "$tmp"; apagar_base erp_verificacao || true; }
+  [ $codigo = 0 ] && return
+  # Cada nova tentativa do mesmo dia guarda só uma cópia local, para não encher o disco se o destino ficar fora do ar.
+  if [ -e "$BACKUP_DIR/$nome.tar" ] && [ "$(find "$BACKUP_DIR" -maxdepth 1 -name "${nome%-*}-*.tar" | wc -l)" -gt 1 ]; then
+    rm -f "$BACKUP_DIR/$nome.tar"
+  fi
+  msg "BACKUP FALHOU na etapa: $etapa" >&2
+  avisar /fail "Backup do ERP falhou na etapa: $etapa"
+}
+
+agora() {
+  etapa="conferir a configuração"
+  nome=erp-$(date +%Y%m%d-%H%M%S)
+  trap ao_sair EXIT
+  . "$LIB/comum.sh"
+  local pub=${BACKUP_CHAVE_PUBLICA:-} banco=${PGDATABASE:-erp}
+  case $pub in
+    AGE-SECRET*) erro "BACKUP_CHAVE_PUBLICA recebeu a chave SECRETA. Use a pública (começa com age1) e gere um par novo." ;;
+  esac
+  if [ -n "$BACKUP_DESTINO" ]; then
+    [[ $pub == age1* ]] || erro "falta BACKUP_CHAVE_PUBLICA no .env: sem ela a cópia sairia do servidor sem proteção"
+  fi
+  mkdir -p "$BACKUP_DIR"
+  travar
+  rm -rf "$BACKUP_DIR"/.tmp-*
+  tmp=$(mktemp -d "$BACKUP_DIR/.tmp-XXXXXX")
+  mkdir "$tmp/pacote"
+
+  etapa="ler o banco"
+  # Uma base zerada não pode virar "a cópia mais recente" e encobrir as boas.
+  local empresas
+  empresas=$(sql "$banco" <<< "select count(*) from companies")
+  [ "$empresas" -gt 0 ] || erro "nenhuma empresa cadastrada: não há o que copiar"
+  pg_dump -Fc -f "$tmp/pacote/banco.dump" "$banco"
+
+  etapa="testar a restauração do banco"
+  # A cópia só vale se restaurar: abre numa base descartável e conta as linhas de cada tabela.
+  apagar_base erp_verificacao
+  createdb -T template0 erp_verificacao
+  restaurar_banco erp_verificacao "$tmp/pacote/banco.dump"
+  contagens erp_verificacao > "$tmp/pacote/contagens.txt"
+  diff <(cut -d'|' -f1 "$tmp/pacote/contagens.txt") <(contagens "$banco" | cut -d'|' -f1) > /dev/null || erro "faltam tabelas na cópia"
+  ! grep -q '^public.companies|0$' "$tmp/pacote/contagens.txt" || erro "a cópia saiu sem empresas"
+  apagar_base erp_verificacao
+
+  etapa="empacotar os arquivos fiscais"
+  tar -czf "$tmp/pacote/fiscal.tgz" -C "$FISCAL_DIR" .
+  (cd "$tmp/pacote" && sha256sum banco.dump contagens.txt fiscal.tgz > SHA256SUMS)
+  tar -cf "$tmp/$nome.tar" -C "$tmp/pacote" SHA256SUMS contagens.txt fiscal.tgz banco.dump
+
+  etapa="guardar a cópia no servidor"
+  mv "$tmp/$nome.tar" "$BACKUP_DIR/$nome.tar"
+
+  local resumo
+  if [ -n "$BACKUP_DESTINO" ]; then
+    etapa="cifrar a cópia"
+    age -r "$pub" -o "$tmp/$nome.tar.age" "$BACKUP_DIR/$nome.tar"
+
+    etapa="enviar a cópia para fora do servidor"
+    rclone copyto "$tmp/$nome.tar.age" "$BACKUP_DESTINO/$nome.tar.age"
+
+    etapa="conferir a cópia que está fora do servidor"
+    # Baixa de volta e compara: é a cópia de lá que vai ser usada se o servidor se perder.
+    [ "$(rclone cat "$BACKUP_DESTINO/$nome.tar.age" | sha256sum)" = "$(sha256sum < "$tmp/$nome.tar.age")" ] ||
+      erro "a cópia de fora não confere com a original"
+    resumo="$nome enviada e conferida. $(rclone size "$BACKUP_DESTINO" | tr '\n' ' ')"
+  else
+    resumo="$nome guardada, mas SEM CÓPIA FORA DO SERVIDOR (veja docs/backup.md)"
+  fi
+
+  etapa="apagar cópias locais antigas"
+  find "$BACKUP_DIR" -maxdepth 1 \( -name 'erp-*.tar' -o -name 'erp-*.dump' \) -mtime +14 -delete
+  date +%s > "$MARCA"
+  msg "$resumo"
+  if [ -n "$BACKUP_DESTINO" ]; then avisar "" "$resumo"; else avisar /fail "$resumo"; fi
+}
+
+case ${1:-} in
+  agora) agora ;;
+  vencido) vencido "${2:-$(date +%s)}" ;;
+  chave)
+    age-keygen 2>/dev/null
+    echo "
+Guarde a linha AGE-SECRET-KEY num gerenciador de senhas, fora deste servidor. Ela não foi gravada em lugar nenhum.
+Sem ela, NINGUÉM abre as cópias externas. No .env vai só a pública:
+BACKUP_CHAVE_PUBLICA=age1..." ;;
+  servico)
+    while true; do
+      # Se falhar, tenta de novo em uma hora.
+      if vencido "$(date +%s)"; then "$0" agora || sleep 3300; fi
+      sleep 300
+    done ;;
+  *) sed -n '2,7s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac

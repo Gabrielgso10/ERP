@@ -72,3 +72,14 @@ jobs:
           tags: erp-app:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  backup:
+    name: Backup e restauração
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t erp-backup deploy/backup
+      # Sem rede: cópia, cifra, envio (para uma pasta), aviso, restauração e recusas.
+      - run: docker run --rm --network none --user postgres -v "$PWD":/repo:ro erp-backup bash /repo/scripts/testar-backup.sh
+      - run: ./scripts/testar-restauracao.sh
