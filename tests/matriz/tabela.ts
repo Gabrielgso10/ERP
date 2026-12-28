@@ -350,6 +350,14 @@ export const ACOES: Record<string, Acao> = {
   },
 
   // ---------------- Vendas, PDV, notas ----------------
+  [`${A}/pdv/actions.ts#checkSaleRequest`]: {
+    regra: { exige: ["vender"] },
+    muda: false,
+    escopo: true,
+    chamar: (m, a) => m.checkSaleRequest(a.mySale.requestId as never),
+    revela: (r, a) => Boolean((r as { found?: boolean; id?: string } | undefined)?.found) && (r as { id: string }).id === a.mySale.id,
+    idorVazio: (r) => JSON.stringify(r) === JSON.stringify({ found: false }),
+  },
   [`${A}/pdv/actions.ts#finalizeSale`]: {
     regra: { exige: ["vender"] },
     muda: true,

@@ -6,12 +6,26 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+const auth = vi.hoisted(() => ({ session: null as unknown }));
+const emits = vi.hoisted(() => ({ calls: 0 }));
 vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("@/server/auth", async (original) => ({ ...(await original<typeof import("@/server/auth")>()), requireSession: async () => auth.session }));
+// A emissão automática é contada, não executada: a repetição não pode chamá-la de novo.
+vi.mock("@/server/fiscal/emit", async (original) => ({
+  ...(await original<typeof import("@/server/fiscal/emit")>()),
+  autoEmitForSale: async () => {
+    emits.calls++;
+    await new Promise((r) => setTimeout(r, 20));
+    return [{ kind: "nfce", ok: true, message: "simulada" }];
+  },
+}));
 
 describe.skipIf(!process.env.DATABASE_URL)("venda com chave de repetição", async () => {
   const { db, schema: t } = await import("@/db");
   const { eq } = await import("drizzle-orm");
-  const { createSale, SaleError } = await import("@/server/sales");
+  const { createSale, cancelSale, SaleError } = await import("@/server/sales");
+  const { finalizeSale, checkSaleRequest } = await import("@/app/(app)/pdv/actions");
   const companyId = randomUUID(), product = randomUUID(), seller = randomUUID(), other = randomUUID();
   const session = (userId: string) => ({ companyId, userId, role: "staff" as const, permissions: ["vender"], name: "Caixa", ver: 1 });
   const sale = (requestId?: string | null) => ({
@@ -92,6 +106,54 @@ describe.skipIf(!process.env.DATABASE_URL)("venda com chave de repetição", asy
     } finally {
       await db.insert(t.cashRegisters).values({ companyId });
     }
+  });
+
+  it("a mesma chave com outro conteúdo (observação, preço visto) é recusada e não devolve a venda", async () => {
+    const key = randomUUID();
+    const first = await createSale(session(seller), sale(key));
+    const before = await state();
+    for (const changed of [{ ...sale(key), notes: "mudou a observação" }, { ...sale(key), items: [{ ...sale(key).items[0], shownPriceCents: 1500 }] }]) {
+      await expect(createSale(session(seller), changed)).rejects.toThrow(new RegExp(`venda nº ${first.number} com outro conteúdo`));
+    }
+    expect(await state()).toEqual(before);
+  });
+
+  it("venda cancelada depois de gravada: a repetição não devolve sucesso", async () => {
+    const key = randomUUID();
+    auth.session = session(seller);
+    const first = await finalizeSale(sale(key));
+    expect(first.ok).toBe(true);
+    await cancelSale({ ...session(seller), permissions: ["vender", "cancelar_vendas", "faturamento"] }, (first as { id: string }).id, "teste de repetição");
+    const before = await state();
+    const again = await finalizeSale(sale(key));
+    expect(again).toMatchObject({ ok: false, settled: true });
+    expect((again as { message: string }).message).toMatch(/cancelada/);
+    expect(await state()).toEqual(before);
+    expect(await checkSaleRequest(key)).toMatchObject({ found: true, canceled: true });
+  });
+
+  it("finalizar: duas chamadas simultâneas com a mesma chave emitem a nota uma vez só, e a repetição não emite", async () => {
+    const key = randomUUID();
+    auth.session = session(seller);
+    emits.calls = 0;
+    const [r1, r2] = await Promise.all([finalizeSale(sale(key)), finalizeSale(sale(key))]);
+    expect(r1.ok && r2.ok).toBe(true);
+    expect((r1 as { id: string }).id).toBe((r2 as { id: string }).id);
+    expect([r1, r2].filter((r) => (r as { replayed: boolean }).replayed)).toHaveLength(1);
+    expect(emits.calls).toBe(1);
+    const again = await finalizeSale(sale(key));
+    expect(again).toMatchObject({ ok: true, replayed: true });
+    expect(emits.calls).toBe(1);
+  });
+
+  it("conferir a tentativa: acha a própria, não a de outra pessoa", async () => {
+    const key = randomUUID();
+    const first = await createSale(session(seller), sale(key));
+    auth.session = session(seller);
+    expect(await checkSaleRequest(key)).toMatchObject({ found: true, id: first.id, canceled: false });
+    expect(await checkSaleRequest(randomUUID())).toEqual({ found: false });
+    auth.session = session(other);
+    expect(await checkSaleRequest(key)).toEqual({ found: false });
   });
 
   it("chave que não é UUID é recusada antes de gravar", async () => {

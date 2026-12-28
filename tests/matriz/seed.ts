@@ -72,7 +72,7 @@ export async function seedCompany(tag: string) {
   const sale = async (number: number, userId: string) => {
     const [s] = await db
       .insert(schema.sales)
-      .values({ companyId, number, userId, cashRegisterId: cash.id, customerId: customer.id, subtotalCents: 1000, totalCents: 1000, notes: `Venda ${marca}` })
+      .values({ companyId, number, userId, cashRegisterId: cash.id, customerId: customer.id, subtotalCents: 1000, totalCents: 1000, notes: `Venda ${marca}`, requestId: randomUUID() })
       .returning();
     await db.insert(schema.saleItems).values({ companyId, saleId: s.id, kind: "product", productId: product.id, description: product.name, quantity: "2", unitPriceCents: 500, totalCents: 1000 });
     await db.insert(schema.salePayments).values({ companyId, saleId: s.id, method: "dinheiro", amountCents: 1000 });

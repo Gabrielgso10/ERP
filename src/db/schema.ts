@@ -376,6 +376,8 @@ export const sales = pgTable(
      * tenta de novo, a mesma chave devolve a venda que já existe, em vez de gravar outra.
      */
     requestId: uuid("request_id"),
+    /** Resumo (sha-256) do pedido daquela chave: a mesma chave com outro conteúdo é recusada, não devolvida. */
+    requestHash: text("request_hash"),
     ...timestamps,
   },
   (t) => [

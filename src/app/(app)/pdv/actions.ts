@@ -1,10 +1,14 @@
 "use server";
 
 import { requireSession } from "@/server/auth";
-import { createSale, PriceChangedError, SaleError, type CurrentPrice } from "@/server/sales";
-import { autoEmitForSale } from "@/server/fiscal/emit";
+import { createSale, findSaleByRequest, PriceChangedError, SaleError, type CurrentPrice } from "@/server/sales";
+import { autoEmitForSale, listSaleDocuments } from "@/server/fiscal/emit";
+import { getFiscalSettings } from "@/server/fiscal/settings";
 import { can } from "@/lib/permissions";
+import { isUuid } from "@/lib/ids";
 import type { SaleInput } from "@/lib/sales";
+
+type FiscalOutcome = { kind: "nfce" | "nfse"; ok: boolean; message: string };
 
 export type FinalizeResult =
   | {
@@ -15,17 +19,45 @@ export type FinalizeResult =
       changeCents: number;
       /** A venda já tinha sido gravada numa tentativa anterior (a resposta se perdeu): nada novo foi gravado. */
       replayed: boolean;
-      /** Notas emitidas sozinhas (se a emissão automática estiver ligada). */
-      fiscal: { kind: "nfce" | "nfse"; ok: boolean; message: string }[];
+      /** Notas emitidas sozinhas (se a emissão automática estiver ligada) ou, na repetição, as já gravadas. */
+      fiscal: FiscalOutcome[];
     }
-  /** `prices`: a venda não foi gravada porque estes preços mudaram no cadastro. */
-  | { ok: false; message: string; prices?: CurrentPrice[] };
+  /**
+   * `prices`: a venda não foi gravada porque estes preços mudaram no cadastro.
+   * `settled`: a tentativa já tem desfecho definitivo (ex.: a venda gravada foi cancelada); o PDV pode liberá-la.
+   */
+  | { ok: false; message: string; prices?: CurrentPrice[]; settled?: boolean };
+
+/**
+ * Na repetição, a nota não é emitida de novo: devolve o que já está gravado para a venda. Se a primeira
+ * tentativa caiu antes de emitir, a emissão fica para a tela da venda, onde é explícita.
+ */
+async function persistedFiscal(companyId: string, saleId: string): Promise<FiscalOutcome[]> {
+  const docs = await listSaleDocuments(companyId, saleId);
+  const latest = new Map<string, (typeof docs)[number]>();
+  for (const doc of docs) if (!latest.has(doc.kind)) latest.set(doc.kind, doc);
+  const out = [...latest.values()].map((doc) => ({
+    kind: doc.kind,
+    ok: !["rejeitado", "erro", "cancelado"].includes(doc.status),
+    message: doc.status === "cancelado" ? "Nota cancelada." : doc.message ?? "",
+  }));
+  if (!out.length && (await getFiscalSettings(companyId))?.autoEmit) {
+    out.push({ kind: "nfce", ok: false, message: "A nota desta venda ainda não aparece. Confira na tela da venda e emita por lá se precisar." });
+  }
+  return out;
+}
 
 export async function finalizeSale(input: SaleInput): Promise<FinalizeResult> {
   const session = await requireSession();
   if (!can(session, "vender")) return { ok: false, message: "Seu acesso não permite vender." };
   try {
     const sale = await createSale(session, input);
+    if (sale.replayed) {
+      if (sale.canceled) {
+        return { ok: false, settled: true, message: `A venda nº ${sale.number} desta tentativa foi registrada e depois cancelada. Nada foi lançado de novo.` };
+      }
+      return { ok: true, ...sale, fiscal: await persistedFiscal(session.companyId, sale.id) };
+    }
     // Sem revalidatePath: ele faria a resposta trazer o PDV inteiro (com todos os produtos) antes de a venda
     // aparecer como registrada. Quem chama atualiza as telas depois, com router.refresh().
     const fiscal = await autoEmitForSale(session, sale.id).catch((err) => {
@@ -38,4 +70,16 @@ export async function finalizeSale(input: SaleInput): Promise<FinalizeResult> {
     if (err instanceof SaleError) return { ok: false, message: err.message };
     throw err;
   }
+}
+
+export type RequestCheck = { found: false; message?: string } | { found: true; id: string; number: number; canceled: boolean; totalCents: number; changeCents: number };
+
+/** Confere uma tentativa sem resposta (ex.: depois de recarregar a página). Não grava nada. */
+export async function checkSaleRequest(requestId: string): Promise<RequestCheck> {
+  const session = await requireSession();
+  if (!can(session, "vender")) return { found: false, message: "Seu acesso não permite vender." };
+  if (!isUuid(requestId)) return { found: false };
+  const row = await findSaleByRequest(session, requestId);
+  if (!row) return { found: false };
+  return { found: true, id: row.id, number: row.number, canceled: row.status === "canceled", totalCents: row.totalCents, changeCents: row.changeCents };
 }

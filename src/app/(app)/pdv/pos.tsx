@@ -22,7 +22,26 @@ import {
 import { POS_KEYS } from "@/lib/pos-shortcuts";
 import { findByCode, readScan, splitQuantity } from "@/lib/scanner";
 import { loadReceipt } from "../vendas/receipt-action";
-import { finalizeSale, type FinalizeResult } from "./actions";
+import { checkSaleRequest, finalizeSale, type FinalizeResult } from "./actions";
+import type { SaleInput } from "@/lib/sales";
+
+const UNCERTAIN_KEY = "erp.pdv.tentativa-sem-resposta";
+/** Guarda no aparelho só a chave da tentativa sem resposta (nada da venda), para conferir depois de recarregar. */
+function rememberUncertain(requestId: string | null) {
+  try {
+    if (requestId) localStorage.setItem(UNCERTAIN_KEY, requestId);
+    else localStorage.removeItem(UNCERTAIN_KEY);
+  } catch {
+    // Navegação privada sem armazenamento: a conferência vale só enquanto a página estiver aberta.
+  }
+}
+function readUncertain(): string | null {
+  try {
+    return localStorage.getItem(UNCERTAIN_KEY);
+  } catch {
+    return null;
+  }
+}
 
 /** UUID v4. `crypto.randomUUID` só existe em HTTPS ou localhost; na rede local por http usamos getRandomValues. */
 function newRequestId(): string {
@@ -156,10 +175,13 @@ export function Pos({
   const resultsRef = useRef<HTMLDivElement>(null);
   const submitting = useRef(false);
   /**
-   * Chave de repetição da venda. Fica a mesma enquanto o conteúdo não muda: se a resposta se perde na rede
-   * e o caixa finaliza de novo, o servidor devolve a venda já gravada em vez de gravar outra.
+   * Tentativa que ficou sem resposta (a rede caiu): a venda pode ou não ter sido gravada. Enquanto ela não
+   * for conferida, o PDV não aceita outra venda; conferir reenvia exatamente o mesmo pedido, com a mesma
+   * chave, e o servidor devolve a venda gravada em vez de gravar outra. Só a chave vai para o aparelho
+   * (localStorage), para conferir depois de recarregar; o conteúdo da venda, não.
    */
-  const attempt = useRef<{ key: string; id: string } | null>(null);
+  const [uncertain, setUncertain] = useState<{ key: string; requestId: string; input: SaleInput } | null>(null);
+  const [recovered, setRecovered] = useState<{ text: string; href?: string } | null>(null);
   const searchWaiting = useRef(false);
   // Leituras à espera da lista completa. A referência decide (vale já no próximo evento); o número é só para a tela.
   const queuedScans = useRef<{ code: string; qty: string }[]>([]);
@@ -304,7 +326,7 @@ export function Pos({
     setNotes("");
     setError(null);
     setDone(null);
-    attempt.current = null;
+    setRecovered(null);
     printer.reset();
     focusPayment.current = null;
     // Depois de uma venda o campo de busca é montado de novo e já nasce com o cursor (autoFocus).
@@ -347,32 +369,66 @@ export function Pos({
       notes,
     };
     const key = JSON.stringify(input);
-    if (attempt.current?.key !== key) attempt.current = { key, id: newRequestId() };
-    const requestId = attempt.current.id;
+    if (uncertain && uncertain.key !== key) {
+      submitting.current = false;
+      errorBeep();
+      return setError("A venda anterior ficou sem resposta. Toque em “Conferir a venda anterior” antes de mudar ou começar outra venda.");
+    }
+    send(uncertain ?? { key, requestId: newRequestId(), input });
+  }
+
+  /** Confere a tentativa sem resposta: reenvia o mesmo pedido, com a mesma chave. */
+  function confirmUncertain() {
+    if (!uncertain || submitting.current) return;
+    submitting.current = true;
+    setError(null);
+    send(uncertain);
+  }
+
+  function send(attempt: { key: string; requestId: string; input: SaleInput }) {
     start(async () => {
       let res: FinalizeResult;
       try {
-        res = await finalizeSale({ ...input, requestId });
+        res = await finalizeSale({ ...attempt.input, requestId: attempt.requestId });
       } catch {
-        // Sem resposta (rede caiu, servidor reiniciou): a venda pode ou não ter sido gravada. O carrinho fica,
-        // e finalizar de novo sem mudar nada usa a mesma chave, então não grava duas vezes.
+        // Sem resposta (rede caiu, servidor reiniciou): a venda pode ou não ter sido gravada. A tentativa
+        // fica guardada como está, e só ela pode ser reenviada até ter um desfecho.
+        setUncertain(attempt);
+        rememberUncertain(attempt.requestId);
         errorBeep();
-        setError("Sem resposta do servidor: não dá para saber se a venda foi registrada. Confira a conexão e toque em Finalizar de novo, sem mudar nada. Se ela já tiver sido registrada, não será repetida.");
+        setError("Sem resposta do servidor: não dá para saber se a venda foi registrada. Confira a conexão e toque em “Conferir a venda anterior”. Se ela já tiver sido registrada, não será repetida.");
         return;
       } finally {
         submitting.current = false;
       }
+      // O servidor respondeu: a tentativa tem desfecho (gravada, recusada ou cancelada depois).
+      setUncertain(null);
+      rememberUncertain(null);
       if (!res.ok) return res.prices ? showNewPrices(res.prices) : setError(res.message);
-      attempt.current = null;
       setDone(res);
       // Estoque novo e telas já visitadas são atualizados por trás, sem segurar o aviso de venda registrada.
       router.refresh();
       const device = getDeviceSettings();
-      const cash = payments.some((p) => p.method === "dinheiro");
+      const cash = attempt.input.payments.some((p) => p.method === "dinheiro");
       if (device.auto) void printer.print(() => loadReceipt(res.id), { cash });
       else if (device.mode === "direta" && device.drawer && cash) void printer.kickDrawer();
     });
   }
+
+  // Tentativa sem resposta de antes de recarregar a página (ou de fechar o navegador): confere no servidor.
+  useEffect(() => {
+    const requestId = readUncertain();
+    if (!requestId) return;
+    void checkSaleRequest(requestId).then((r) => {
+      rememberUncertain(null);
+      if (!r.found) return;
+      setRecovered(
+        r.canceled
+          ? { text: `A venda nº ${r.number}, que tinha ficado sem resposta, foi registrada e depois cancelada.`, href: `/vendas/${r.id}` }
+          : { text: `A venda nº ${r.number}, que tinha ficado sem resposta, foi registrada. Não registre de novo.`, href: `/vendas/${r.id}` },
+      );
+    }, () => {});
+  }, []);
 
   const onShortcut = useEffectEvent((e: KeyboardEvent) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || document.querySelector("dialog[open]")) return;
@@ -776,7 +832,22 @@ export function Pos({
           </dl>
         </div>
 
+        {recovered && (
+          <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            {recovered.text}{" "}
+            {recovered.href && (
+              <Link href={recovered.href} className="underline">
+                Ver venda
+              </Link>
+            )}
+          </p>
+        )}
         <FormMessage message={error ?? undefined} />
+        {uncertain && (
+          <Button type="button" variant="secondary" onClick={confirmUncertain} disabled={pending} className="w-full">
+            Conferir a venda anterior
+          </Button>
+        )}
         <div className="flex gap-2">
           <Button type="button" onClick={finish} aria-keyshortcuts={POS_KEYS.finish} disabled={pending || cart.length === 0} className="flex-1 py-3 text-base">
             {pending ? "Registrando..." : "Finalizar venda"}

@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { saleCommissions } from "@/lib/commission";
 import { and, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -40,6 +41,26 @@ export async function createSale(session: SessionPayload, raw: SaleInput) {
   }
 }
 
+/** Resumo do conteúdo do pedido (sem a chave): itens, preços vistos, cliente, pagamento, desconto e observação. */
+function requestHash(input: ReturnType<typeof saleInputSchema.parse>) {
+  const { requestId: _key, ...content } = input;
+  void _key;
+  return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+
+/**
+ * Situação de uma tentativa do PDV: a venda que ela gravou (inclusive cancelada) ou null. Usado para
+ * conferir uma tentativa sem resposta depois de recarregar a página.
+ */
+export async function findSaleByRequest(session: SessionPayload, requestId: string) {
+  const [row] = await db
+    .select({ id: s.id, number: s.number, status: s.status, totalCents: s.totalCents, changeCents: s.changeCents })
+    .from(s)
+    .where(and(eq(s.companyId, session.companyId), eq(s.requestId, requestId), eq(s.userId, session.userId)))
+    .limit(1);
+  return row ?? null;
+}
+
 function isRequestConflict(err: unknown) {
   const e = (err as { cause?: unknown })?.cause ?? err;
   const pg = e as { code?: string; constraint_name?: string; constraint?: string };
@@ -60,16 +81,20 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
       .from(schema.cashRegisters)
       .where(and(eq(schema.cashRegisters.companyId, companyId), eq(schema.cashRegisters.status, "open")))
       .for("update");
+    const hash = input.requestId ? requestHash(input) : null;
     if (input.requestId) {
       // Mesma tentativa de novo (a resposta se perdeu na rede): devolve a venda gravada, sem gravar outra.
       const [same] = await tx
-        .select({ id: s.id, number: s.number, totalCents: s.totalCents, changeCents: s.changeCents, userId: s.userId })
+        .select({ id: s.id, number: s.number, totalCents: s.totalCents, changeCents: s.changeCents, userId: s.userId, status: s.status, requestHash: s.requestHash })
         .from(s)
         .where(and(eq(s.companyId, companyId), eq(s.requestId, input.requestId)))
         .limit(1);
       if (same) {
         if (same.userId !== session.userId) throw new SaleError("Esta tentativa de venda pertence a outra pessoa. Atualize a página.");
-        return { id: same.id, number: same.number, totalCents: same.totalCents, changeCents: same.changeCents, replayed: true };
+        if (same.requestHash !== hash) {
+          throw new SaleError(`Esta tentativa já registrou a venda nº ${same.number} com outro conteúdo. Confira a venda nº ${same.number} antes de vender de novo.`);
+        }
+        return { id: same.id, number: same.number, totalCents: same.totalCents, changeCents: same.changeCents, replayed: true, canceled: same.status === "canceled" };
       }
     }
     if (!register) throw new SaleError("Abra o caixa antes de vender.");
@@ -189,6 +214,7 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
         changeCents,
         notes: input.notes,
         requestId: input.requestId,
+        requestHash: hash,
       })
       .returning({ id: s.id, number: s.number });
 
@@ -222,7 +248,7 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
 
     await moveStock(tx, companyId, session.userId, sale.id, lines, -1, "venda");
 
-    return { id: sale.id, number: sale.number, totalCents, changeCents, replayed: false };
+    return { id: sale.id, number: sale.number, totalCents, changeCents, replayed: false, canceled: false };
   });
 }
 

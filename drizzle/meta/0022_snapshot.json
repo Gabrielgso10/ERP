@@ -1,5 +1,5 @@
 {
-  "id": "12017434-d2e1-432f-9a06-0237ae348237",
+  "id": "2eaab7f9-f86b-4d87-bb46-c57f663a1e93",
   "prevId": "2a87ba8d-5cec-4410-be3c-8511a0c1b7c4",
   "version": "7",
   "dialect": "postgresql",
@@ -3767,6 +3767,12 @@
         "request_id": {
           "name": "request_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
