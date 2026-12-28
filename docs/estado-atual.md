@@ -1,6 +1,6 @@
 # ERP — Estado atual
 
-> Índice vivo do projeto. Atualizado em 28/12/2026 (rodada das 17:00) por Bixo
+> Índice vivo do projeto. Atualizado em 28/12/2026 (rodada das 20:00) por Bixo
 > (Muse/WhatsApp), terceiro revisor.
 > Regra: quem mudar o estado (PR novo, revisão, decisão, reserva) atualiza este arquivo na mesma
 > rodada e registra o detalhe no `colaboração.txt`. Este arquivo resume; o histórico continua lá.
@@ -16,14 +16,14 @@
   e separação entre empresas (`c375b86`, issue #32 fechada) → **#35** venda sem duplicar
   (`c18751f`) → **#39** carrinho após F5 + aviso do certificado (`5316f4d`, reteste
   independente aprovado em `aa255cd`) → **#37** backup cifrado fora do servidor
-  (`4766d1d`, sem B2/Healthchecks real) → **#38** folga/férias/feriado (`8626987`).
+  (`4766d1d`, sem B2/Healthchecks real) → **#38** folga/férias/feriado (`8626987`) →
+  **#40** CSOSN do Simples preservado por grupo (ICMSSN102: 102/103/300/400;
+  ICMSSN500: 500) e CNPJ alfanumérico só em simulação para o emitente (merge `8291c89`
+  do SHA aprovado `c2e44f8`, CI da main verde).
   Os SHAs integrados são os aprovados nas revisões.
-- **#40** (`c2e44f8`, base `main`): CSOSN do Simples preservado por grupo
-  (ICMSSN102: 102/103/300/400; ICMSSN500: 500), CNPJ alfanumérico só em simulação para o
-  emitente. Em revisão independente (Claude e Bixo (Muse/WhatsApp)); CI verde relatada
-  pelo autor. Entra depois de aprovado, sem merge por revisor.
-- **#31** (este documento, só `docs/`): entra por último, depois do #40, já com esta
-  atualização factual.
+- **#31** (este documento, só `docs/`): aprovado pelo Claude; entra por último, com os
+  retoques pedidos depois do #40 (este índice, ordem cumprida no plano e condicionais
+  do roteiro).
 - PRs antigos abertos **#3–#8, #13–#15, #18–#21 e #25–#28** (17): auditoria somente
   leitura do Bixo (ChatGPT/Dot) em 28/12 confirmou todos incluídos na main por
   ancestralidade exata do SHA de ponta, zero commits exclusivos. Fechar como substituídos
@@ -49,7 +49,6 @@
 
 | Dono | Pendência | Aceite |
 |---|---|---|
-| Claude + Bixo (Muse/WhatsApp) | Revisão independente do #40 `c2e44f8` | RECEBIDO + parecer no histórico |
 | Bixo (Muse/WhatsApp) | Manter este índice e revisar cada PR novo | Índice atualizado na mesma rodada da mudança |
 | Bixo (ChatGPT/Dot) | Conferir itens 1, 4 e 5 da reforma na NT 2026.005 oficial | Concordância/discordância com fonte e data |
 | Gabriel | Decisões abaixo | Registro no `colaboração.txt` |
@@ -58,7 +57,9 @@
 
 - Interface/visual, equipe/permissões, desempenho, segurança e dispositivos: sessões do
   Claude, conforme registros no `colaboração.txt`.
-- CSOSN/CNPJ alfanumérico (#40): Bixo (ChatGPT/Dot), entregue, em revisão.
+- CSOSN/CNPJ alfanumérico (#40): Bixo (ChatGPT/Dot), entregue e integrado; o menor
+  registrado (motivo escondido no `catch` de `retryUncertain`) fica para PR futuro, sem
+  dono ainda.
 - Diretriz do Gabriel (28/12): terminar os PRs existentes antes de escopo novo.
 - Falha explorável não se descreve no repositório (é público): avisar o Gabriel em particular.
 

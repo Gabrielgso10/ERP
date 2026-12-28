@@ -39,14 +39,14 @@ antes do primeiro dia real. Qualquer item [PORTEIRA] falhando adia o piloto — 
 ### Cenários
 
 **E01 [PORTEIRA] Instalação do zero.** Instalar seguindo só o guia (`docs/operacao.md` /
-`docs/backup.md` quando o #37 entrar), sem ajuda de quem escreveu. Registrar tempo total
+`docs/backup.md`, já na main pelo #37), sem ajuda de quem escreveu. Registrar tempo total
 e cada ponto em que o guia não bastou. Esperado: sobe, cria a empresa fictícia e o
 primeiro usuário; nenhum segredo vai para o repositório nem para o diário.
 
-**E02 [PORTEIRA] Um dia simulado inteiro.** Agenda (marcar, remarcar, falta, folga se o
-#38 estiver dentro), venda avulsa e de agendamento, cada forma de pagamento, desconto,
+**E02 [PORTEIRA] Um dia simulado inteiro.** Agenda (marcar, remarcar, falta, folga —
+#38 já na main), venda avulsa e de agendamento, cada forma de pagamento, desconto,
 cancelamento e fechamento de caixa conferido com o contado. Incluir F5 no meio de uma
-venda e queda de rede simulada (se o #39 estiver dentro, o carrinho volta; cliente e
+venda e queda de rede simulada (o carrinho volta, #39 já na main; cliente e
 observação são reescolhidos). Esperado: nenhuma venda duplicada/perdida, estoque baixa
 uma vez, fechamento bate ou a diferença tem causa nomeada.
 
@@ -54,7 +54,7 @@ uma vez, fechamento bate ou a diferença tem causa nomeada.
 **somente em base/volume descartáveis** — nunca apagar nem sobrescrever a origem, e a
 cópia local é conservada durante todo o ensaio. Comparar o restaurado com a referência
 da preparação: valores, parcelas/saldos e vínculos — contagem igual com valor trocado é
-falha. Cronometrar os dois sentidos. Se o #37 estiver dentro, conferir a cópia externa
+falha. Cronometrar os dois sentidos. Conferir também a cópia externa (#37 já na main)
 cifrada e o aviso de falha com massa fictícia; B2/Healthchecks reais só depois de
 autorização separada do Gabriel. O piloto não usa dados reais de cliente até definição
 e autorização dele — até lá, só massa fictícia/simulação.

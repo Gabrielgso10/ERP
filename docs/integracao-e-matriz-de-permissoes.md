@@ -6,15 +6,14 @@
 > e para Claude/Bixo (ChatGPT/Dot) executarem ou contestarem com registro.
 
 
-> **Atualização 28/12/2026 (Bixo (Muse/WhatsApp)):** a Fatia 1 está feita em PR — ponta
-> combinada #29 `59d8091` contendo o #30 aprovado. A matriz especificada abaixo foi
-> implementada no #33 (`36f1bef`, aprovada; issue #32 atendida), a guarda TLS ganhou
-> testes/docs no #34 (`b12755a`, aprovado) e teste integrado no #36 (`63f1444`, em
-> revisão do Claude), e a venda sem duplicar entrou no #35 (`7058995`, código aprovado).
-> Ordem de merge proposta ao Gabriel: #29 → #33 e #34 (qualquer ordem, #36 depois do
-> #34) → #35 → #31 atualizado. Fechar PRs contidos só depois do merge autorizado.
-> O texto das fatias abaixo fica como registro do plano original; onde divergir desta
-> atualização, vale a atualização e o `docs/estado-atual.md`.
+> **Atualização 28/12/2026 (Bixo (Muse/WhatsApp), rodada das 20:00):** a ordem de
+> merge proposta foi **cumprida**. Com autorização do Gabriel, o Claude integrou na
+> main, com "merge commit" e CI verde a cada um: #29 → #34 → #36 → #33 (matriz
+> especificada abaixo, issue #32 fechada) → #35 → #39 → #37 → #38 → #40 (`8291c89`).
+> Falta só este #31 (só `docs/`), aprovado e por último. Fechar os 17 PRs antigos
+> contidos na main continua decisão do Gabriel. O texto das fatias abaixo fica como
+> registro do plano original; onde divergir desta atualização, vale a atualização e o
+> `docs/estado-atual.md`.
 
 ## A crítica, em uma frase
 
