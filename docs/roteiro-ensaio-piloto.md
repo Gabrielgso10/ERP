@@ -50,24 +50,32 @@ venda e queda de rede simulada (se o #39 estiver dentro, o carrinho volta; clien
 observação são reescolhidos). Esperado: nenhuma venda duplicada/perdida, estoque baixa
 uma vez, fechamento bate ou a diferença tem causa nomeada.
 
-**E03 [PORTEIRA] Backup e restauração conferida.** Gerar o backup, apagar/restaurar em
-base separada (outra máquina ou base descartável) e comparar com a referência da
-preparação: valores, parcelas/saldos e vínculos — contagem igual com valor trocado é
-falha. Cronometrar os dois sentidos. Se o #37 estiver dentro, conferir também a cópia
-externa cifrada e o aviso de falha (forçar uma falha e ver o aviso chegar).
+**E03 [PORTEIRA] Backup e restauração conferida.** Gerar o backup e restaurar
+**somente em base/volume descartáveis** — nunca apagar nem sobrescrever a origem, e a
+cópia local é conservada durante todo o ensaio. Comparar o restaurado com a referência
+da preparação: valores, parcelas/saldos e vínculos — contagem igual com valor trocado é
+falha. Cronometrar os dois sentidos. Se o #37 estiver dentro, conferir a cópia externa
+cifrada e o aviso de falha com massa fictícia; B2/Healthchecks reais só depois de
+autorização separada do Gabriel. O piloto não usa dados reais de cliente até definição
+e autorização dele — até lá, só massa fictícia/simulação.
 
-**E04 [PORTEIRA] Exportação e volta ao processo anterior.** Exportar o histórico
-(clientes, agenda, vendas, caixa) e conferir que dá para continuar no caderno/planilha
-só com o exportado: somas por dia e por forma de pagamento batem com o sistema.
-Esperado: sair do piloto não perde histórico — provado no ensaio, não prometido.
+**E04 [PORTEIRA] Exportação e volta ao processo anterior.** Listar primeiro as
+exportações **comprovadamente disponíveis** na ponta do dia (conferir no sistema, não
+presumir que o histórico inteiro é exportável). Para cada uma: exportar e conferir que
+dá para continuar no caderno/planilha só com o exportado — somas por dia e por forma de
+pagamento batem com o sistema. O que o negócio precisa para sair e não é exportável é
+**porteira aberta**: ou vira defeito com dono antes do piloto, ou o Gabriel aceita por
+escrito operar sem aquela saída. Esperado: sair do piloto não perde histórico — provado
+no ensaio, não prometido.
 
 **E05 Periféricos que houver.** Impressora, leitor, gaveta, celular do balcão: testar o
 que o negócio realmente tem, registrar modelo e resultado. O que não houver fica
 registrado como não provado, não como aprovado.
 
-**E06 Falhas combinadas.** Reiniciar a máquina com venda aberta; dois operadores ao
-mesmo tempo; relógio errado. Esperado: nenhum dado some sem aviso; a tela diz o que
-fazer em texto compreensível.
+**E06 [PORTEIRA se houver risco de perda] Falhas combinadas.** Reiniciar a máquina com
+venda aberta; dois operadores ao mesmo tempo; relógio errado. Esperado: nenhum dado
+some sem aviso; a tela diz o que fazer em texto compreensível. Se qualquer cenário
+perder ou duplicar dado, E06 vira porteira e o piloto não começa até o reteste.
 
 ### Critério da porteira
 
@@ -78,7 +86,8 @@ fazer em texto compreensível.
 
 ## Parte 2 — Piloto (2 semanas, um negócio)
 
-- **Duração e escopo:** 14 dias corridos de operação, um negócio, simulação fiscal,
+- **Duração e escopo:** 14 **dias operados** (dias em que o negócio abriu e operou no
+  sistema; dia fechado não conta nem reprova critério), um negócio, simulação fiscal,
   sem função nova. Começo e fim combinados com o Gabriel antes do dia 1.
 - **Papéis:** quem opera no balcão, quem fecha o caixa, quem é chamado quando trava
   (suporte contado no diário) e quem decide parar (Gabriel).
@@ -89,8 +98,9 @@ fazer em texto compreensível.
   backup real do piloto (critério 3) e leitura do diário até ali: se algum critério já
   reprovou, decide-se parar ou corrigir — não se espera o dia 14 para descobrir.
 - **Parada imediata (sem esperar o fim):** venda duplicada/perdida, diferença de caixa
-  sem explicação, backup ausente por 2 dias seguidos, ou necessidade de emissão fiscal
-  real. Parar = voltar ao processo anterior com o histórico exportado (E04) e registrar.
+  sem explicação, backup ausente por 2 dias operados seguidos, ou necessidade de emissão
+  fiscal real. Um único dia operado sem backup já reprova o critério 3 (100%) mesmo sem
+  parar a operação — os dois fatos são registrados separadamente. Parar = voltar ao processo anterior com o histórico exportado (E04) e registrar.
 
 ### Critérios de aceite (medidos, do plano consolidado)
 
@@ -116,7 +126,7 @@ números, não nomes). Guardar fora do repositório público; o resumo semanal (
 motivos) vai para o `colaboração.txt`.
 
 ```
-DIÁRIO DO PILOTO — dia __/14   Data: ____   Quem fechou: ____
+DIÁRIO DO PILOTO — dia operado __/14   Data: ____   Quem fechou: ____
 Vendas no sistema: ____   Vendas só no caderno/planilha: ____
 Caixa: contado R$ ____  sistema R$ ____  diferença R$ ____
   Causa da diferença (obrigatório se houver; "sem explicação" reprova o critério 2): ____
@@ -132,7 +142,7 @@ Nota do dia em uma linha: ____
 ### Resumo de fim de piloto (para a decisão do Gabriel)
 
 ```
-Dias operados: __/14   Vendas duplicadas/perdidas: __ (critério 1)
+Dias operados: __/14 (dias fechados não contam)   Vendas duplicadas/perdidas: __ (critério 1)
 Fechamento de primeira: __/__ dias (__%)   Diferenças sem explicação: __ (critério 2)
 Backup presente: __/__ dias   Restauração ensaiada: sim/não, valores conferidos: sim/não
 Tempo mediano de venda: ____s   Caderno por motivo (total): fiado __ devolução __ folga __ outro __

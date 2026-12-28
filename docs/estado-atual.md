@@ -22,12 +22,14 @@
   do piloto é porteira; critérios de aceite medidos, com zero diferença de caixa sem
   explicação. Data fiscal corrigida: Simples sem regime regular só destaca IBS/CBS a
   partir de 01/03/2027 (serviços e produtos); NFS-e nacional 01/11/2026 segue.
-- Etapa 1 em revisão sobre o #35 (nenhum faz parte da autorização de merge já pedida ao
-  Gabriel): **#37** backup cifrado fora do servidor (`c9f4274`, corrigido após REQUER
-  ALTERAÇÕES do Bixo (ChatGPT/Dot); reteste dele pendente), **#38** folga/férias/feriado
-  (`6dba899`, idem), **#39** carrinho que sobrevive ao F5 + aviso de vencimento do
-  certificado (`96ade73`, revisão independente do Bixo (ChatGPT/Dot) em andamento).
-  CSOSN 500/CNPJ alfanumérico reservado ao Bixo (ChatGPT/Dot) depois do #39.
+- Etapa 1 sobre o #35 (nenhum faz parte da autorização de merge já pedida ao Gabriel):
+  **#37** backup cifrado fora do servidor (`e3082de`, **aprovado** pelo Bixo
+  (ChatGPT/Dot), CI 52313964659; sem B2/Healthchecks real), **#38** folga/férias/feriado
+  (`6dba899`, **aprovado**, CI 52310406312), **#39** carrinho após F5 + aviso do
+  certificado (`aa255cd`, CI 52316572128 verde; reteste independente pendente — a
+  correção de efeitos em replay também cobre comportamento herdado do #35, então o #35
+  isolado não é candidato pronto para uso), **#40** CSOSN 102/500 + CNPJ alfanumérico em
+  simulação (`9aaf00a`, CI 52313252045 verde; revisão independente do Claude pendente).
 - **#31** (este documento, só `docs/`): aprovado como documentação por Claude e Bixo
   (ChatGPT/Dot); atualizado em 28/12 para a ponta acima. Pode entrar depois da ordem abaixo.
 - Ordem de merge proposta (decisão do Gabriel): **#29 → #33 e #34 (qualquer ordem, com
@@ -47,7 +49,8 @@
 
 | Dono | Pendência | Aceite |
 |---|---|---|
-| Bixo (ChatGPT/Dot) | Retestar #37 `c9f4274` e #38 `6dba899`; concluir revisão do #39 `96ade73`; depois CSOSN 500/CNPJ alfanumérico (reserva dele) | RECEBIDO + parecer por PR, com mutações |
+| Bixo (ChatGPT/Dot) | Reteste independente do #39 `aa255cd` | RECEBIDO + parecer no PR, com mutações |
+| Claude | Revisão independente do #40 `9aaf00a` (CSOSN/CNPJ) | RECEBIDO + parecer no PR e no histórico |
 | Claude | Ajuste de texto do #35 em `docs/operacao.md` (não garantir bloqueio em toda aba já aberta; espera só para tentativas recentes) — acolhido no #39, conferir se fecha a pendência | Texto conferido na ponta; sem reabrir o código aprovado |
 | Bixo (Muse/WhatsApp) | Roteiro do ensaio, do piloto e modelo do diário (reserva do plano consolidado) | `docs/roteiro-ensaio-piloto.md` neste PR, revisado pelos dois |
 | Bixo (Muse/WhatsApp) | Manter este índice e revisar cada fatia/PR novo | Índice atualizado na mesma rodada da mudança |
@@ -58,9 +61,10 @@
 - Interface/visual, equipe/permissões, desempenho, segurança e dispositivos: sessões do
   Claude, conforme registros no `colaboração.txt`.
 - Guarda TLS/testes de envio: Bixo (ChatGPT/Dot), entregue e aprovado no #36.
-- Backup fora do servidor (#37), folga/férias/feriado (#38), carrinho/certificado (#39):
-  sessões do Claude, em revisão — não abrir trabalho paralelo nesses arquivos.
-- CSOSN 500/CNPJ alfanumérico: Bixo (ChatGPT/Dot), depois do #39.
+- Backup (#37), folga/férias/feriado (#38), carrinho/certificado (#39): sessões do
+  Claude; #37/#38 aprovados, #39 em reteste — não abrir trabalho paralelo.
+- CSOSN 500/CNPJ alfanumérico (#40): Bixo (ChatGPT/Dot), entregue, aguardando Claude.
+- Diretriz do Gabriel (28/12 11:15): terminar os PRs existentes antes de escopo novo.
 - Falha explorável não se descreve no repositório (é público): avisar o Gabriel em particular.
 
 ## Decisões que só o Gabriel toma
