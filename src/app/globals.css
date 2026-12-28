@@ -1,0 +1,468 @@
+@import "tailwindcss";
+@import "./themes.css";
+@import "@fontsource-variable/figtree/index.css";
+@import "@fontsource-variable/bricolage-grotesque/index.css";
+
+/*
+ * Identidade visual.
+ * As telas usam as escalas `slate` (neutros) e `emerald` (marca) do Tailwind; aqui elas ganham os
+ * tons do produto. Para trocar a marca, basta mudar estes valores: nenhuma tela precisa ser editada.
+ */
+@theme {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-slate-50: #f5f8f6;
+  --color-slate-100: #ecf1ee;
+  --color-slate-200: #dce4df;
+  --color-slate-300: #c3cec8;
+  --color-slate-400: #64736c;
+  --color-slate-500: #5b6b64;
+  --color-slate-600: #45544e;
+  --color-slate-700: #32403a;
+  --color-slate-800: #1f2c27;
+  --color-slate-900: #12201b;
+  --color-slate-950: #0a1512;
+
+  --color-emerald-50: #ebf8f1;
+  --color-emerald-100: #d3f0e0;
+  --color-emerald-200: #a9e0c4;
+  --color-emerald-300: #74c9a2;
+  --color-emerald-400: #3fac7d;
+  --color-emerald-500: #1b9164;
+  --color-emerald-600: #0c7a52;
+  --color-emerald-700: #0a6344;
+  --color-emerald-800: #0b4f38;
+  --color-emerald-900: #0b3b2b;
+  --color-emerald-950: #08291f;
+
+  /* Situação positiva (ativo, pago, salvo). Fica verde em qualquer tema; `emerald` é a cor da marca. */
+  --color-success-50: #ebf8f1;
+  --color-success-100: #d3f0e0;
+  --color-success-200: #a9e0c4;
+  --color-success-300: #74c9a2;
+  --color-success-600: #0c7a52;
+  --color-success-700: #0a6344;
+  --color-success-800: #0b4f38;
+  --color-success-900: #0b3b2b;
+
+  /* Mel: destaque único da marca (logo, item ativo do menu, sucesso da venda). */
+  --color-honey: #f4bd50;
+
+  --radius-md: 0.5rem;
+  --radius-lg: 0.875rem;
+
+  --shadow-sm: 0 1px 2px color-mix(in srgb, var(--color-emerald-950) 5%, transparent), 0 1px 1px color-mix(in srgb, var(--color-emerald-950) 3%, transparent);
+  --shadow-md: 0 2px 4px color-mix(in srgb, var(--color-emerald-950) 4%, transparent), 0 8px 20px -6px color-mix(in srgb, var(--color-emerald-950) 14%, transparent);
+  --shadow-xl: 0 8px 16px color-mix(in srgb, var(--color-emerald-950) 8%, transparent), 0 32px 64px -16px color-mix(in srgb, var(--color-emerald-950) 35%, transparent);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-rise: rise 0.38s var(--ease-out) backwards;
+  --animate-fade: fade 0.2s ease-out backwards;
+  --animate-pop: pop 0.28s var(--ease-spring) backwards;
+  --animate-bump: bump 0.25s var(--ease-out);
+  --animate-line: line-in 0.26s var(--ease-out) backwards;
+  --animate-grow-y: grow-y 0.6s var(--ease-out) backwards;
+  --animate-grow-x: grow-x 0.6s var(--ease-out) backwards;
+  --animate-print: print-out 0.8s var(--ease-out) backwards;
+  --animate-draw: draw 0.45s 0.15s var(--ease-out) backwards;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 10px;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      scale: 0.6;
+    }
+  }
+  @keyframes bump {
+    40% {
+      scale: 1.06;
+    }
+  }
+  @keyframes line-in {
+    from {
+      opacity: 0;
+      translate: -8px 0;
+      background-color: var(--color-emerald-100);
+    }
+  }
+  @keyframes grow-y {
+    from {
+      scale: 1 0;
+    }
+  }
+  @keyframes grow-x {
+    from {
+      scale: 0 1;
+    }
+  }
+  /* O cupom "sai da impressora": é revelado de cima para baixo. */
+  @keyframes print-out {
+    from {
+      clip-path: inset(0 -20px 100% -20px);
+      translate: 0 -14px;
+    }
+    to {
+      clip-path: inset(0 -20px -40px -20px);
+    }
+  }
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+}
+
+@layer base {
+  body {
+    background: var(--color-slate-50);
+    color: var(--color-slate-900);
+    font-family: var(--font-sans);
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+  h1 {
+    letter-spacing: -0.015em;
+  }
+  /* No celular há barras fixas em cima e, no PDV, embaixo: o campo em foco para fora delas. */
+  @media (width < 64rem) {
+    html {
+      scroll-padding-block: 5.5rem;
+    }
+  }
+  /* Campo nunca empurra a tela para o lado em aparelho estreito. */
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+  fieldset {
+    min-width: 0;
+  }
+  ::selection {
+    background: var(--color-emerald-200);
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary {
+    transition-property: color, background-color, border-color, box-shadow, opacity, scale, translate;
+    transition-duration: 0.15s;
+    transition-timing-function: ease-out;
+  }
+  :where(a, button, summary):focus-visible {
+    outline: 2px solid var(--color-emerald-500);
+    outline-offset: 2px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-emerald-600);
+  }
+}
+
+@layer components {
+  /* Botão neutro usado fora do componente Button (filtros, links de ação). */
+  .btn-secondary {
+    @apply inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-50 active:scale-[0.98];
+  }
+
+  /* Moldura das listagens. */
+  .table-card {
+    @apply overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm;
+  }
+  .table-card table {
+    font-variant-numeric: tabular-nums;
+  }
+  .table-card thead th {
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--color-slate-200);
+  }
+  .table-card tbody tr {
+    transition: background-color 0.12s ease-out;
+  }
+
+  /* Borda serrilhada do cupom. */
+  .receipt-edge {
+    --tooth: 10px;
+    padding-bottom: calc(var(--tooth) + 1rem);
+    mask:
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / var(--tooth) calc(var(--tooth) / 2) repeat-x,
+      linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth) / 2) no-repeat;
+  }
+
+  /* Só a opacidade muda: a placa de vídeo cuida sozinha, sem repintar a tela em aparelho simples. */
+  .skeleton {
+    background: var(--color-slate-200);
+    animation: pulse-soft 1.2s ease-in-out infinite alternate;
+  }
+  @keyframes pulse-soft {
+    to {
+      opacity: 0.45;
+    }
+  }
+
+  /*
+   * Entrada das telas: cada bloco sobe em sequência quando aparece.
+   * Só opacidade e deslocamento, e os cliques valem desde o primeiro instante.
+   */
+  .page-enter > * {
+    animation: var(--animate-rise);
+  }
+  .page-enter > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .page-enter > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .page-enter > :nth-child(n + 4) {
+    animation-delay: 120ms;
+  }
+
+  /* Aparece só se a navegação passar de 120 ms e desacelera sem nunca chegar ao fim. */
+  .nav-progress {
+    animation: progress 8s 0.12s cubic-bezier(0.05, 0.8, 0.1, 1) both;
+  }
+  @keyframes progress {
+    from {
+      scale: 0 1;
+    }
+    to {
+      scale: 0.95 1;
+    }
+  }
+
+  .confirm-dialog {
+    opacity: 0;
+    translate: 0 12px;
+    scale: 0.97;
+    transition:
+      opacity 0.18s ease-out,
+      translate 0.22s var(--ease-out),
+      scale 0.22s var(--ease-out),
+      overlay 0.22s allow-discrete,
+      display 0.22s allow-discrete;
+  }
+  .confirm-dialog[open] {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+  .drawer-dialog {
+    translate: -100% 0;
+    transition:
+      translate 0.24s var(--ease-out),
+      overlay 0.24s allow-discrete,
+      display 0.24s allow-discrete;
+  }
+  .drawer-dialog[open] {
+    translate: 0 0;
+  }
+  /* Enquanto sai de cena, nada nela recebe clique. */
+  :is(.confirm-dialog, .drawer-dialog):not([open]) {
+    pointer-events: none;
+  }
+  :is(.confirm-dialog, .drawer-dialog)::backdrop {
+    background: transparent;
+    transition:
+      background-color 0.2s ease-out,
+      overlay 0.2s allow-discrete,
+      display 0.2s allow-discrete;
+  }
+  :is(.confirm-dialog, .drawer-dialog)[open]::backdrop {
+    background: color-mix(in srgb, var(--color-emerald-950) 50%, transparent);
+  }
+  @starting-style {
+    .confirm-dialog[open] {
+      opacity: 0;
+      translate: 0 12px;
+      scale: 0.97;
+    }
+    .drawer-dialog[open] {
+      translate: -100% 0;
+    }
+    .confirm-dialog[open]::backdrop,
+    .drawer-dialog[open]::backdrop {
+      background: transparent;
+    }
+  }
+}
+
+/*
+ * Tela estreita: cada linha da tabela vira um cartão, com o título da coluna em cima do valor (data-label) e a
+ * célula principal ocupando a linha toda (data-main). Nada fica escondido atrás de rolagem lateral.
+ * Fora de @layer de propósito: precisa valer mais que as classes de espaçamento das células.
+ */
+@media screen and (width < 48rem) {
+  .table-card table,
+  table.stack {
+    display: block;
+
+    & thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    & tbody,
+    & tfoot {
+      display: block;
+    }
+    & tr {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+      align-items: start;
+      gap: 0.5rem 1rem;
+      padding: 0.75rem 1rem;
+    }
+    & tr[hidden],
+    & td:empty {
+      display: none;
+    }
+    & td {
+      min-width: 0;
+      width: auto;
+      padding: 0;
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    & td:not(.flex) {
+      display: block;
+    }
+    & td.flex {
+      flex-wrap: wrap;
+    }
+    & td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      width: 100%;
+      font-size: 0.75rem;
+      font-weight: 400;
+      color: var(--color-slate-500);
+    }
+    & td[data-main] {
+      order: -1;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    & td[data-main],
+    & td[data-wide] {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+/*
+ * Tela de toque (celular, tablet, totem): alvos de pelo menos 44 px e letra de 16 px nos campos, porque
+ * abaixo disso o iPhone dá zoom sozinho ao tocar. Com mouse, nada muda.
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"], [type="color"], [type="range"]),
+  select,
+  textarea {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+  input:is([type="checkbox"], [type="radio"]):not(.sr-only) {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+  }
+  label:has(> input:is([type="checkbox"], [type="radio"])),
+  button,
+  summary,
+  .tap,
+  .btn-secondary,
+  .combo-option {
+    min-height: 2.75rem;
+  }
+  button {
+    min-width: 2.75rem;
+  }
+  .tap:not(.flex) {
+    display: inline-flex;
+    align-items: center;
+  }
+  .combo-option {
+    display: flex;
+    align-items: center;
+  }
+}
+@media screen and (pointer: coarse) and (width < 48rem) {
+  .table-card td[data-main] > a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+}
+
+/* Quem pede menos movimento no aparelho recebe as telas prontas, sem animação. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Cupom impresso a partir de outra tela: só ele vai para o papel. */
+.print-sheet {
+  display: none;
+}
+
+/* Página só do cupom: sem margem, que na bobina comeria a largura. O tamanho do papel vem da impressora,
+   e as outras impressões (relatórios) seguem com a margem normal. */
+@page cupom {
+  margin: 0;
+}
+
+@media print {
+  .receipt-page {
+    page: cupom;
+  }
+  .print-sheet {
+    display: block;
+  }
+  body:has(> .print-sheet) {
+    background: white;
+  }
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

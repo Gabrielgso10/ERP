@@ -1,0 +1,2 @@
+ALTER TABLE "purchases" ADD COLUMN "nfe_key" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "purchases_company_nfe_key_uq" ON "purchases" USING btree ("company_id","nfe_key") WHERE nfe_key is not null;

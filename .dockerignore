@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+prototipos/fiscal/node_modules
+prototipos/fiscal/tmp
+*.pfx
+*.p12
+backups
+e2e
+test-results
+playwright-report

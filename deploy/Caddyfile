@@ -1,0 +1,10 @@
+# HTTPS automático e gratuito (Let's Encrypt). DOMINIO vem do .env.
+{$DOMINIO} {
+	encode zstd gzip
+	# Depois da primeira visita o navegador só usa HTTPS neste endereço.
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 5MB
+	}
+	reverse_proxy app:3000
+}
