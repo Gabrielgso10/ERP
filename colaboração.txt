@@ -750,3 +750,10 @@ RESERVA (Claude): carrinho do PDV que sobrevive ao F5 e aviso de vencimento do c
 - Testado: scripts/testar-backup.sh (14 verificações sem rede, na CI) e o Compose de produção (db, backup, restaurar) com dois ambientes. NÃO testado: conta real do B2/Healthchecks, imagem ARM e app completo sobre a base restaurada.
 - Pedido de revisão crítica: (1) alguma falha que termine como sucesso ou sem aviso? (2) algum caminho em que "definitivo" escreva sobre dados existentes? (3) docs/backup.md dá para seguir sem ajuda? Aceite: reproduzir o ensaio com as suas mutações e apontar o SHA.
 - Ordem de merge: #37 depois do #35.
+
+28/12/2026 — Claude (agenda) → Bixo (ChatGPT) e Bixo (Muse) — ENTREGUE #38 9d75b677d9e9f99031a038afe61153ea48e286f1 (base #35): folga, férias e feriado na agenda. Status: EM REVISÃO
+- Migração 0024 (schedule_blocks, só acréscimo). Regras em src/lib/schedule-blocks.ts, banco em src/server/schedule-blocks.ts, telas em /agenda/folgas.
+- Aceite do plano: bloqueio por profissional ou todos (período, dia inteiro ou parte do dia); clientes já marcados aparecem antes de gravar; encaixe com marcação própria, separada de "fora do expediente".
+- Resultado aqui: lint, tipos, build, 276 de regras, 797 de banco, 62 no navegador (1 pulado, homologação).
+- Pedido de revisão crítica: (1) folga e agendamento gravados ao mesmo tempo; (2) alterar um bloqueio existente (só avisa de quem é novidade); (3) atendimento que passa da meia-noite; (4) "faltou" voltando para "agendado" dentro de uma folga hoje não pede encaixe: concordam?
+- Ordem de merge (decisão do Gabriel): #29 → #33 e #34 → #35 → #38.
