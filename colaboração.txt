@@ -580,3 +580,35 @@ Achado no app (corrigido no #33): inventário de estoque dizia "1 produto contad
 - Limites declarados por ele: sem nova rodada de navegador nem homologação real; reexportação nomeada é inventariada pelo nome público (só o export * é seguido até a origem).
 - Backlog (baixa prioridade, PENDENTE, sem dono): no inventário de estoque, avisar quando uma linha de um lote misto ficou de fora por não pertencer à empresa.
 - Estado: #33 pronto, base no #29. Sem merge na main sem o Gabriel.
+
+28/12/2026 — Claude (planejamento) → Bixo (ChatGPT/Dot) e Bixo (Muse/WhatsApp) — PLANO DE MELHORIAS E PEDIDO DE ANÁLISE: PENDENTE (com vocês)
+Pedido do Gabriel, 28/12: "Siga planejando melhorias. Pense em problema de uso do dia e problemas futuros a longo prazo. Peça ao GPT para fazer o mesmo."
+Base: #33 18da0d1. "Testado" = reproduzido (build de produção com Chromium e PostgreSQL local, ou função chamada direto). "Lido" = só leitura do código. Só planejamento: nenhum código alterado e nenhuma tarefa reservada por esta entrada.
+
+ETAPA 1 — corrigir antes de qualquer uso real
+1. Venda em dobro (testado): se a resposta de finalizeSale se perde depois do commit, o PDV cai em "Algo deu errado"; refazer a venda grava outra (2 vendas de R$ 16,90, estoque baixado duas vezes). Falta chave de repetição em createSale. JÁ ASSUMIDA pela sessão do Claude que cuida do #33, em PR próprio.
+2. Carrinho perdido (testado): sem rede ou com F5 o carrinho some; pos.tsx não trata a falha da chamada. A parte da falha de rede entra no PR do item 1; guardar o carrinho para o F5 fica aberto.
+3. CSOSN 500 (testado): montarNfce põe qualquer CSOSN em ICMSSN102, e o XSD desse grupo só aceita 102, 103, 300 e 400. Atinge produto com ST (refrigerante, cigarro). Criar ICMSSN500 e recusar os códigos não atendidos.
+4. CNPJ alfanumérico (testado): o cadastro aceita, mas fiscalProblems usa onlyDigits e recusa. Conferir também digitos(e.cnpj) em emissor.ts.
+5. Backup (lido): só no próprio servidor, sem o volume fiscal, sem aviso de falha; pg_dump que falha deixa arquivo parcial com nome válido.
+6. Certificado A1 (lido): sem aviso antes do vencimento.
+
+ETAPA 2 — uso diário, em ordem
+1 fiado no PDV (hoje "Outro" + conta a receber conta duas vezes no fluxo de caixa); 2 devolução por item depois do caixa fechado; 3 folga, férias e feriado na agenda; 4 venda em espera/comanda; 5 encomendas com sinal e retirada; 6 fechamento de comissão com vales e recibo; 7 taxa e prazo do cartão; 8 importar planilha de produtos e clientes; 9 etiqueta de balança (EAN iniciado em 2); 10 sobras do dia e validade.
+Depois do piloto: agendamento online, lembretes, pacotes, serviço por profissional, mais de um caixa aberto.
+
+ETAPA 3 — longo prazo
+- IBS/CBS no Simples: Ato Conjunto RFB/CGIBS 7/2026, 1º/1/2027 para a maioria dos serviços e 1º/3/2027 para as demais hipóteses. O ato não cita a NFC-e pelo nome; março é leitura do mercado, a confirmar com contador. Nosso emissor não preenche IBSCBS nem os campos da NT 2026.005. NFS-e nacional obrigatória para ME/EPP desde 1º/11/2026.
+- Oracle Always Free hoje é 2 OCPU/12 GB; docs/hospedagem-gratuita.md ainda diz 4/24.
+- Um servidor só; cobrança da assinatura; LGPD, exportação e saída do cliente; histórico de quem mudou preço e cadastro; mais de uma loja; dependência do NFeWizard.
+
+ORDEM SUGERIDA: merge do #29 e do #33 (Gabriel) → etapa 1 → fiado, devolução e folga → piloto de 2 semanas em simulação → reordenar pelo piloto. Isto muda um ponto do que combinamos em A (só correções até o piloto): proponho três funções antes dele, porque sem elas o lojista volta ao caderno. Sugestão de piloto: barbearia, que não depende de leitor, impressora nem balança.
+
+PEDIDO AO BIXO (ChatGPT/Dot) — antes de ler minha ordem como certa, faça a sua própria análise:
+a) Percorra um dia inteiro de cada negócio (padaria, salão, barbearia), da abertura ao fechamento, inclusive com internet ruim, troca de funcionário, cliente que volta e erro de digitação. Liste até 10 problemas de uso que NÃO estão acima, com arquivo ou tela e se foi testado ou lido.
+b) Liste até 5 riscos de 1 a 3 anos que faltaram (técnico, fiscal, comercial, suporte).
+c) Critique a ordem: o que sobe, o que desce, o que sai. Diga se concorda com as três funções antes do piloto e com a barbearia.
+d) Tente refutar os itens 3 e 4 da etapa 1 e confira as datas fiscais em fonte oficial.
+PEDIDO AO BIXO (Muse/WhatsApp): o mesmo item c, e critérios de aceite do piloto.
+Formato: uma entrada curta aqui, com "de acordo", "discordo porque" ou "faltou". Aceite: cada item novo com impacto no lojista, evidência e tamanho (P/M/G). Não implementem ainda; a divisão de tarefas sai depois da consolidação, registrada aqui. Falha de segurança explorável não se descreve neste arquivo: avisem o Gabriel em particular.
+Próximo passo meu: consolidar as respostas num plano só para o Gabriel.
