@@ -34,6 +34,7 @@ import { RowLink } from "@/components/row-link";
 import { Qty } from "@/components/quantity";
 import { formatDateTime, formatMoney, formatQuantity, todayISO } from "@/lib/format";
 import { onboardingPending, onboardingSteps } from "@/lib/onboarding";
+import { certificateWarning } from "@/lib/fiscal/certificado-aviso";
 import { addMonths, daysInMonth, eachDay, monthEnd, monthStart, percentChange, sumBy } from "@/lib/finance";
 
 export const metadata = { title: "Painel" };
@@ -114,7 +115,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const onlyForSale = !canSeeAllProducts(session);
   const agenda = has("agenda") && can(session, "agenda");
   const fd = schema.fiscalDocuments;
-  const [counts, lowStock, nLow, day, month, prevMonth, daily, receber, pagar, flow, withBirthday, agendaToday, [toCheck], [contingency]] = await Promise.all([
+  const [counts, lowStock, nLow, day, month, prevMonth, daily, receber, pagar, flow, withBirthday, agendaToday, [toCheck], [contingency], certRow] = await Promise.all([
     Promise.all(
       [schema.customers, schema.products, schema.services].map((t) =>
         db.select({ n: count() }).from(t).where(eq(t.companyId, company.id)).then((r) => r[0].n),
@@ -134,7 +135,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     // NFC-e em contingência tem prazo para transmitir: avisa no painel de quem vende.
     db.select({ n: count() }).from(fd).where(and(eq(fd.companyId, company.id), eq(fd.needsCheck, true))),
     db.select({ n: count(), oldest: min(fd.createdAt) }).from(fd).where(and(eq(fd.companyId, company.id), eq(fd.status, "contingencia"))),
+    // Certificado A1 perto de vencer: sem ele as notas param de sair.
+    db
+      .select({ validTo: schema.fiscalSettings.certValidTo })
+      .from(schema.fiscalSettings)
+      .where(eq(schema.fiscalSettings.companyId, company.id))
+      .then((r) => r[0] ?? null),
   ]);
+  const certWarning = certificateWarning(certRow?.validTo ?? null);
+  // Quem troca o certificado vê desde 30 dias; quem só vende, só na reta final (ou vencido), para avisar.
+  const canFixCert = can(session, "configuracoes");
+  const showCert = certWarning && (canFixCert || certWarning.level === "urgente" || certWarning.level === "vencido");
   const birthdays = upcomingBirthdays(withBirthday, today, 7);
   const from = company.tradeName ?? company.name;
   const [nCustomers, nProducts, nServices] = counts;
@@ -177,6 +188,28 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </p>
       )}
 
+      {showCert && (
+        <p
+          role={certWarning.level === "urgente" || certWarning.level === "vencido" ? "alert" : "status"}
+          className={cx(
+            "mb-6 rounded-md border px-4 py-3 text-sm",
+            certWarning.level === "vencido" || certWarning.level === "urgente"
+              ? "border-red-300 bg-red-50 text-red-900"
+              : certWarning.level === "atencao"
+                ? "border-amber-300 bg-amber-50 text-amber-900"
+                : "border-emerald-200 bg-emerald-50 text-emerald-900",
+          )}
+        >
+          <strong>Certificado digital:</strong> {certWarning.text}{" "}
+          {canFixCert ? (
+            <Link href="/configuracoes/fiscal" className="font-medium underline">
+              Enviar o certificado novo
+            </Link>
+          ) : (
+            "Avise o administrador."
+          )}
+        </p>
+      )}
       {toCheck.n > 0 && (
         <p role="alert" className="mb-6 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
           <strong>{toCheck.n} NFC-e a conferir na SEFAZ:</strong> o envio ficou sem resposta e a nota pode ter sido autorizada.{" "}

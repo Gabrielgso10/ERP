@@ -59,6 +59,41 @@ function listPending(operator: string): { requestId: string; at: number }[] {
     return [];
   }
 }
+/**
+ * Rascunho da venda avulsa desta aba (sessionStorage: some ao fechar a aba e não passa para outras abas), por
+ * empresa e pessoa, para um F5 ou uma queda da página não perder o carrinho. Guarda só itens, quantidades,
+ * preços mostrados, desconto, pagamentos e profissional: nada de cliente nem observação (podem ter dado
+ * pessoal), só a marca de que estavam preenchidos para avisar. `sentAs` é a chave da tentativa já enviada:
+ * se ela foi gravada, o rascunho é descartado em vez de virar uma segunda venda.
+ */
+type Draft = {
+  v: 1;
+  cart: CartLine[];
+  professionalId: string;
+  discount: string;
+  payments: PaymentLine[];
+  hadCustomer: boolean;
+  hadNotes: boolean;
+  sentAs: string | null;
+};
+const draftKey = (operator: string) => `erp.pdv.carrinho:${operator}`;
+function readDraft(operator: string): Draft | null {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(draftKey(operator)) ?? "null") as Draft | null;
+    return d?.v === 1 && Array.isArray(d.cart) && Array.isArray(d.payments) ? d : null;
+  } catch {
+    return null;
+  }
+}
+function writeDraft(operator: string, draft: Draft | null) {
+  try {
+    if (draft) sessionStorage.setItem(draftKey(operator), JSON.stringify(draft));
+    else sessionStorage.removeItem(draftKey(operator));
+  } catch {
+    // Sem armazenamento: o carrinho vale só enquanto a página estiver aberta.
+  }
+}
+
 /** Tentativa muito recente pode ser de outra aba ainda enviando: espera um pouco antes de conferir. */
 const PENDING_GRACE_MS = 8000;
 
@@ -213,6 +248,10 @@ export function Pos({
   const [queuedCount, setQueuedCount] = useState(0);
   const focusPayment = useRef<number | null>(null);
   const printer = useReceiptPrinter();
+  /** Só grava o rascunho depois de tentar recuperá-lo, para a primeira renderização (vazia) não apagá-lo. */
+  const draftReady = useRef(false);
+  /** Chave da tentativa enviada com o carrinho atual (vai junto no rascunho). */
+  const sentAs = useRef<string | null>(null);
 
   // O leitor e a busca por nome compartilham o prefixo de quantidade.
   const { qty: searchQty, term } = splitQuantity(search);
@@ -340,6 +379,7 @@ export function Pos({
 
   function reset() {
     dropQueuedScans();
+    sentAs.current = null;
     // Um "3*" esquecido na busca multiplicaria a primeira leitura da próxima venda.
     setSearch("");
     setLinked(null);
@@ -447,6 +487,8 @@ export function Pos({
         // Chave de outra pessoa (aparelho compartilhado): não é desta sessão; não mexe na dela.
         if (r.state === "alheia") return;
         removePending(operator, requestId);
+        if (r.state === "registrada") dropSentDraft(requestId);
+        else if (sentAs.current === requestId) sentAs.current = null;
         const note =
           r.state === "descartada"
             ? { text: "Uma venda que tinha ficado sem resposta não chegou a ser registrada. Se for o caso, faça a venda de novo." }
@@ -470,6 +512,8 @@ export function Pos({
       let res: FinalizeResult;
       // Gravada antes do envio: se a página recarregar no meio, a próxima abertura confere esta chave.
       addPending(operator, attempt.requestId);
+      sentAs.current = attempt.requestId;
+      writeDraft(operator, draftNow());
       try {
         res = await finalizeSale({ ...attempt.input, requestId: attempt.requestId });
       } catch {
@@ -485,6 +529,7 @@ export function Pos({
       // O servidor respondeu: a tentativa tem desfecho (gravada, recusada ou cancelada depois).
       setUncertain(null);
       removePending(operator, attempt.requestId);
+      sentAs.current = null;
       if (!res.ok) return res.prices ? showNewPrices(res.prices) : setError(res.message);
       setDone(res);
       // Estoque novo e telas já visitadas são atualizados por trás, sem segurar o aviso de venda registrada.
@@ -495,6 +540,48 @@ export function Pos({
       else if (device.mode === "direta" && device.drawer && cash) void printer.kickDrawer();
     });
   }
+
+  function draftNow(): Draft | null {
+    if (linked || done || (cart.length === 0 && payments.length === 0)) return null;
+    return { v: 1, cart, professionalId, discount, payments, hadCustomer: !!customer, hadNotes: !!notes.trim(), sentAs: sentAs.current };
+  }
+  useEffect(() => {
+    if (draftReady.current) writeDraft(operator, draftNow());
+  });
+
+  /** A tentativa do rascunho foi gravada: o carrinho recuperado é dessa venda e não pode ser cobrado de novo. */
+  function dropSentDraft(requestId: string) {
+    if (sentAs.current !== requestId) return;
+    sentAs.current = null;
+    setCart([]);
+    setPayments([]);
+    setDiscount("");
+    setProfessionalId("");
+    writeDraft(operator, null);
+  }
+
+  // Carrinho de antes do F5 (só na venda avulsa; a do agendamento vem montada do próprio agendamento).
+  const restoreDraft = useEffectEvent(() => {
+    const d = linked ? null : readDraft(operator);
+    draftReady.current = true;
+    if (!d || cart.length) return;
+    sentAs.current = d.sentAs;
+    setCart(d.cart);
+    setPayments(d.payments);
+    setDiscount(d.discount);
+    setProfessionalId(d.professionalId);
+    const missing = [d.hadCustomer && "o cliente", d.hadNotes && "a observação"].filter(Boolean).join(" e ");
+    setRecovered((list) => [
+      ...list,
+      { text: `O carrinho foi recuperado depois de recarregar a página.${missing ? ` Escolha de novo ${missing}.` : ""}` },
+    ]);
+    // Já tinha sido enviado e o desfecho não chegou a esta aba: confere antes de deixar cobrar de novo.
+    if (d.sentAs && !listPending(operator).some((p) => p.requestId === d.sentAs)) resolveOrphan(d.sentAs);
+  });
+  useEffect(() => {
+    const t = setTimeout(restoreDraft, 0);
+    return () => clearTimeout(t);
+  }, [operator]);
 
   // Tentativa sem desfecho de antes de recarregar a página (ou de fechar o navegador), desta pessoa:
   // fica bloqueando novas vendas até o servidor dar o desfecho definitivo.
