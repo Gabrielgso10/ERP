@@ -89,7 +89,8 @@ export async function seedCompany(tag: string) {
         .values({ companyId, saleId, kind: "nfce", environment: "simulacao", status: "simulado", series: "1", number, totalCents: 1000, ...values })
         .returning()
     )[0];
-  const simulatedDoc = await doc(mySale.id, 1, {});
+  const simulatedDoc = await doc(mySale.id, 1, { payload: { emitente: `Razão ${marca}`, venda: "própria" } });
+  const colleagueDoc = await doc(otherSale.id, 4, { payload: { emitente: `Razão ${marca}`, venda: "colega" } });
   const contingencyDoc = await doc(fourthSale.id, 2, { status: "contingencia" });
   const uncertainDoc = await doc(thirdSale.id, 3, {
     status: "processando",
@@ -143,6 +144,7 @@ export async function seedCompany(tag: string) {
     purchase,
     purchaseItem,
     production,
+    colleagueDoc,
   };
 }
 

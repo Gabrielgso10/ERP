@@ -31,6 +31,19 @@ export type Acao = {
   positivo?: Permission[];
   /** Redirecionamento que significa sucesso e coincide com o de recusa (ex.: sair de todos os aparelhos). */
   okRedirect?: string;
+  /**
+   * Recusa sem mensagem, documentada: a ação ignora o pedido e volta para a lista (redirecionamento esperado)
+   * ou não devolve nada ("vazio"). Sem isto, a recusa precisa ser explícita: guarda ou mensagem de acesso.
+   */
+  recusaSilenciosa?: string | "vazio" | ((a: Seeded) => string);
+  /** O sucesso não devolve nada (a tela recarrega). Sem isto, o sucesso precisa de redirect, ok:true ou dado. */
+  sucessoVazio?: true;
+  /** Com ids de outra empresa a ação ignora o pedido sem mensagem (mesmos formatos de recusaSilenciosa). */
+  idorSilencioso?: string | "vazio" | ((a: Seeded) => string);
+  /** Com id de outra empresa a ação grava na própria empresa sem o vínculo (ex.: conta sem cliente). */
+  idorGravaSemVinculo?: true;
+  /** Leitura com id de outra empresa: contrato da resposta vazia legítima. */
+  idorVazio?: (r: unknown) => boolean;
   /** Para ações que só leem: o resultado tem dado da empresa `a`? */
   revela?: (r: unknown, a: Seeded) => boolean;
 };
@@ -55,7 +68,7 @@ const has = (r: unknown, a: Seeded) => JSON.stringify(r ?? null).includes(a.marc
 const NFE_XML = readFileSync(path.resolve(__dirname, "../fixtures/nfe-fornecedor.xml"), "utf8");
 const xmlFile = () => new File([NFE_XML], "nota.xml", { type: "text/xml" });
 // PNG de 1×1 pixel.
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 const A = "src/app/(app)";
 const AUTH = "src/app/(auth)/actions.ts";
@@ -81,6 +94,7 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.changeStatusAction(a.appointment.id as never, "confirmado" as never),
   },
   [`${A}/agenda/actions.ts#freeSlotsAction`]: {
+    idorVazio: (r) => JSON.stringify(r) === JSON.stringify({ slots: [], worksThatDay: false }),
     regra: { exige: ["agenda"] },
     muda: false,
     escopo: true,
@@ -95,6 +109,7 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.saveProfessionalAction(a.professional.id as never, {} as never, fd({ name: "Profissional alterado", active: "on", commission: "10", productCommission: "0" }) as never),
   },
   [`${A}/profissionais/actions.ts#deleteProfessionalAction`]: {
+    idorSilencioso: "/profissionais",
     regra: { exige: ["agenda"] },
     muda: true,
     escopo: true,
@@ -137,6 +152,8 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.saveCustomer(a.customer.id as never, {} as never, fd({ name: "Cliente alterado" }) as never),
   },
   [`${A}/clientes/actions.ts#deleteCustomer`]: {
+    recusaSilenciosa: "/clientes",
+    idorSilencioso: "/clientes",
     regra: { exige: ["clientes", "excluir"] },
     muda: true,
     escopo: true,
@@ -155,6 +172,8 @@ export const ACOES: Record<string, Acao> = {
       m.saveProduct(a.product.id as never, {} as never, fd({ name: "Produto alterado", unit: "UN", price: "9,90", cost: "2,00", stockQty: "0", minStock: "0", sellable: "on", active: "on" }) as never),
   },
   [`${A}/produtos/actions.ts#deleteProduct`]: {
+    recusaSilenciosa: "/produtos",
+    idorSilencioso: "/produtos",
     regra: { exige: ["produtos", "excluir"] },
     muda: true,
     escopo: true,
@@ -171,6 +190,8 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.saveService(a.service.id as never, {} as never, fd({ name: "Serviço alterado", price: "40,00", durationMin: "45", active: "on" }) as never),
   },
   [`${A}/servicos/actions.ts#deleteService`]: {
+    recusaSilenciosa: "/servicos",
+    idorSilencioso: "/servicos",
     regra: { exige: ["servicos", "excluir"] },
     muda: true,
     escopo: true,
@@ -187,6 +208,8 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.saveSupplier(a.supplier.id as never, {} as never, fd({ name: "Fornecedor alterado" }) as never),
   },
   [`${A}/fornecedores/actions.ts#deleteSupplier`]: {
+    recusaSilenciosa: "/fornecedores",
+    idorSilencioso: "/fornecedores",
     regra: { exige: ["compras"] },
     muda: true,
     escopo: true,
@@ -213,6 +236,8 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.produceAction({} as never, fd({ productId: a.product.id, batches: "1" }) as never),
   },
   [`${A}/producao/actions.ts#cancelProductionAction`]: {
+    recusaSilenciosa: "vazio",
+    idorSilencioso: (b) => `/producao/${b.production.id}`,
     regra: { exige: ["producao", "excluir"] },
     muda: true,
     escopo: true,
@@ -226,6 +251,8 @@ export const ACOES: Record<string, Acao> = {
       m.saveRecipeAction(a.product.id as never, {} as never, fd({ payload: json({ recipeYield: "2", items: [{ ingredientId: a.ingredient.id, quantity: "0,250" }] }) }) as never),
   },
   [`${A}/produtos/[id]/receita/actions.ts#deleteRecipeAction`]: {
+    recusaSilenciosa: (a) => `/produtos/${a.product.id}`,
+    idorSilencioso: (b) => `/produtos/${b.product.id}`,
     regra: { exige: ["ficha_tecnica"] },
     muda: true,
     escopo: true,
@@ -286,6 +313,7 @@ export const ACOES: Record<string, Acao> = {
 
   // ---------------- Financeiro ----------------
   [`${A}/financeiro/actions.ts#saveEntry`]: {
+    idorGravaSemVinculo: true,
     regra: { exige: ["financeiro"] },
     muda: true,
     escopo: true,
@@ -299,6 +327,9 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.settleEntry(a.entry.id as never, {} as never, fd({ paidDate: today(), paidAmount: "50,00", paymentMethod: "pix" }) as never),
   },
   [`${A}/financeiro/actions.ts#reopenEntry`]: {
+    recusaSilenciosa: "vazio",
+    sucessoVazio: true,
+    idorSilencioso: "vazio",
     regra: { exige: ["financeiro"] },
     muda: true,
     escopo: true,
@@ -310,6 +341,8 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.reopenEntry(a.entry.id as never),
   },
   [`${A}/financeiro/actions.ts#deleteEntry`]: {
+    recusaSilenciosa: "/financeiro",
+    idorSilencioso: "/financeiro?tipo=receber",
     regra: { exige: ["financeiro"] },
     muda: true,
     escopo: true,
@@ -335,6 +368,8 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.cancelSaleAction(a.mySale.id as never, {} as never, fd({ reason: "cliente desistiu" }) as never),
   },
   [`${A}/vendas/receipt-action.ts#loadReceipt`]: {
+    recusaSilenciosa: "vazio",
+    idorSilencioso: "vazio",
     regra: { exige: [["vender", "faturamento"]] },
     muda: false,
     escopo: true,
@@ -406,6 +441,8 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m) => m.addCategory({} as never, fd({ kind: "servico", name: "Categoria nova" }) as never),
   },
   [`${A}/configuracoes/actions.ts#deleteCategory`]: {
+    sucessoVazio: true,
+    idorSilencioso: "vazio",
     regra: { exige: ["configuracoes"] },
     muda: true,
     escopo: true,
@@ -445,6 +482,7 @@ export const ACOES: Record<string, Acao> = {
     },
   },
   [`${A}/configuracoes/fiscal/actions.ts#removeCertificate`]: {
+    sucessoVazio: true,
     regra: { exige: ["configuracoes"] },
     muda: true,
     preparar: async (a) => {
@@ -504,6 +542,7 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.updateFunction(a.fn.id as never, {} as never, fd({ name: "Função alterada", permissions: ["vender", "clientes"] }) as never),
   },
   [`${A}/equipe/actions.ts#deleteFunction`]: {
+    idorSilencioso: "/equipe/funcoes",
     regra: { exige: ["equipe"] },
     positivo: ["vender", "caixa", "clientes"],
     muda: true,
@@ -568,7 +607,22 @@ async function setPassword(userId: string) {
 }
 
 /** Páginas: o que cada uma exige para abrir. */
-export const PAGINAS: Record<string, { regra: Regra; params?: (a: Seeded) => Record<string, string>; preparar?: (a: Seeded) => Promise<void>; provisoria?: boolean }> = {
+export type Pagina = {
+  regra: Regra;
+  params?: (a: Seeded) => Record<string, string>;
+  /** Filtros da URL para a tela mostrar os registros do seed. */
+  busca?: Record<string, string>;
+  preparar?: (a: Seeded) => Promise<void>;
+  provisoria?: boolean;
+  /**
+   * A tela não mostra nome de registro da empresa (formulário vazio, totais, números), com o motivo. Sem
+   * isto, a matriz exige que a tela mostre dado da própria empresa: prova de que a busca por dado de outra
+   * empresa olhou o conteúdo de verdade.
+   */
+  semDado?: string;
+};
+
+export const PAGINAS: Record<string, Pagina> = {
   "src/app/(app)/agenda/[id]/page.tsx": { regra: { exige: ["agenda"] }, params: (a) => ({ id: a.appointment.id }) },
   "src/app/(app)/agenda/novo/page.tsx": { regra: { exige: ["agenda"] } },
   "src/app/(app)/agenda/page.tsx": { regra: { exige: ["agenda"] } },
@@ -576,7 +630,7 @@ export const PAGINAS: Record<string, { regra: Regra; params?: (a: Seeded) => Rec
   "src/app/(app)/caixa/[id]/page.tsx": { regra: { exige: ["faturamento"] }, params: (a) => ({ id: a.cash.id }) },
   "src/app/(app)/caixa/page.tsx": { regra: { exige: ["caixa"] } },
   "src/app/(app)/clientes/[id]/page.tsx": { regra: { exige: ["clientes"] }, params: (a) => ({ id: a.customer.id }) },
-  "src/app/(app)/clientes/novo/page.tsx": { regra: { exige: ["clientes"] } },
+  "src/app/(app)/clientes/novo/page.tsx": { regra: { exige: ["clientes"] }, semDado: "formulário vazio" },
   "src/app/(app)/clientes/page.tsx": { regra: { exige: ["clientes"] } },
   "src/app/(app)/compras/[id]/editar/page.tsx": { regra: { exige: ["compras"] }, params: (a) => ({ id: a.purchase.id }) },
   "src/app/(app)/compras/[id]/page.tsx": { regra: { exige: ["compras"] }, params: (a) => ({ id: a.purchase.id }) },
@@ -588,21 +642,21 @@ export const PAGINAS: Record<string, { regra: Regra; params?: (a: Seeded) => Rec
   "src/app/(app)/conta/page.tsx": { regra: { sessao: true } },
   "src/app/(app)/equipe/[id]/page.tsx": { regra: { exige: ["equipe"] }, params: (a) => ({ id: a.colleague.id }) },
   "src/app/(app)/equipe/funcoes/[id]/page.tsx": { regra: { exige: ["equipe"] }, params: (a) => ({ id: a.fn.id }) },
-  "src/app/(app)/equipe/funcoes/nova/page.tsx": { regra: { exige: ["equipe"] } },
+  "src/app/(app)/equipe/funcoes/nova/page.tsx": { regra: { exige: ["equipe"] }, semDado: "formulário vazio" },
   "src/app/(app)/equipe/funcoes/page.tsx": { regra: { exige: ["equipe"] } },
   "src/app/(app)/equipe/novo/page.tsx": { regra: { exige: ["equipe"] } },
   "src/app/(app)/equipe/page.tsx": { regra: { exige: ["equipe"] } },
   "src/app/(app)/estoque/inventario/page.tsx": { regra: { exige: ["estoque"] } },
-  "src/app/(app)/estoque/movimentacoes/page.tsx": { regra: { exige: ["estoque"] } },
+  "src/app/(app)/estoque/movimentacoes/page.tsx": { regra: { exige: ["estoque"] }, semDado: "o seed não tem movimentação de estoque" },
   "src/app/(app)/estoque/page.tsx": { regra: { exige: ["estoque"] } },
   "src/app/(app)/financeiro/[id]/page.tsx": { regra: { exige: ["financeiro"] }, params: (a) => ({ id: a.entry.id }) },
-  "src/app/(app)/financeiro/fluxo/page.tsx": { regra: { exige: ["financeiro"] } },
-  "src/app/(app)/financeiro/nova/page.tsx": { regra: { exige: ["financeiro"] } },
-  "src/app/(app)/financeiro/page.tsx": { regra: { exige: ["financeiro"] } },
+  "src/app/(app)/financeiro/fluxo/page.tsx": { regra: { exige: ["financeiro"] }, semDado: "fluxo de caixa: só totais por dia" },
+  "src/app/(app)/financeiro/nova/page.tsx": { regra: { exige: ["financeiro"] }, semDado: "formulário vazio" },
+  "src/app/(app)/financeiro/page.tsx": { regra: { exige: ["financeiro"] }, busca: { tipo: "pagar" } },
   "src/app/(app)/fornecedores/[id]/page.tsx": { regra: { exige: ["compras"] }, params: (a) => ({ id: a.supplier.id }) },
-  "src/app/(app)/fornecedores/novo/page.tsx": { regra: { exige: ["compras"] } },
+  "src/app/(app)/fornecedores/novo/page.tsx": { regra: { exige: ["compras"] }, semDado: "formulário vazio" },
   "src/app/(app)/fornecedores/page.tsx": { regra: { exige: ["compras"] } },
-  "src/app/(app)/notas/page.tsx": { regra: { exige: ["notas"] } },
+  "src/app/(app)/notas/page.tsx": { regra: { exige: ["notas"] }, semDado: "lista número, série e valor das notas, sem nomes" },
   "src/app/(app)/painel/page.tsx": { regra: { sessao: true } },
   "src/app/(app)/pdv/page.tsx": { regra: { exige: ["vender"] } },
   "src/app/(app)/producao/[id]/page.tsx": { regra: { exige: ["producao"] }, params: (a) => ({ id: a.production.id }) },
@@ -613,11 +667,11 @@ export const PAGINAS: Record<string, { regra: Regra; params?: (a: Seeded) => Rec
   "src/app/(app)/produtos/novo/page.tsx": { regra: { exige: ["produtos"] } },
   "src/app/(app)/produtos/page.tsx": { regra: { exige: ["consulta"] } },
   "src/app/(app)/profissionais/[id]/page.tsx": { regra: { exige: ["agenda"] }, params: (a) => ({ id: a.professional.id }) },
-  "src/app/(app)/profissionais/novo/page.tsx": { regra: { exige: ["agenda"] } },
+  "src/app/(app)/profissionais/novo/page.tsx": { regra: { exige: ["agenda"] }, semDado: "formulário vazio" },
   "src/app/(app)/profissionais/page.tsx": { regra: { exige: ["agenda"] } },
-  "src/app/(app)/relatorios/page.tsx": { regra: { exige: ["relatorios"] } },
+  "src/app/(app)/relatorios/page.tsx": { regra: { exige: ["relatorios"] }, busca: { por: "produto" } },
   "src/app/(app)/servicos/[id]/page.tsx": { regra: { exige: ["consulta"] }, params: (a) => ({ id: a.service.id }) },
-  "src/app/(app)/servicos/novo/page.tsx": { regra: { exige: ["servicos"] } },
+  "src/app/(app)/servicos/novo/page.tsx": { regra: { exige: ["servicos"] }, semDado: "formulário vazio" },
   "src/app/(app)/servicos/page.tsx": { regra: { exige: ["consulta"] } },
   "src/app/(app)/vendas/[id]/page.tsx": { regra: { exige: [["vender", "faturamento"]] }, params: (a) => ({ id: a.mySale.id }) },
   "src/app/(app)/vendas/page.tsx": { regra: { exige: [["vender", "faturamento"]] } },
@@ -627,27 +681,56 @@ export const PAGINAS: Record<string, { regra: Regra; params?: (a: Seeded) => Rec
   "src/app/(print)/vendas/[id]/cupom/page.tsx": { regra: { exige: [["vender", "faturamento"]] }, params: (a) => ({ id: a.mySale.id }) },
   // Só antes do cadastro inicial; depois volta para o painel.
   "src/app/(setup)/configurar/page.tsx": { regra: { exige: ["configuracoes"] }, preparar: notOnboarded },
-  "src/app/(setup)/trocar-senha/page.tsx": { regra: { conta: true }, provisoria: true },
+  "src/app/(setup)/trocar-senha/page.tsx": { regra: { conta: true }, provisoria: true , semDado: "formulário de senha" },
   "src/app/page.tsx": { regra: { publico: "Página de apresentação do produto." } },
 };
 
 /** Rotas que respondem dados ou arquivos. */
-export const ROTAS: Record<string, { regra: Regra; url: (a: Seeded) => string; params?: (a: Seeded) => Record<string, string>; preparar?: (a: Seeded) => Promise<void> }> = {
+export type Resposta = { status: number; body: string; bytes: Buffer; type: string | null };
+export type Rota = {
+  regra: Regra;
+  url: (a: Seeded) => string;
+  params?: (a: Seeded) => Record<string, string>;
+  preparar?: (a: Seeded) => Promise<void>;
+  /** Contrato do sucesso com o acesso mínimo: status, tipo e conteúdo. */
+  espera: (r: Resposta, a: Seeded) => boolean;
+  /** Status aceitos como recusa (nunca 500). */
+  recusa: number[];
+};
+
+export const ROTAS: Record<string, Rota> = {
   "src/app/(app)/busca/[tipo]/route.ts#GET": {
     regra: { exige: [["clientes", "agenda", "vender", "financeiro"]] },
     url: (a) => `http://erp.test/busca/clientes?q=${encodeURIComponent(a.marca)}`,
     params: () => ({ tipo: "clientes" }),
+    espera: (r, a) => r.status === 200 && (JSON.parse(r.body) as { id: string }[]).some((o) => o.id === a.customer.id),
+    recusa: [401, 403],
   },
   "src/app/(app)/notas/[id]/xml/route.ts#GET": {
-    // Abre a venda (canReachSale): quem vende baixa o das próprias vendas; com faturamento, o de todas.
+    // Abre a venda (canReachSale): quem vende baixa o das próprias vendas; com faturamento (ou notas, que inclui faturamento), o de todas.
     regra: { exige: [["vender", "faturamento"]] },
     url: (a) => `http://erp.test/notas/${a.simulatedDoc.id}/xml`,
     params: (a) => ({ id: a.simulatedDoc.id }),
+    espera: (r, a) => r.status === 200 && (r.type ?? "").startsWith("application/json") && r.body.includes(`Razão ${a.marca}`),
+    recusa: [401, 404],
   },
   "src/app/(app)/relatorios/exportar/route.ts#GET": {
     regra: { exige: ["relatorios"] },
-    url: () => `http://erp.test/relatorios/exportar?tipo=vendas`,
+    url: () => `http://erp.test/relatorios/exportar?por=produto`,
+    espera: (r, a) => r.status === 200 && (r.type ?? "").startsWith("text/csv") && r.body.includes(a.product.name),
+    recusa: [403],
   },
-  "src/app/api/health/route.ts#GET": { regra: { publico: "Monitor de disponibilidade: responde só se app e banco estão no ar." }, url: () => "http://erp.test/api/health" },
-  "src/app/logo/route.ts#GET": { regra: { conta: true }, url: () => "http://erp.test/logo", preparar: withLogo },
+  "src/app/api/health/route.ts#GET": {
+    regra: { publico: "Monitor de disponibilidade: responde só se app e banco estão no ar." },
+    url: () => "http://erp.test/api/health",
+    espera: (r) => r.status === 200 && (JSON.parse(r.body) as { ok: boolean; db: string }).ok === true,
+    recusa: [],
+  },
+  "src/app/logo/route.ts#GET": {
+    regra: { conta: true },
+    url: () => "http://erp.test/logo",
+    preparar: withLogo,
+    espera: (r) => r.status === 200 && r.type === "image/png" && r.bytes.equals(PNG),
+    recusa: [404],
+  },
 };

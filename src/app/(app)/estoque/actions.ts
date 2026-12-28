@@ -66,6 +66,7 @@ export async function inventoryAction(_prev: FormState, form: FormData): Promise
   if (!counts.length) return { message: "Preencha a quantidade contada de pelo menos um produto.", values };
 
   let changed = 0;
+  let counted = 0;
   await db.transaction(async (tx) => {
     const own = await tx
       .select({ id: schema.products.id })
@@ -74,13 +75,15 @@ export async function inventoryAction(_prev: FormState, form: FormData): Promise
     const ids = new Set(own.map((o) => o.id));
     for (const c of counts) {
       if (!ids.has(c.id)) continue;
+      counted++;
       const delta = await setStockTo(tx, session.companyId, c.id, c.qty, session.userId, notes ? `Inventário: ${notes}` : null);
       if (delta) changed++;
     }
   });
+  if (!counted) return { message: "Produto não encontrado.", values };
   refresh();
   return {
     ok: true,
-    message: `Inventário salvo: ${counts.length} produto(s) contado(s), ${changed} com diferença ajustada. Veja em Movimentações.`,
+    message: `Inventário salvo: ${counted} produto(s) contado(s), ${changed} com diferença ajustada. Veja em Movimentações.`,
   };
 }
