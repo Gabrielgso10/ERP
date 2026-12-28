@@ -25,7 +25,7 @@ describe.skipIf(!process.env.DATABASE_URL)("venda com chave de repetição", asy
   const { db, schema: t } = await import("@/db");
   const { eq } = await import("drizzle-orm");
   const { createSale, cancelSale, SaleError } = await import("@/server/sales");
-  const { finalizeSale, checkSaleRequest } = await import("@/app/(app)/pdv/actions");
+  const { finalizeSale, resolveSaleRequestAction: resolve } = await import("@/app/(app)/pdv/actions");
   const companyId = randomUUID(), product = randomUUID(), seller = randomUUID(), other = randomUUID();
   const session = (userId: string) => ({ companyId, userId, role: "staff" as const, permissions: ["vender"], name: "Caixa", ver: 1 });
   const sale = (requestId?: string | null) => ({
@@ -129,7 +129,7 @@ describe.skipIf(!process.env.DATABASE_URL)("venda com chave de repetição", asy
     expect(again).toMatchObject({ ok: false, settled: true });
     expect((again as { message: string }).message).toMatch(/cancelada/);
     expect(await state()).toEqual(before);
-    expect(await checkSaleRequest(key)).toMatchObject({ found: true, canceled: true });
+    expect(await resolve(key)).toMatchObject({ state: "registrada", canceled: true });
   });
 
   it("finalizar: duas chamadas simultâneas com a mesma chave emitem a nota uma vez só, e a repetição não emite", async () => {
@@ -146,14 +146,66 @@ describe.skipIf(!process.env.DATABASE_URL)("venda com chave de repetição", asy
     expect(emits.calls).toBe(1);
   });
 
-  it("conferir a tentativa: acha a própria, não a de outra pessoa", async () => {
+  it("conferir a tentativa: acha a própria; a de outra pessoa não aparece nem é descartada", async () => {
     const key = randomUUID();
     const first = await createSale(session(seller), sale(key));
-    auth.session = session(seller);
-    expect(await checkSaleRequest(key)).toMatchObject({ found: true, id: first.id, canceled: false });
-    expect(await checkSaleRequest(randomUUID())).toEqual({ found: false });
     auth.session = session(other);
-    expect(await checkSaleRequest(key)).toEqual({ found: false });
+    expect(await resolve(key)).toEqual({ state: "alheia" });
+    auth.session = session(seller);
+    expect(await resolve(key)).toMatchObject({ state: "registrada", id: first.id, canceled: false });
+  });
+
+  it("conferir antes de o pedido chegar: a chave é descartada e o pedido atrasado não grava nada", async () => {
+    const key = randomUUID();
+    auth.session = session(seller);
+    const before = await state();
+    expect(await resolve(key)).toEqual({ state: "descartada" });
+    const late = await finalizeSale(sale(key));
+    expect(late).toMatchObject({ ok: false, settled: true });
+    expect((late as { message: string }).message).toMatch(/descartada/);
+    // Repetir de novo continua recusado, e conferir de novo continua dizendo descartada.
+    expect(await finalizeSale(sale(key))).toMatchObject({ ok: false, settled: true });
+    expect(await resolve(key)).toEqual({ state: "descartada" });
+    expect(await state()).toEqual(before);
+  });
+
+  it("conferir ao mesmo tempo que o pedido chega: o desfecho sempre bate com o que foi gravado", async () => {
+    auth.session = session(seller);
+    for (let i = 0; i < 6; i++) {
+      const key = randomUUID();
+      const before = await state();
+      const [checked, sent] = i % 2 ? await Promise.all([resolve(key), finalizeSale(sale(key))]) : (await Promise.all([finalizeSale(sale(key)), resolve(key)])).reverse() as [Awaited<ReturnType<typeof resolve>>, Awaited<ReturnType<typeof finalizeSale>>];
+      const after = await state();
+      if (checked.state === "registrada") {
+        expect(sent).toMatchObject({ ok: true, id: checked.id });
+        expect(after.sales).toBe(before.sales + 1);
+      } else {
+        expect(checked).toEqual({ state: "descartada" });
+        expect(sent).toMatchObject({ ok: false, settled: true });
+        expect(after).toEqual(before);
+      }
+      // Depois do desfecho, nada mais muda com a mesma chave.
+      await finalizeSale(sale(key));
+      expect(await state()).toEqual(after);
+    }
+  });
+
+  it("duas compras iguais de propósito, cada uma com a sua chave, gravam duas vendas", async () => {
+    auth.session = session(seller);
+    const before = await state();
+    const a = await finalizeSale(sale(randomUUID()));
+    const b = await finalizeSale(sale(randomUUID()));
+    expect(a.ok && b.ok).toBe(true);
+    expect((a as { id: string }).id).not.toBe((b as { id: string }).id);
+    expect((await state()).sales).toBe(before.sales + 2);
+  });
+
+  it("sem permissão de vender, conferir não descarta nada", async () => {
+    const key = randomUUID();
+    auth.session = { ...session(seller), permissions: [] };
+    expect(await resolve(key)).toMatchObject({ state: "negado" });
+    auth.session = session(seller);
+    expect(await finalizeSale(sale(key))).toMatchObject({ ok: true });
   });
 
   it("chave que não é UUID é recusada antes de gravar", async () => {

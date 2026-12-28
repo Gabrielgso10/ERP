@@ -162,6 +162,13 @@
       "when": 1798433729308,
       "tag": "0022_venda_chave_repeticao",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798437420111,
+      "tag": "0023_tentativa_descartada",
+      "breakpoints": true
     }
   ]
 }

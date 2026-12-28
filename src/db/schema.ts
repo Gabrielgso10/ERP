@@ -390,6 +390,24 @@ export const sales = pgTable(
   ],
 );
 
+/**
+ * Tentativa do PDV descartada ao ser conferida sem resposta: a chave fica reservada para que, se o pedido
+ * original ainda chegar ao servidor depois, ele seja recusado em vez de gravar uma venda que o caixa acha
+ * que não existe.
+ */
+export const discardedSaleRequests = pgTable(
+  "discarded_sale_requests",
+  {
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    requestId: uuid("request_id").notNull(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("discarded_sale_requests_uq").on(t.companyId, t.requestId)],
+);
+
 export const saleItems = pgTable(
   "sale_items",
   {

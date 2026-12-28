@@ -1,7 +1,7 @@
 "use server";
 
 import { requireSession } from "@/server/auth";
-import { createSale, findSaleByRequest, PriceChangedError, SaleError, type CurrentPrice } from "@/server/sales";
+import { createSale, DiscardedRequestError, PriceChangedError, resolveSaleRequest, SaleError, type CurrentPrice, type RequestResolution } from "@/server/sales";
 import { autoEmitForSale, listSaleDocuments } from "@/server/fiscal/emit";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { can } from "@/lib/permissions";
@@ -67,19 +67,20 @@ export async function finalizeSale(input: SaleInput): Promise<FinalizeResult> {
     return { ok: true, ...sale, fiscal };
   } catch (err) {
     if (err instanceof PriceChangedError) return { ok: false, message: err.message, prices: err.prices };
+    if (err instanceof DiscardedRequestError) return { ok: false, settled: true, message: err.message };
     if (err instanceof SaleError) return { ok: false, message: err.message };
     throw err;
   }
 }
 
-export type RequestCheck = { found: false; message?: string } | { found: true; id: string; number: number; canceled: boolean; totalCents: number; changeCents: number };
-
-/** Confere uma tentativa sem resposta (ex.: depois de recarregar a página). Não grava nada. */
-export async function checkSaleRequest(requestId: string): Promise<RequestCheck> {
+/**
+ * Conferência de uma tentativa sem resposta quando o PDV não tem mais o pedido (recarregou, remontou ou
+ * outra pessoa usou o aparelho no meio): desfecho definitivo, ou a venda gravada, ou a chave descartada
+ * de vez. Só responde por tentativas da própria pessoa.
+ */
+export async function resolveSaleRequestAction(requestId: string): Promise<RequestResolution | { state: "negado"; message: string }> {
   const session = await requireSession();
-  if (!can(session, "vender")) return { found: false, message: "Seu acesso não permite vender." };
-  if (!isUuid(requestId)) return { found: false };
-  const row = await findSaleByRequest(session, requestId);
-  if (!row) return { found: false };
-  return { found: true, id: row.id, number: row.number, canceled: row.status === "canceled", totalCents: row.totalCents, changeCents: row.changeCents };
+  if (!can(session, "vender")) return { state: "negado", message: "Seu acesso não permite vender." };
+  if (!isUuid(requestId)) return { state: "descartada" };
+  return resolveSaleRequest(session, requestId);
 }
