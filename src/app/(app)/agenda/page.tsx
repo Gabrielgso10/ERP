@@ -7,6 +7,7 @@ import { formatMoney, todayISO } from "@/lib/format";
 import { addDays, dayWindow, formatLongDate, formatTime, statusInfo, toLocal } from "@/lib/agenda";
 import { can } from "@/lib/permissions";
 import { isUuid } from "@/lib/ids";
+import { blockInterval, blockLabel, blockPeriod, blocksOn, findBlock, holidayOn, isCalendarDate, isWholeDay } from "@/lib/schedule-blocks";
 
 export const metadata = { title: "Agenda" };
 
@@ -18,7 +19,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const { session } = await requireAgenda();
   const sp = await searchParams;
   const today = todayISO();
-  const date = sp.data && /^\d{4}-\d{2}-\d{2}$/.test(sp.data) ? sp.data : today;
+  const date = isCalendarDate(sp.data) ? sp.data : today;
   const profFilter = sp.prof && isUuid(sp.prof) ? sp.prof : null;
 
   const day = (await getDay(session.companyId, date))!;
@@ -32,6 +33,8 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const hourMarks: number[] = [];
   for (let m = win.startMin; m <= win.endMin; m += 60) hourMarks.push(m);
   const now = toLocal(new Date());
+  const closures = day.blocks.filter((b) => b.professionalId === null);
+  const holiday = closures.some(isWholeDay) ? null : holidayOn(date);
 
   const q = (d: string, prof = profFilter) => `/agenda?data=${d}${prof ? `&prof=${prof}` : ""}`;
   const active = appts.filter((a) => a.status !== "cancelado");
@@ -41,7 +44,14 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
     <>
       <PageHeader
         title="Agenda"
-        actions={<ButtonLink href={`/agenda/novo?data=${date}${profFilter ? `&prof=${profFilter}` : ""}`}>Novo agendamento</ButtonLink>}
+        actions={
+          <>
+            <ButtonLink href="/agenda/folgas" variant="secondary">
+              Folgas e feriados
+            </ButtonLink>
+            <ButtonLink href={`/agenda/novo?data=${date}${profFilter ? `&prof=${profFilter}` : ""}`}>Novo agendamento</ButtonLink>
+          </>
+        }
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -93,6 +103,24 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         )}
       </div>
 
+      {closures.map((b) => (
+        <p key={b.id} className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <strong>Agenda fechada:</strong> {blockLabel(b)} ({blockPeriod(b)}).{" "}
+          <Link href={`/agenda/folgas/${b.id}`} className="font-medium underline">
+            Alterar
+          </Link>
+        </p>
+      ))}
+      {holiday && date >= today && (
+        <p className="mb-3 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+          <strong>{holiday.name}</strong>
+          {holiday.national ? " é feriado nacional" : " costuma ser feriado ou ponto facultativo"}, e a agenda está aberta.{" "}
+          <Link href={`/agenda/folgas/nova?feriado=${date}`} className="font-medium text-emerald-700 underline">
+            Fechar neste dia
+          </Link>
+        </p>
+      )}
+
       {day.professionals.length === 0 ? (
         <EmptyState>
           Nenhum profissional cadastrado.{" "}
@@ -123,8 +151,11 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
             {professionals.map((p) => {
               const ph = hours.filter((h) => h.professionalId === p.id);
               const pa = appts.filter((a) => a.professionalId === p.id);
+              const blocks = blocksOn(day.blocks, p.id, date);
+              const isBlocked = (startMin: number, endMin: number) => findBlock(blocks, p.id, date, { startMin, endMin }) !== null;
               const slots: number[] = [];
-              for (const h of ph) for (let m = h.startMin; m + SLOT_MIN <= h.endMin; m += SLOT_MIN) slots.push(m);
+              for (const h of ph)
+                for (let m = h.startMin; m + SLOT_MIN <= h.endMin; m += SLOT_MIN) if (!isBlocked(m, m + SLOT_MIN)) slots.push(m);
               return (
                 <div key={p.id} className="min-w-48 flex-1 border-r border-slate-200 last:border-r-0 sm:min-w-40">
                   <div className="sticky top-0 flex h-10 items-center gap-2 border-b border-slate-200 bg-white px-3 text-sm font-medium">
@@ -149,6 +180,24 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
                     {hourMarks.map((m) => (
                       <div key={m} className="absolute inset-x-0 border-t border-slate-100" style={{ top: (m - win.startMin) * PX_PER_MIN }} />
                     ))}
+                    {/* Folga, férias e feriado */}
+                    {blocks.map((b) => {
+                      const i = blockInterval(b);
+                      const top = Math.max(i.startMin, win.startMin);
+                      const bottom = Math.min(i.endMin, win.endMin);
+                      if (bottom <= top) return null;
+                      return (
+                        <RowLink
+                          key={b.id}
+                          href={`/agenda/folgas/${b.id}`}
+                          title={`${blockLabel(b)} (${blockPeriod(b)})`}
+                          className="absolute inset-x-0 overflow-hidden border-y border-amber-300 bg-amber-100/80 px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                          style={{ top: (top - win.startMin) * PX_PER_MIN, height: (bottom - top) * PX_PER_MIN }}
+                        >
+                          {blockLabel(b)}
+                        </RowLink>
+                      );
+                    })}
                     {/* Horários clicáveis para agendar */}
                     {slots.map((m) => (
                       <RowLink
@@ -211,6 +260,10 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         <span className="flex items-center gap-1">
           <span className="inline-block h-3 w-3 border border-slate-200 bg-[repeating-linear-gradient(45deg,#f8fafc,#f8fafc_3px,#e2e8f0_3px,#e2e8f0_6px)]" />
           fora do expediente
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block h-3 w-3 border border-amber-300 bg-amber-100" />
+          folga ou feriado
         </span>
         {["agendado", "confirmado", "atendido", "faltou", "cancelado"].map((s) => (
           <span key={s} className={cx("rounded border px-1.5", statusInfo(s).className)}>

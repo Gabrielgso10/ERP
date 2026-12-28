@@ -549,6 +549,41 @@ export const professionalHours = pgTable(
   (t) => [index("professional_hours_prof_idx").on(t.professionalId, t.weekday)],
 );
 
+export const scheduleBlockKindEnum = pgEnum("schedule_block_kind", ["folga", "ferias", "feriado", "outro"]);
+
+/**
+ * Folga, férias, feriado ou outro período sem atendimento. Sem profissional = todos (estabelecimento fechado).
+ * Datas no horário de Brasília, com o último dia incluído. Sem horário = dia inteiro; com horário, o mesmo
+ * trecho se repete em cada dia do período.
+ */
+export const scheduleBlocks = pgTable(
+  "schedule_blocks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id").references(() => professionals.id, { onDelete: "cascade" }),
+    kind: scheduleBlockKindEnum("kind").notNull(),
+    description: text("description"),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    startMin: integer("start_min"),
+    endMin: integer("end_min"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [
+    index("schedule_blocks_company_idx").on(t.companyId, t.endDate),
+    index("schedule_blocks_professional_idx").on(t.professionalId),
+    check("schedule_blocks_period", sql`${t.endDate} >= ${t.startDate}`),
+    check(
+      "schedule_blocks_hours",
+      sql`(${t.startMin} is null and ${t.endMin} is null) or (${t.startMin} is not null and ${t.endMin} is not null and ${t.startMin} >= 0 and ${t.endMin} > ${t.startMin} and ${t.endMin} <= 1440)`,
+    ),
+  ],
+);
+
 /**
  * Agendamento. Horário duplicado é barrado no banco por uma restrição de exclusão
  * (ver migração 0002): o mesmo profissional não pode ter dois agendamentos ativos

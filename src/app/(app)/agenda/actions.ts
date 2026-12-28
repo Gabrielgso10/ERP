@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq, gte, inArray, lt, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAgenda } from "@/server/agenda-guard";
-import { AgendaError, changeAppointmentStatus, saveAppointment } from "@/server/agenda";
+import { AgendaError, BlockedError, changeAppointmentStatus, saveAppointment } from "@/server/agenda";
 import { formToObject, zodErrors, type FormState } from "@/lib/validators";
 import {
   APPOINTMENT_STATUSES,
@@ -18,6 +18,8 @@ import {
 } from "@/lib/agenda";
 import { dayRange } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
+import { blockInterval, blockLabel, blockPeriod, isCalendarDate } from "@/lib/schedule-blocks";
+import { blocksBetween } from "@/server/schedule-blocks";
 
 export async function saveAppointmentAction(id: string | null, _prev: FormState, form: FormData): Promise<FormState> {
   const { session } = await requireAgenda();
@@ -40,12 +42,18 @@ export async function saveAppointmentAction(id: string | null, _prev: FormState,
   redirect(id ? `/agenda/${savedId}` : `/agenda?data=${parsed.data.date}`);
 }
 
-export async function changeStatusAction(id: string, to: string): Promise<{ ok: boolean; message?: string }> {
+/** `blocked`: o horário cai em folga ou feriado. Para seguir, a tela confirma e devolve o mesmo texto em `confirmedBlock`. */
+export async function changeStatusAction(
+  id: string,
+  to: string,
+  confirmedBlock?: string,
+): Promise<{ ok: boolean; message?: string; blocked?: string }> {
   const { session } = await requireAgenda();
   if (!isUuid(id) || !APPOINTMENT_STATUSES.some((s) => s.value === to)) return { ok: false, message: "Inválido" };
   try {
-    await changeAppointmentStatus(session.companyId, id, to as AppointmentStatusValue);
+    await changeAppointmentStatus(session.companyId, id, to as AppointmentStatusValue, confirmedBlock ?? null);
   } catch (err) {
+    if (err instanceof BlockedError) return { ok: false, message: err.message, blocked: err.message };
     if (err instanceof AgendaError) return { ok: false, message: err.message };
     throw err;
   }
@@ -60,14 +68,15 @@ export async function freeSlotsAction(input: {
   date: string;
   durationMin: number;
   excludeId?: string | null;
-}): Promise<{ slots: number[]; worksThatDay: boolean }> {
+}): Promise<{ slots: number[]; worksThatDay: boolean; blocks: string[] }> {
   const { session } = await requireAgenda();
-  const range = dayRange(input.date);
-  if (!range || !isUuid(input.professionalId)) return { slots: [], worksThatDay: false };
+  const range = isCalendarDate(input.date) ? dayRange(input.date) : null;
+  if (!range || !isUuid(input.professionalId)) return { slots: [], worksThatDay: false, blocks: [] };
   const companyId = session.companyId;
   const ph = schema.professionalHours;
   const a = schema.appointments;
-  const [hours, busy] = await Promise.all([
+  const [blocks, hours, busy] = await Promise.all([
+    blocksBetween(db, companyId, input.date, input.date, input.professionalId),
     db
       .select({ startMin: ph.startMin, endMin: ph.endMin })
       .from(ph)
@@ -97,5 +106,9 @@ export async function freeSlotsAction(input: {
     };
   });
   const duration = Math.min(Math.max(Math.round(input.durationMin) || 30, 5), 12 * 60);
-  return { slots: freeSlots(hours, busyMin, duration), worksThatDay: hours.length > 0 };
+  return {
+    slots: freeSlots(hours, [...busyMin, ...blocks.map(blockInterval)], duration),
+    worksThatDay: hours.length > 0,
+    blocks: blocks.map((b) => `${blockLabel(b)} (${blockPeriod(b)})`),
+  };
 }

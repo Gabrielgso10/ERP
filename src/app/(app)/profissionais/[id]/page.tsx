@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireAgenda } from "@/server/agenda-guard";
 import { getProfessional } from "@/server/agenda";
-import { PageHeader } from "@/components/ui";
+import { ButtonLink, PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
 import { isUuid } from "@/lib/ids";
 import { can } from "@/lib/permissions";
@@ -23,7 +23,14 @@ export default async function EditProfessionalPage({ params }: { params: Promise
     <>
       <PageHeader
         title={professional.name}
-        actions={<DeleteButton action={deleteProfessionalAction.bind(null, professional.id)} label="Excluir (ou desativar)" />}
+        actions={
+          <>
+            <ButtonLink href={`/agenda/folgas/nova?prof=${professional.id}`} variant="secondary">
+              Marcar folga ou férias
+            </ButtonLink>
+            <DeleteButton action={deleteProfessionalAction.bind(null, professional.id)} label="Excluir (ou desativar)" />
+          </>
+        }
       />
       <p className="mb-4 text-sm text-slate-500">
         Se este profissional já tiver agendamentos ou vendas, ele é só desativado para manter o histórico.

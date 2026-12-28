@@ -53,6 +53,12 @@ export async function seedCompany(tag: string) {
   for (let weekday = 0; weekday < 7; weekday++) {
     await db.insert(schema.professionalHours).values({ companyId, professionalId: professional.id, weekday, startMin: 0, endMin: 24 * 60 - 1 });
   }
+  // Longe das datas que os testes usam para agendar.
+  const blockDay = new Date(Date.now() + 200 * 86400_000).toISOString().slice(0, 10);
+  const [block] = await db
+    .insert(schema.scheduleBlocks)
+    .values({ companyId, professionalId: professional.id, kind: "outro", description: `Folga ${marca}`, startDate: blockDay, endDate: blockDay })
+    .returning();
   const start = new Date(Date.now() + 3 * 86400_000);
   start.setUTCHours(13, 0, 0, 0);
   const [appointment] = await db
@@ -130,6 +136,7 @@ export async function seedCompany(tag: string) {
     service,
     category,
     professional,
+    block,
     appointment,
     cash,
     movement,

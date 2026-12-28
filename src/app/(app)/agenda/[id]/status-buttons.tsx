@@ -38,7 +38,12 @@ export function StatusButtons({ id, options }: { id: string; options: Appointmen
                 return;
               setError(null);
               start(async () => {
-                const res = await changeStatusAction(id, to);
+                let res = await changeStatusAction(id, to);
+                // Em folga ou feriado, só com confirmação. Se a folga mudar enquanto a pergunta está aberta, pergunta de novo.
+                while (res.blocked) {
+                  if (!(await askConfirm({ message: `${res.blocked} Encaixar mesmo assim?`, confirmLabel: "Encaixar mesmo assim" }))) return;
+                  res = await changeStatusAction(id, to, res.blocked);
+                }
                 if (!res.ok) setError(res.message ?? "Não foi possível alterar.");
                 else router.refresh();
               });

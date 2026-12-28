@@ -12,13 +12,20 @@ import {
   toInstant,
   toLocal,
   weekdayOf,
+  addDays,
   type AppointmentInput,
   type AppointmentStatusValue,
+  type Interval,
 } from "@/lib/agenda";
 import { dayRange } from "@/lib/format";
+import { blockLabel, blockPeriod, findBlock } from "@/lib/schedule-blocks";
+import { blocksBetween } from "./schedule-blocks";
 
 /** Erro de regra de negócio: a mensagem pode ser mostrada ao usuário. */
 export class AgendaError extends Error {}
+
+/** O horário cai em folga ou feriado: a mensagem é o que a pessoa precisa confirmar para seguir. */
+export class BlockedError extends AgendaError {}
 
 const a = schema.appointments;
 const pr = schema.professionals;
@@ -114,12 +121,13 @@ export type DayAppointment = {
   services: string;
 };
 
-/** Profissionais ativos, expediente do dia da semana e agendamentos do dia. */
+/** Profissionais ativos, expediente do dia da semana, folgas e agendamentos do dia. */
 export async function getDay(companyId: string, dateISO: string) {
   const range = dayRange(dateISO);
   if (!range) return null;
   const weekday = weekdayOf(dateISO);
-  const [professionals, hours, rows] = await Promise.all([
+  const [blocks, professionals, hours, rows] = await Promise.all([
+    blocksBetween(db, companyId, dateISO, dateISO),
     db
       .select({ id: pr.id, name: pr.name, color: pr.color, active: pr.active })
       .from(pr)
@@ -172,6 +180,7 @@ export async function getDay(companyId: string, dateISO: string) {
     professionals: professionals.filter((p) => p.active || withAppt.has(p.id)),
     hours,
     appointments,
+    blocks,
   };
 }
 
@@ -213,6 +222,14 @@ function isOverlapError(err: unknown) {
   return e?.code === EXCLUSION_VIOLATION || e?.cause?.code === EXCLUSION_VIOLATION;
 }
 
+/** Por que o horário cai em folga, férias ou feriado (null = está livre). Chame com o profissional travado. */
+async function blockedReason(tx: Tx, companyId: string, prof: { id: string; name: string }, dateISO: string, slot: Interval) {
+  const lastDay = addDays(dateISO, Math.floor((slot.endMin - 1) / (24 * 60)));
+  const block = findBlock(await blocksBetween(tx, companyId, dateISO, lastDay, prof.id), prof.id, dateISO, slot);
+  if (!block) return null;
+  return `${block.professionalId ? `${prof.name} não atende neste horário` : "Agenda fechada neste horário"}: ${blockLabel(block)} (${blockPeriod(block)}).`;
+}
+
 /**
  * Cria (id = null) ou remarca um agendamento. Busca preço e duração no cadastro,
  * confere expediente e conflito de horário. O banco também barra sobreposição
@@ -223,9 +240,10 @@ export async function saveAppointment(session: SessionPayload, id: string | null
   const companyId = session.companyId;
   try {
     return await db.transaction(async (tx) => {
+      let previous: { professionalId: string; startsAt: Date; endsAt: Date } | null = null;
       if (id) {
         const [current] = await tx
-          .select({ status: a.status, saleId: a.saleId })
+          .select({ status: a.status, saleId: a.saleId, professionalId: a.professionalId, startsAt: a.startsAt, endsAt: a.endsAt })
           .from(a)
           .where(and(eq(a.companyId, companyId), eq(a.id, id)))
           .for("update");
@@ -233,6 +251,7 @@ export async function saveAppointment(session: SessionPayload, id: string | null
         if (!canEdit(current.status, !!current.saleId)) {
           throw new AgendaError("Só dá para alterar agendamentos que ainda não foram atendidos, cancelados ou cobrados.");
         }
+        previous = current;
       }
 
       const [prof] = await tx
@@ -278,6 +297,16 @@ export async function saveAppointment(session: SessionPayload, id: string | null
       const slot = { startMin: input.time, endMin: input.time + duration };
       const startsAt = toInstant(input.date, slot.startMin);
       const endsAt = toInstant(input.date, slot.endMin);
+
+      // Trocar só a observação ou o serviço não pede encaixe de novo: o cliente continua onde já estava.
+      const sameSlot =
+        previous?.professionalId === prof.id &&
+        previous.startsAt.getTime() === startsAt.getTime() &&
+        previous.endsAt.getTime() >= endsAt.getTime();
+      if (!input.allowBlocked && !sameSlot) {
+        const blocked = await blockedReason(tx, companyId, prof, input.date, slot);
+        if (blocked) throw new AgendaError(`${blocked} Marque "Encaixar mesmo assim" para agendar.`);
+      }
 
       if (!input.allowOutsideHours) {
         const hours = await tx
@@ -364,11 +393,21 @@ function conflictMessage(profName: string, c: { startsAt: Date; endsAt: Date; cu
 
 /* -------------------------------- status -------------------------------- */
 
-export async function changeAppointmentStatus(companyId: string, id: string, to: AppointmentStatusValue) {
+/**
+ * Uma falta que volta a ocupar um horário ainda por vir segue a mesma regra de um agendamento novo: em folga,
+ * só com encaixe. `confirmedBlock` é a mensagem do BlockedError que a pessoa confirmou; se a folga mudou
+ * depois disso, pergunta de novo. Corrigir a presença de um horário que já passou não pede nada.
+ */
+export async function changeAppointmentStatus(
+  companyId: string,
+  id: string,
+  to: AppointmentStatusValue,
+  confirmedBlock: string | null = null,
+) {
   try {
     await db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ status: a.status, saleId: a.saleId })
+        .select({ status: a.status, saleId: a.saleId, professionalId: a.professionalId, startsAt: a.startsAt, endsAt: a.endsAt })
         .from(a)
         .where(and(eq(a.companyId, companyId), eq(a.id, id)))
         .for("update");
@@ -379,6 +418,19 @@ export async function changeAppointmentStatus(companyId: string, id: string, to:
             ? "Este atendimento já foi cobrado no PDV. Cancele a venda para alterar."
             : "Não é possível mudar para esse status.",
         );
+      }
+      const takesSlot = !BLOCKING_STATUSES.includes(current.status) && BLOCKING_STATUSES.includes(to);
+      if (takesSlot && current.endsAt > new Date()) {
+        const [prof] = await tx
+          .select({ id: pr.id, name: pr.name })
+          .from(pr)
+          .where(and(eq(pr.companyId, companyId), eq(pr.id, current.professionalId)))
+          // Mesma trava do agendamento e da folga: um dos dois sempre enxerga o outro.
+          .for("update");
+        const start = toLocal(current.startsAt);
+        const slot = { startMin: start.minutes, endMin: start.minutes + (current.endsAt.getTime() - current.startsAt.getTime()) / 60_000 };
+        const blocked = await blockedReason(tx, companyId, prof, start.date, slot);
+        if (blocked && blocked !== confirmedBlock) throw new BlockedError(blocked);
       }
       await tx
         .update(a)
