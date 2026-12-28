@@ -104,3 +104,43 @@ test("feriado: sugerido, fecha para todos e reabre ao excluir", async ({ page })
   await page.goto(`/agenda?data=${holiday.date}`);
   await expect(page.getByRole("link", { name: /^Agendar com Davi/ }).first()).toBeVisible();
 });
+
+test("falta em dia de folga só volta para a agenda com confirmação; aviso repete se o horário mudou", async ({ page, context }) => {
+  await barbershop(page);
+  const day = addDays(todayISO(), 9);
+  await fillAppointment(page, "Caio", day, "10:00", "Marcos");
+  await page.getByRole("button", { name: "Agendar" }).click();
+  await page.waitForURL(`**/agenda?data=${day}`);
+
+  await page.goto(`/agenda/folgas/nova`);
+  await page.locator("select[name=professionalId]").selectOption({ label: "Caio" });
+  await page.fill("[name=startDate]", day);
+  await page.fill("[name=endDate]", day);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("link", { name: /10:00.*Marcos com Caio/ })).toBeVisible();
+
+  // Em outra aba, o mesmo cliente muda de horário e depois falta.
+  const other = await context.newPage();
+  await other.goto(`/agenda?data=${day}`);
+  await other.getByRole("link", { name: /10:00.*Marcos/ }).click();
+  await other.fill("[name=time]", "11:00");
+  await other.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(other.getByText(/11:00 às 11:30/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Salvar mesmo assim" }).click();
+  await expect(page.getByText(/mudaram de horário depois do aviso anterior/)).toBeVisible();
+  await expect(page.getByRole("link", { name: /11:00.*Marcos com Caio/ })).toBeVisible();
+  await page.getByRole("button", { name: "Salvar mesmo assim" }).click();
+  await page.waitForURL("**/agenda/folgas");
+
+  await other.getByRole("button", { name: "Cliente faltou" }).click();
+  const back = other.getByRole("button", { name: "Voltar para agendado" });
+  await back.click();
+  const dialog = other.getByRole("alertdialog");
+  await expect(dialog).toContainText("Caio não atende neste horário: Folga");
+  await dialog.locator("[data-cancel]").click();
+  await expect(back).toBeEnabled();
+  await back.click();
+  await acceptConfirm(other);
+  await expect(other.getByRole("button", { name: "Cliente faltou" })).toBeVisible();
+});

@@ -13,7 +13,7 @@ import { isUuid } from "@/lib/ids";
 const SHOWN = 30;
 
 export type BlockFormState = FormState & {
-  conflicts?: { total: number; ids: string[]; shown: { id: string; text: string }[] };
+  conflicts?: { again: boolean; total: number; keys: string[]; shown: { id: string; text: string }[] };
 };
 
 export async function saveScheduleBlockAction(id: string | null, _prev: BlockFormState, form: FormData): Promise<BlockFormState> {
@@ -23,16 +23,17 @@ export async function saveScheduleBlockAction(id: string | null, _prev: BlockFor
   if (!parsed.success) return { errors: zodErrors(parsed.error) };
   if (id && !isUuid(id)) return { message: "Folga não encontrada" };
 
-  // Os clientes que a tela já mostrou. Se outro foi marcado depois, a lista volta atualizada.
-  const seen = (values.seen ?? "").split(",").filter(isUuid);
+  // O que a tela já mostrou. Quem foi marcado ou mudou de horário depois disso volta para ser confirmado.
+  const seen = (values.seen ?? "").split(",").filter((k) => /^[0-9a-f]{32}$/.test(k));
   const result = await saveScheduleBlock(session, id, parsed.data, seen);
   if (result.status === "not_found") return { message: "Folga não encontrada" };
   if (result.status === "professional_not_found") return { errors: { professionalId: "Profissional não encontrado" } };
   if (result.status === "conflicts") {
     return {
       conflicts: {
+        again: seen.length > 0,
         total: result.appointments.length,
-        ids: result.appointments.map((x) => x.id),
+        keys: result.keys,
         shown: result.appointments
           .slice(0, SHOWN)
           .map((x) => ({ id: x.id, text: `${formatDateTime(x.startsAt)} · ${x.customerName} com ${x.professionalName}` })),

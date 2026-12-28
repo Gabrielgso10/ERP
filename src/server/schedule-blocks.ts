@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { SessionPayload } from "@/lib/session";
@@ -72,6 +73,8 @@ function spanOf(v: Pick<ScheduleBlock, "startDate" | "endDate" | "startMin" | "e
 
 export type BlockedAppointment = {
   id: string;
+  /** Muda se o agendamento mudar de horário, profissional ou cliente: a confirmação vale para o que foi mostrado. */
+  key: string;
   customerName: string;
   customerPhone: string | null;
   professionalName: string;
@@ -84,8 +87,17 @@ export async function appointmentsInBlock(
   companyId: string,
   block: Pick<ScheduleBlock, "professionalId" | "startDate" | "endDate" | "startMin" | "endMin">,
 ): Promise<BlockedAppointment[]> {
-  return runner
-    .select({ id: a.id, customerName: a.customerName, customerPhone: a.customerPhone, professionalName: pr.name, startsAt: a.startsAt })
+  const rows = await runner
+    .select({
+      id: a.id,
+      customerId: a.customerId,
+      customerName: a.customerName,
+      customerPhone: a.customerPhone,
+      professionalId: a.professionalId,
+      professionalName: pr.name,
+      startsAt: a.startsAt,
+      endsAt: a.endsAt,
+    })
     .from(a)
     .innerJoin(pr, eq(pr.id, a.professionalId))
     .where(
@@ -98,6 +110,13 @@ export async function appointmentsInBlock(
       ),
     )
     .orderBy(asc(a.startsAt), asc(a.id));
+  return rows.map(({ customerId, professionalId, endsAt, ...x }) => ({
+    ...x,
+    key: createHash("sha256")
+      .update(JSON.stringify([x.id, x.startsAt, endsAt, professionalId, customerId, x.customerName]))
+      .digest("hex")
+      .slice(0, 32),
+  }));
 }
 
 function listWhere(companyId: string, past: boolean) {
@@ -139,12 +158,12 @@ export async function getScheduleBlock(companyId: string, id: string): Promise<S
 export type SaveBlockResult =
   | { status: "saved"; id: string }
   | { status: "not_found" | "professional_not_found" }
-  /** Nada foi gravado: há clientes marcados que a pessoa ainda não viu. */
-  | { status: "conflicts"; appointments: BlockedAppointment[] };
+  /** Nada foi gravado: `appointments` são só os novos ou alterados; `keys`, todos do período, para confirmar. */
+  | { status: "conflicts"; appointments: BlockedAppointment[]; keys: string[] };
 
 /**
  * Cria (id = null) ou altera um bloqueio. Se houver clientes marcados no período que não estejam em
- * `seen` (os que a tela já mostrou), devolve a lista sem gravar. Os agendamentos nunca são alterados.
+ * `seen` (as `key` que a tela já mostrou), devolve os que faltam sem gravar. Os agendamentos nunca são alterados.
  * Trava os profissionais atingidos, como saveAppointment: um horário marcado ao mesmo tempo ou aparece
  * aqui, ou já encontra o bloqueio gravado.
  */
@@ -176,9 +195,10 @@ export async function saveScheduleBlock(
 
     // Ao alterar, quem já estava no período antigo não é novidade.
     const known = new Set(seen);
-    if (current) for (const x of await appointmentsInBlock(tx, companyId, current)) known.add(x.id);
+    if (current) for (const x of await appointmentsInBlock(tx, companyId, current)) known.add(x.key);
     const appointments = await appointmentsInBlock(tx, companyId, input);
-    if (appointments.some((x) => !known.has(x.id))) return { status: "conflicts", appointments };
+    const unseen = appointments.filter((x) => !known.has(x.key));
+    if (unseen.length > 0) return { status: "conflicts", appointments: unseen, keys: appointments.map((x) => x.key) };
 
     if (id) {
       await tx.update(b).set(input).where(and(eq(b.companyId, companyId), eq(b.id, id)));

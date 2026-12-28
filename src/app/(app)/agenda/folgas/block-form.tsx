@@ -101,7 +101,11 @@ export function BlockForm({
       {conflicts && (
         <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900 md:col-span-6">
           <p className="font-semibold">
-            {conflicts.total === 1 ? "Há 1 cliente marcado neste período." : `Há ${conflicts.total} clientes marcados neste período.`}
+            {conflicts.again
+              ? "Estes clientes foram marcados ou mudaram de horário depois do aviso anterior:"
+              : conflicts.total === 1
+                ? "Há 1 cliente marcado neste período."
+                : `Há ${conflicts.total} clientes marcados neste período.`}
           </p>
           <p>Nada foi salvo ainda. Ao salvar mesmo assim, os horários deles continuam na agenda até você remarcar ou cancelar.</p>
           <ul className="mt-2 list-disc pl-5">
@@ -114,7 +118,7 @@ export function BlockForm({
             ))}
           </ul>
           {conflicts.total > conflicts.shown.length && <p className="mt-1">E mais {conflicts.total - conflicts.shown.length}.</p>}
-          <input type="hidden" name="seen" value={conflicts.ids.join(",")} />
+          <input type="hidden" name="seen" value={conflicts.keys.join(",")} />
         </div>
       )}
 

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq, gte, inArray, lt, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAgenda } from "@/server/agenda-guard";
-import { AgendaError, changeAppointmentStatus, saveAppointment } from "@/server/agenda";
+import { AgendaError, BlockedError, changeAppointmentStatus, saveAppointment } from "@/server/agenda";
 import { formToObject, zodErrors, type FormState } from "@/lib/validators";
 import {
   APPOINTMENT_STATUSES,
@@ -42,12 +42,18 @@ export async function saveAppointmentAction(id: string | null, _prev: FormState,
   redirect(id ? `/agenda/${savedId}` : `/agenda?data=${parsed.data.date}`);
 }
 
-export async function changeStatusAction(id: string, to: string): Promise<{ ok: boolean; message?: string }> {
+/** `blocked`: o horário cai em folga ou feriado. Para seguir, a tela confirma e devolve o mesmo texto em `confirmedBlock`. */
+export async function changeStatusAction(
+  id: string,
+  to: string,
+  confirmedBlock?: string,
+): Promise<{ ok: boolean; message?: string; blocked?: string }> {
   const { session } = await requireAgenda();
   if (!isUuid(id) || !APPOINTMENT_STATUSES.some((s) => s.value === to)) return { ok: false, message: "Inválido" };
   try {
-    await changeAppointmentStatus(session.companyId, id, to as AppointmentStatusValue);
+    await changeAppointmentStatus(session.companyId, id, to as AppointmentStatusValue, confirmedBlock ?? null);
   } catch (err) {
+    if (err instanceof BlockedError) return { ok: false, message: err.message, blocked: err.message };
     if (err instanceof AgendaError) return { ok: false, message: err.message };
     throw err;
   }

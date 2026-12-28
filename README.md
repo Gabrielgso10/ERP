@@ -150,6 +150,7 @@ cada pull request.
   parte do dia. Feriados nacionais, Carnaval e Corpus Christi são só sugeridos: a agenda fica aberta até alguém fechar. Os da
   cidade são cadastrados à mão.
 - Agendar em folga ou feriado exige **"Encaixar mesmo assim"**, separado do encaixe fora do expediente.
+- Uma falta futura que volta para "agendado" em folga ou feriado também pede confirmação.
 - Cadastrar folga com clientes já marcados mostra quem são e só grava na confirmação. Os agendamentos não mudam sozinhos.
 - Cliente pode ser do cadastro ou só nome e telefone (quem liga para marcar nem sempre tem cadastro).
 - Todos os profissionais fazem todos os serviços (ainda não há vínculo profissional x serviço).
