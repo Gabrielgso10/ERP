@@ -146,6 +146,11 @@ cada pull request.
   Além da checagem na tela, o **banco barra** com uma restrição de exclusão (`appointments_no_overlap`, migração 0002),
   então duas pessoas marcando ao mesmo tempo não pegam o mesmo horário. Encostar (um termina 10:00, outro começa 10:00) pode.
 - Fora do expediente só com a caixa **"Encaixe fora do expediente"** marcada.
+- **Folgas e feriados** (`/agenda/folgas`, acesso `agenda`): bloqueio de um profissional ou de todos, por período, dia inteiro ou
+  parte do dia. Feriados nacionais, Carnaval e Corpus Christi são só sugeridos: a agenda fica aberta até alguém fechar. Os da
+  cidade são cadastrados à mão.
+- Agendar em folga ou feriado exige **"Encaixar mesmo assim"**, separado do encaixe fora do expediente.
+- Cadastrar folga com clientes já marcados mostra quem são e só grava na confirmação. Os agendamentos não mudam sozinhos.
 - Cliente pode ser do cadastro ou só nome e telefone (quem liga para marcar nem sempre tem cadastro).
 - Todos os profissionais fazem todos os serviços (ainda não há vínculo profissional x serviço).
 - Cancelado é final; para remarcar, cria-se outro. Faltou pode voltar para agendado.

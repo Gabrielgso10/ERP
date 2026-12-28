@@ -282,6 +282,12 @@ export const appointmentInputSchema = z
       .nullable()
       .optional()
       .transform((v) => v === "on" || v === "true"),
+    /** Permite marcar em folga, férias ou feriado (encaixe). Separado do anterior: um não libera o outro. */
+    allowBlocked: z
+      .string()
+      .nullable()
+      .optional()
+      .transform((v) => v === "on"),
   })
   .superRefine((v, ctx) => {
     if (!v.customerId && v.customerName.length < 2) {

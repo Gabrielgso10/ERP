@@ -51,6 +51,10 @@ export function AppointmentForm({
   const [serviceFilter, setServiceFilter] = useState("");
   const [slots, setSlots] = useState<number[] | null>(null);
   const [slotsNote, setSlotsNote] = useState("");
+  const [blocks, setBlocks] = useState<string[]>([]);
+  // O encaixe em folga vale só para o profissional e o dia em que foi marcado: ao trocar, precisa marcar de novo.
+  const dayKey = `${professionalId}|${date}`;
+  const [allowedDay, setAllowedDay] = useState<string | null>(null);
 
   const chosen = useMemo(() => selected.map((id) => services.find((s) => s.id === id)).filter((s): s is FormService => !!s), [selected, services]);
   const sumDuration = chosen.reduce((acc, s) => acc + s.durationMin, 0);
@@ -64,11 +68,14 @@ export function AppointmentForm({
     let alive = true;
     freeSlotsAction({ professionalId, date, durationMin: duration, excludeId: initial.id ?? null }).then((r) => {
       if (!alive) return;
+      setBlocks(r.blocks);
       const now = toLocal(new Date());
       setSlots(date === now.date ? r.slots.filter((m) => m > now.minutes) : date < now.date ? [] : r.slots);
       setSlotsNote(
         date < now.date
           ? "Essa data já passou."
+          : r.blocks.length > 0
+            ? "Nenhum horário livre neste dia por causa do bloqueio abaixo."
           : !r.worksThatDay
             ? "Esse profissional não trabalha neste dia da semana (veja o expediente no cadastro dele). Dá para marcar como encaixe."
             : date === now.date && r.slots.length > 0
@@ -79,7 +86,8 @@ export function AppointmentForm({
     return () => {
       alive = false;
     };
-  }, [professionalId, date, duration, initial.id]);
+    // `state`: depois de uma recusa, busca de novo (alguém pode ter acabado de cadastrar uma folga).
+  }, [professionalId, date, duration, initial.id, state]);
 
   const filteredServices = serviceFilter.trim()
     ? services.filter((s) => s.name.toLowerCase().includes(serviceFilter.trim().toLowerCase()) || selected.includes(s.id))
@@ -135,6 +143,22 @@ export function AppointmentForm({
                 {formatTime(m)}
               </button>
             ))}
+          </div>
+        )}
+        {blocks.length > 0 && (
+          <div role="status" className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {blocks.map((b, i) => (
+              <p key={i}>Sem atendimento: {b}</p>
+            ))}
+            <label className="mt-1 flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                name="allowBlocked"
+                checked={allowedDay === dayKey}
+                onChange={(ev) => setAllowedDay(ev.target.checked ? dayKey : null)}
+              />
+              Encaixar mesmo assim
+            </label>
           </div>
         )}
       </div>

@@ -94,13 +94,31 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.changeStatusAction(a.appointment.id as never, "confirmado" as never),
   },
   [`${A}/agenda/actions.ts#freeSlotsAction`]: {
-    idorVazio: (r) => JSON.stringify(r) === JSON.stringify({ slots: [], worksThatDay: false }),
+    idorVazio: (r) => JSON.stringify(r) === JSON.stringify({ slots: [], worksThatDay: false, blocks: [] }),
     regra: { exige: ["agenda"] },
     muda: false,
     escopo: true,
     chamar: (m, a) => m.freeSlotsAction({ professionalId: a.professional.id, date: inDays(3), durationMin: 30 } as never),
     // O profissional trabalha o dia todo: só quem alcança o expediente dele recebe horários.
     revela: (r) => ((r as { slots?: number[] })?.slots?.length ?? 0) > 0,
+  },
+  [`${A}/agenda/folgas/actions.ts#saveScheduleBlockAction`]: {
+    regra: { exige: ["agenda"] },
+    muda: true,
+    escopo: true,
+    chamar: (m, a) =>
+      m.saveScheduleBlockAction(
+        a.block.id as never,
+        {} as never,
+        fd({ professionalId: a.professional.id, kind: "ferias", startDate: inDays(210), endDate: inDays(220) }) as never,
+      ),
+  },
+  [`${A}/agenda/folgas/actions.ts#deleteScheduleBlockAction`]: {
+    idorSilencioso: "/agenda/folgas",
+    regra: { exige: ["agenda"] },
+    muda: true,
+    escopo: true,
+    chamar: (m, a) => m.deleteScheduleBlockAction(a.block.id as never),
   },
   [`${A}/profissionais/actions.ts#saveProfessionalAction`]: {
     regra: { exige: ["agenda"] },
@@ -634,6 +652,9 @@ export type Pagina = {
 
 export const PAGINAS: Record<string, Pagina> = {
   "src/app/(app)/agenda/[id]/page.tsx": { regra: { exige: ["agenda"] }, params: (a) => ({ id: a.appointment.id }) },
+  "src/app/(app)/agenda/folgas/[id]/page.tsx": { regra: { exige: ["agenda"] }, params: (a) => ({ id: a.block.id }) },
+  "src/app/(app)/agenda/folgas/nova/page.tsx": { regra: { exige: ["agenda"] } },
+  "src/app/(app)/agenda/folgas/page.tsx": { regra: { exige: ["agenda"] } },
   "src/app/(app)/agenda/novo/page.tsx": { regra: { exige: ["agenda"] } },
   "src/app/(app)/agenda/page.tsx": { regra: { exige: ["agenda"] } },
   "src/app/(app)/aparelhos/page.tsx": { regra: { sessao: true } },

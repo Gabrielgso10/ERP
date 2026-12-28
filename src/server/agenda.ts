@@ -12,10 +12,13 @@ import {
   toInstant,
   toLocal,
   weekdayOf,
+  addDays,
   type AppointmentInput,
   type AppointmentStatusValue,
 } from "@/lib/agenda";
 import { dayRange } from "@/lib/format";
+import { blockLabel, blockPeriod, findBlock } from "@/lib/schedule-blocks";
+import { blocksBetween } from "./schedule-blocks";
 
 /** Erro de regra de negócio: a mensagem pode ser mostrada ao usuário. */
 export class AgendaError extends Error {}
@@ -114,12 +117,13 @@ export type DayAppointment = {
   services: string;
 };
 
-/** Profissionais ativos, expediente do dia da semana e agendamentos do dia. */
+/** Profissionais ativos, expediente do dia da semana, folgas e agendamentos do dia. */
 export async function getDay(companyId: string, dateISO: string) {
   const range = dayRange(dateISO);
   if (!range) return null;
   const weekday = weekdayOf(dateISO);
-  const [professionals, hours, rows] = await Promise.all([
+  const [blocks, professionals, hours, rows] = await Promise.all([
+    blocksBetween(db, companyId, dateISO, dateISO),
     db
       .select({ id: pr.id, name: pr.name, color: pr.color, active: pr.active })
       .from(pr)
@@ -172,6 +176,7 @@ export async function getDay(companyId: string, dateISO: string) {
     professionals: professionals.filter((p) => p.active || withAppt.has(p.id)),
     hours,
     appointments,
+    blocks,
   };
 }
 
@@ -223,9 +228,10 @@ export async function saveAppointment(session: SessionPayload, id: string | null
   const companyId = session.companyId;
   try {
     return await db.transaction(async (tx) => {
+      let previous: { professionalId: string; startsAt: Date; endsAt: Date } | null = null;
       if (id) {
         const [current] = await tx
-          .select({ status: a.status, saleId: a.saleId })
+          .select({ status: a.status, saleId: a.saleId, professionalId: a.professionalId, startsAt: a.startsAt, endsAt: a.endsAt })
           .from(a)
           .where(and(eq(a.companyId, companyId), eq(a.id, id)))
           .for("update");
@@ -233,6 +239,7 @@ export async function saveAppointment(session: SessionPayload, id: string | null
         if (!canEdit(current.status, !!current.saleId)) {
           throw new AgendaError("Só dá para alterar agendamentos que ainda não foram atendidos, cancelados ou cobrados.");
         }
+        previous = current;
       }
 
       const [prof] = await tx
@@ -278,6 +285,21 @@ export async function saveAppointment(session: SessionPayload, id: string | null
       const slot = { startMin: input.time, endMin: input.time + duration };
       const startsAt = toInstant(input.date, slot.startMin);
       const endsAt = toInstant(input.date, slot.endMin);
+
+      // Trocar só a observação ou o serviço não pede encaixe de novo: o cliente continua onde já estava.
+      const sameSlot =
+        previous?.professionalId === prof.id &&
+        previous.startsAt.getTime() === startsAt.getTime() &&
+        previous.endsAt.getTime() >= endsAt.getTime();
+      if (!input.allowBlocked && !sameSlot) {
+        const lastDay = addDays(input.date, Math.floor((slot.endMin - 1) / (24 * 60)));
+        const block = findBlock(await blocksBetween(tx, companyId, input.date, lastDay, prof.id), prof.id, input.date, slot);
+        if (block) {
+          throw new AgendaError(
+            `${block.professionalId ? `${prof.name} não atende neste horário` : "Agenda fechada neste horário"}: ${blockLabel(block)} (${blockPeriod(block)}). Marque "Encaixar mesmo assim" para agendar.`,
+          );
+        }
+      }
 
       if (!input.allowOutsideHours) {
         const hours = await tx

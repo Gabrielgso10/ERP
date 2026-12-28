@@ -169,6 +169,13 @@
       "when": 1798437420111,
       "tag": "0023_tentativa_descartada",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798464861546,
+      "tag": "0024_folgas_e_feriados",
+      "breakpoints": true
     }
   ]
 }
