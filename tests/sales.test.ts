@@ -62,7 +62,7 @@ describe("saleInputSchema", () => {
   const id = "0b9a6f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
   it("normaliza quantidades e valores", () => {
     const r = saleInputSchema.parse({
-      items: [{ kind: "product", id, quantity: "0,5" }],
+      items: [{ kind: "product", id, quantity: "0,5", shownPriceCents: 700 }],
       discountCents: "1,50",
       payments: [{ method: "pix", amountCents: 1000 }],
     });
@@ -70,8 +70,11 @@ describe("saleInputSchema", () => {
     expect(r.discountCents).toBe(150);
     expect(r.customerId).toBeNull();
   });
+  it("exige o preço que estava na tela", () => {
+    expect(saleInputSchema.safeParse({ items: [{ kind: "product", id, quantity: "1" }], payments: [] }).success).toBe(false);
+  });
   it("recusa quantidade zero e id inválido", () => {
-    expect(saleInputSchema.safeParse({ items: [{ kind: "product", id, quantity: "0" }], payments: [] }).success).toBe(false);
-    expect(saleInputSchema.safeParse({ items: [{ kind: "product", id: "x", quantity: "1" }], payments: [] }).success).toBe(false);
+    expect(saleInputSchema.safeParse({ items: [{ kind: "product", id, quantity: "0", shownPriceCents: 700 }], payments: [] }).success).toBe(false);
+    expect(saleInputSchema.safeParse({ items: [{ kind: "product", id: "x", quantity: "1", shownPriceCents: 700 }], payments: [] }).success).toBe(false);
   });
 });

@@ -13,6 +13,15 @@ import { lineTotalCents, validateSale, type SaleInput, saleInputSchema } from "@
 /** Erro de regra de negócio: a mensagem pode ser mostrada ao usuário. */
 export class SaleError extends Error {}
 
+export type CurrentPrice = { kind: "product" | "service"; id: string; name: string; priceCents: number };
+
+/** O cadastro mudou depois que o item foi para o carrinho: nada foi gravado, e quem vende precisa confirmar. */
+export class PriceChangedError extends SaleError {
+  constructor(readonly prices: CurrentPrice[]) {
+    super("O preço mudou no cadastro.");
+  }
+}
+
 const s = schema.sales;
 
 /**
@@ -91,10 +100,17 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
     const productMap = new Map(products.map((p) => [p.id, p]));
     const serviceMap = new Map(services.map((x) => [x.id, x]));
 
+    const changed = new Map<string, CurrentPrice>();
+    const checkPrice = (item: (typeof input.items)[number], current: { id: string; name: string; priceCents: number }) => {
+      if (item.shownPriceCents !== current.priceCents) {
+        changed.set(`${item.kind}:${item.id}`, { kind: item.kind, id: current.id, name: current.name, priceCents: current.priceCents });
+      }
+    };
     const lines = input.items.map((item) => {
       if (item.kind === "product") {
         const p = productMap.get(item.id);
         if (!p) throw new SaleError("Um dos produtos não existe mais ou está inativo.");
+        checkPrice(item, p);
         return {
           kind: "product" as const,
           productId: p.id,
@@ -108,6 +124,7 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
       }
       const sv = serviceMap.get(item.id);
       if (!sv) throw new SaleError("Um dos serviços não existe mais ou está inativo.");
+      checkPrice(item, sv);
       return {
         kind: "service" as const,
         productId: null,
@@ -119,6 +136,9 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
         totalCents: lineTotalCents(item.quantity, sv.priceCents),
       };
     });
+
+    // Item por item, e antes de conferir o pagamento: dois preços que mudaram e se compensam dão o mesmo total.
+    if (changed.size) throw new PriceChangedError([...changed.values()]);
 
     const error = validateSale(lines, input.discountCents, input.payments);
     if (error) throw new SaleError(error);

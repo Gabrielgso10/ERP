@@ -278,6 +278,8 @@ export function Pos({
 
   function reset() {
     dropQueuedScans();
+    // Um "3*" esquecido na busca multiplicaria a primeira leitura da próxima venda.
+    setSearch("");
     setLinked(null);
     setCart([]);
     setCustomer(null);
@@ -291,6 +293,19 @@ export function Pos({
     focusPayment.current = null;
     // Depois de uma venda o campo de busca é montado de novo e já nasce com o cursor (autoFocus).
     searchRef.current?.focus();
+  }
+
+  /** O preço mudou no cadastro com a venda aberta: mostra o novo no carrinho e espera nova confirmação. */
+  function showNewPrices(prices: { kind: "product" | "service"; id: string; name: string; priceCents: number }[]) {
+    const current = new Map(prices.map((p) => [`${p.kind === "product" ? "p" : "s"}:${p.id}`, p.priceCents]));
+    const changes = prices.map((p) => {
+      const old = cart.find((l) => l.kind === p.kind && l.id === p.id);
+      return `${p.name}${old ? ` de ${formatMoney(old.priceCents)}` : ""} para ${formatMoney(p.priceCents)}`;
+    });
+    setCart((prev) => prev.map((l) => ({ ...l, priceCents: current.get(l.key) ?? l.priceCents })));
+    errorBeep();
+    setError(`A venda não foi registrada: o preço mudou no cadastro (${changes.join("; ")}). Confira o total e o pagamento e finalize de novo.`);
+    router.refresh();
   }
 
   function finish() {
@@ -308,7 +323,7 @@ export function Pos({
     submitting.current = true;
     start(async () => {
       const res = await finalizeSale({
-        items: cart.map((l) => ({ kind: l.kind, id: l.id, quantity: parseQuantity(l.qty)! })),
+        items: cart.map((l) => ({ kind: l.kind, id: l.id, quantity: parseQuantity(l.qty)!, shownPriceCents: l.priceCents })),
         customerId: customer?.id ?? null,
         appointmentId: linked?.id ?? null,
         professionalId: professionalId || null,
@@ -318,7 +333,7 @@ export function Pos({
       }).finally(() => {
         submitting.current = false;
       });
-      if (!res.ok) return setError(res.message);
+      if (!res.ok) return res.prices ? showNewPrices(res.prices) : setError(res.message);
       setDone(res);
       // Estoque novo e telas já visitadas são atualizados por trás, sem segurar o aviso de venda registrada.
       router.refresh();

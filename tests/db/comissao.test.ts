@@ -13,7 +13,7 @@ describe.skipIf(!process.env.DATABASE_URL)("comissão no fechamento", async () =
   const session = { companyId, userId: null as unknown as string, role: "owner" as const, permissions: null, name: "Teste", ver: 1 };
   const input = {
     professionalId,
-    items: [{ kind: "service" as const, id: service, quantity: 1 }, { kind: "product" as const, id: product, quantity: 1 }],
+    items: [{ kind: "service" as const, id: service, quantity: 1, shownPriceCents: 100 }, { kind: "product" as const, id: product, quantity: 1, shownPriceCents: 100 }],
     discountCents: 1, payments: [{ method: "pix" as const, amountCents: 199 }],
   };
   const report = (id = companyId) => buildReport(id, "profissional", "2000-01-01", "2099-12-31");
