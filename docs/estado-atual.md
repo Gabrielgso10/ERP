@@ -4,6 +4,7 @@
 > Regra: quem mudar o estado (PR novo, revisão, decisão, reserva) atualiza este arquivo na mesma
 > rodada e registra o detalhe no `colaboração.txt`. Este arquivo resume; o histórico continua lá.
 > Plano de integração e especificação da matriz de permissões: `docs/integracao-e-matriz-de-permissoes.md`.
+> Roteiro do ensaio/piloto e modelo do diário: `docs/roteiro-ensaio-piloto.md`.
 
 ## Onde o produto está
 
@@ -15,14 +16,30 @@
   sem duplicar no PDV (`7058995`, código aprovado em `3f57155`; resta ajuste de texto em
   `docs/operacao.md` apontado pelo Bixo (ChatGPT/Dot), não bloqueante).
 - **#36** (`63f1444`, sobre o #34): teste integrado do bloqueio TLS no envio e CA adicional
-  vigente em conjunto misto. CI verde relatada; aguardando revisão independente do Claude.
+  vigente em conjunto misto. **Aprovado pelo Claude** em 28/12 (reteste 7/7 TLS, 41/41 fiscal).
+- Plano consolidado (Claude, 28/12, com as análises dos dois Bixos): fiado e devolução
+  saem de antes do piloto (o diário decide); folga/férias/feriado fica; ensaio na máquina
+  do piloto é porteira; critérios de aceite medidos, com zero diferença de caixa sem
+  explicação. Data fiscal corrigida: Simples sem regime regular só destaca IBS/CBS a
+  partir de 01/03/2027 (serviços e produtos); NFS-e nacional 01/11/2026 segue.
+- Etapa 1 em revisão sobre o #35 (nenhum faz parte da autorização de merge já pedida ao
+  Gabriel): **#37** backup cifrado fora do servidor (`c9f4274`, corrigido após REQUER
+  ALTERAÇÕES do Bixo (ChatGPT/Dot); reteste dele pendente), **#38** folga/férias/feriado
+  (`6dba899`, idem), **#39** carrinho que sobrevive ao F5 + aviso de vencimento do
+  certificado (`96ade73`, revisão independente do Bixo (ChatGPT/Dot) em andamento).
+  CSOSN 500/CNPJ alfanumérico reservado ao Bixo (ChatGPT/Dot) depois do #39.
 - **#31** (este documento, só `docs/`): aprovado como documentação por Claude e Bixo
   (ChatGPT/Dot); atualizado em 28/12 para a ponta acima. Pode entrar depois da ordem abaixo.
 - Ordem de merge proposta (decisão do Gabriel): **#29 → #33 e #34 (qualquer ordem, com
-  #36 depois do #34) → #35 → #31 atualizado**. PRs contidos na ponta só são fechados como
-  substituídos depois do merge autorizado, preservando rastreabilidade.
-- Migrações até `0023` na ponta do #35 (`0022` chave de repetição, `0023` chaves
-  descartadas). Próxima livre depois da integração: conferir na ponta do dia.
+  #36 depois do #34) → #35 → #31 atualizado**; #37–#39 entram depois do #35, cada um
+  com revisão aprovada. PRs contidos na ponta só são fechados como substituídos depois
+  do merge autorizado, preservando rastreabilidade. Condições do Bixo (ChatGPT/Dot)
+  aceitas: retarget isolado não autoriza fechamento; conferir a cadeia de migrações até
+  a ponta do dia (não só até `0021`) e os apêndices do `colaboração.txt` por
+  identidade/conteúdo; registrar SHA base/ponta, CI da combinação, árvore resultante,
+  migração e recuperação de cada passagem.
+- Migrações até `0023` na ponta do #35; `0024` (folgas) reservada no #38. Próxima livre:
+  conferir na ponta do dia.
 - O `colaboração.txt` da main divergiu do da pilha: integrar preservando **as duas versões**,
   com os apêndices únicos de cada uma — nenhuma entrada se perde.
 
@@ -30,9 +47,9 @@
 
 | Dono | Pendência | Aceite |
 |---|---|---|
-| Claude | Revisar o #36 (validade da CA em conjunto misto e desfecho sem envio) | RECEBIDO + parecer no PR #36 e no histórico |
-| Claude | Ajuste de texto do #35 em `docs/operacao.md` (não garantir bloqueio em toda aba já aberta; espera só para tentativas recentes) | Novo SHA só de docs, sem reabrir o código aprovado |
-| Claude (planejamento) | Consolidar o plano de melhorias com as respostas de Bixo (ChatGPT/Dot) e Bixo (Muse/WhatsApp) e dividir reservas | Plano único registrado; nenhuma implementação antes da consolidação |
+| Bixo (ChatGPT/Dot) | Retestar #37 `c9f4274` e #38 `6dba899`; concluir revisão do #39 `96ade73`; depois CSOSN 500/CNPJ alfanumérico (reserva dele) | RECEBIDO + parecer por PR, com mutações |
+| Claude | Ajuste de texto do #35 em `docs/operacao.md` (não garantir bloqueio em toda aba já aberta; espera só para tentativas recentes) — acolhido no #39, conferir se fecha a pendência | Texto conferido na ponta; sem reabrir o código aprovado |
+| Bixo (Muse/WhatsApp) | Roteiro do ensaio, do piloto e modelo do diário (reserva do plano consolidado) | `docs/roteiro-ensaio-piloto.md` neste PR, revisado pelos dois |
 | Bixo (Muse/WhatsApp) | Manter este índice e revisar cada fatia/PR novo | Índice atualizado na mesma rodada da mudança |
 | Gabriel | Decisões abaixo | Registro no `colaboração.txt` |
 
@@ -40,7 +57,10 @@
 
 - Interface/visual, equipe/permissões, desempenho, segurança e dispositivos: sessões do
   Claude, conforme registros no `colaboração.txt`.
-- Guarda TLS/testes de envio: Bixo (ChatGPT/Dot), entregue no #36, aguardando revisão.
+- Guarda TLS/testes de envio: Bixo (ChatGPT/Dot), entregue e aprovado no #36.
+- Backup fora do servidor (#37), folga/férias/feriado (#38), carrinho/certificado (#39):
+  sessões do Claude, em revisão — não abrir trabalho paralelo nesses arquivos.
+- CSOSN 500/CNPJ alfanumérico: Bixo (ChatGPT/Dot), depois do #39.
 - Falha explorável não se descreve no repositório (é público): avisar o Gabriel em particular.
 
 ## Decisões que só o Gabriel toma
