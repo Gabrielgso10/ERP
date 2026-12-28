@@ -16,7 +16,7 @@ O script confere o hash. Gera certificados autoassinados temporários em memóri
 
 ## Limites de uso
 
-O cadastro normaliza o CNPJ e valida os dois dígitos. A chave tem 44 posições, com letras permitidas somente nas primeiras 12 posições do CNPJ. O ERP usa o valor ASCII menos 48 no módulo 11. A simulação preserva CNPJ de emitente e de cliente. Fora da simulação, a NFC-e mantém a identificação de consumidor por CPF e o ERP bloqueia CNPJ alfanumérico de qualquer das partes antes da reserva. A configuração em ambiente de envio também sinaliza a limitação.
+O cadastro normaliza o CNPJ e valida os dois dígitos. A chave tem 44 posições, com letras permitidas somente nas primeiras 12 posições do CNPJ. O ERP usa o valor ASCII menos 48 no módulo 11. A simulação preserva CNPJ de emitente e de cliente. Fora da simulação, a NFC-e identifica o consumidor apenas por CPF. Cliente com CNPJ numérico ou alfanumérico não gera o grupo `dest`. Se a operação exigir identificação por CNPJ, use o documento fiscal adequado. O ERP bloqueia CNPJ alfanumérico do emitente antes da reserva e mantém o bloqueio para o tomador na DPS. A configuração em ambiente de envio também sinaliza a limitação.
 
 O ensaio prova a estrutura do XML e a consistência da chave. Faltam a validação independente da assinatura e do QR, a homologação autorizada por UF e a comprovação de autorização, consulta, contingência e cancelamento ponta a ponta. O contrato local de consulta não ativa transporte. Não há habilitação da NFS-e real nem validação de DPS por este ensaio.
 

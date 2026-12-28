@@ -59,6 +59,11 @@ Se qualquer item estiver aberto, a empresa continua em Simulação ou Homologaç
 ## Regras implementadas
 
 - Só Simples Nacional e MEI (CRT 1, 2 e 4). Regime normal ainda não.
+- O emissor aceita CSOSN 102 e 500. No produto, o campo em branco usa o padrão da empresa.
+  Antes de atualizar, confira o padrão em Configurações → Nota fiscal e os produtos com outros códigos.
+  Os cadastros antigos são preservados, mas um código não suportado impede salvar o cadastro ou emitir a NFC-e
+  até a revisão. Não apague nem troque o código para contornar o aviso. Se a operação exigir outro grupo
+  ou informações adicionais de retenção, use um emissor compatível e consulte a contabilidade.
 - Venda mista vira duas notas: NFC-e dos produtos e NFS-e dos serviços. Desconto e pagamentos são divididos
   proporcionalmente; venda só de produtos manda o troco (`vTroco`).
 - Uma nota válida por venda e tipo (índice único no banco), numeração própria por empresa, série e ambiente,

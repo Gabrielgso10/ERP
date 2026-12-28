@@ -184,7 +184,11 @@ export async function emitForSale(
   if (existing) return existing;
 
   const config = toFiscalConfig(settings);
-  if (settings.environment !== "simulacao") exigirCnpjCompativel(config.cnpj, sale.customer?.document);
+  if (settings.environment !== "simulacao") {
+    // A NFC-e só identifica consumidor por CPF fora da simulação. A DPS pode incluir o CNPJ do tomador.
+    exigirCnpjCompativel(config.cnpj);
+    if (kind === "nfse") exigirCnpjCompativel(sale.customer?.document);
+  }
   const problems = fiscalProblems(config, kind);
   if (problems.length) throw new FiscalError(`Para emitir, complete em Configurações > Nota fiscal: ${problems.join(", ")}.`);
 

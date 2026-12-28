@@ -103,7 +103,7 @@ export function ProductForm({ product, categories = [], showCost, canSetStock = 
       <Field label="CFOP" name="cfop" error={e.cfop} hint="Vazio = padrão da empresa" className="md:col-span-2">
         <Input name="cfop" inputMode="numeric" maxLength={4} defaultValue={v("cfop", product?.cfop ?? "")} />
       </Field>
-      <Field label="CSOSN" name="csosn" error={e.csosn} hint="Vazio = padrão da empresa" className="md:col-span-2">
+      <Field label="CSOSN" name="csosn" error={e.csosn} hint="102 ou 500. Em branco, usa o padrão da empresa. Confirme o código com a contabilidade." className="md:col-span-2">
         <Input name="csosn" inputMode="numeric" maxLength={3} defaultValue={v("csosn", product?.csosn ?? "")} />
       </Field>
       <label className="flex items-center gap-2 text-sm md:col-span-6">

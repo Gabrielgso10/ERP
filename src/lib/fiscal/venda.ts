@@ -228,7 +228,7 @@ export function saleToNfce(sale: FiscalSale, c: FiscalConfig): Venda | null {
     unidade: i.unit,
     valorUnitarioCentavos: i.unitPriceCents,
     cfop: i.cfop || c.defaultCfop,
-    icmsSituacaoTributaria: i.csosn ?? c.defaultCsosn,
+    icmsSituacaoTributaria: i.csosn?.trim() || c.defaultCsosn,
     icmsOrigem: 0,
   }));
 

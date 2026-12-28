@@ -60,7 +60,7 @@ vi.mock("@/lib/fiscal/venda", async (importOriginal) => {
   });
   return {
     ...actual,
-    saleToNfce: (sale: FiscalSale, config: FiscalConfig) => actual.saleToNfce(fixed(sale.id), config),
+    saleToNfce: (sale: FiscalSale, config: FiscalConfig) => actual.saleToNfce({ ...fixed(sale.id), customer: sale.customer }, config),
     itemsMissingNcm: () => [],
     fiscalProblems: () => [],
   };
@@ -345,6 +345,24 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
       expect(retry).toMatchObject({ status: "processando", needsCheck: true, protocol: null, accessKey: chaveDeAcesso(calls[0]) });
     },
   );
+
+  it("homologação simulada: CNPJ alfa do cliente não impede NFC-e sem destinatário", async () => {
+    const { session, saleId } = await newSale();
+    const document = "12ABC34501DE35";
+    const [cliente] = await db.insert(schema.customers)
+      .values({ companyId: session.companyId, name: "Cliente Teste", document }).returning();
+    await db.update(schema.sales).set({ customerId: cliente.id }).where(eq(schema.sales.id, saleId));
+    expect((await emit.loadFiscalSale(session.companyId, saleId))?.customer?.document).toBe(document);
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    expect(doc.status).toBe("autorizado");
+    expect(doc.number).toBe(1);
+    expect(calls).toHaveLength(1);
+    const info = calls[0].NFe[0].infNFe;
+    expect(info.ide.tpAmb).toBe(2);
+    expect(info.emit.CNPJCPF).toBe(CONFIG.cnpj);
+    expect(info).not.toHaveProperty("dest");
+    expect(JSON.stringify(doc.payload)).not.toContain(document);
+  });
 
   it("recusa CSOSN desconhecido e CNPJ alfa fora da simulação antes da reserva", async () => {
     const { session, saleId } = await newSale();

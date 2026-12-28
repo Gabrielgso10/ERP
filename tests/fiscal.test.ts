@@ -325,6 +325,13 @@ describe("CNPJ alfanumérico e CSOSN do Simples", () => {
     expect(saleToNfse({ ...SALE, customer: { ...SALE.customer!, document: cnpj } }, config)?.tomador?.cnpj).toBe(cnpj);
   });
 
+  it("usa o padrão da empresa para CSOSN legado em branco e respeita código explícito", () => {
+    const items = ["", "   ", "102"].map((csosn) => ({ ...SALE.items[0], csosn }));
+    const venda = saleToNfce({ ...SALE, items }, { ...config, defaultCsosn: "500" })!;
+    expect(venda.itens.map((item) => item.icmsSituacaoTributaria)).toEqual(["500", "500", "102"]);
+    expect(productSchema.shape.csosn.parse(" ")).toBeNull();
+  });
+
   it.each(["900", "101", "050", "XYZ"])("recusa %s inclusive na montagem direta", (code) => {
     expect(productSchema.shape.csosn.safeParse(code).success).toBe(false);
     expect(fiscalSettingsSchema.shape.defaultCsosn.safeParse(code).success).toBe(false);
