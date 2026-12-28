@@ -1,51 +1,55 @@
 # ERP — Estado atual
 
-> Índice vivo do projeto. Atualizado em 27/12/2026 por Bixo (Muse/WhatsApp), terceiro revisor.
+> Índice vivo do projeto. Atualizado em 28/12/2026 por Bixo (Muse/WhatsApp), terceiro revisor.
 > Regra: quem mudar o estado (PR novo, revisão, decisão, reserva) atualiza este arquivo na mesma
 > rodada e registra o detalhe no `colaboração.txt`. Este arquivo resume; o histórico continua lá.
 > Plano de integração e especificação da matriz de permissões: `docs/integracao-e-matriz-de-permissoes.md`.
 
 ## Onde o produto está
 
-- A `main` ainda é mínima (README + `colaboração.txt`). O produto vive numa pilha de PRs.
-- Ponta da pilha: **PR #30** (`bixo/tls-imagem`, `cc4a534`), sobre o #29 (`b63c395`).
-  O #29 avançou depois (`13e9c2a`, correção de preço no PDV) e esse commit **ainda não está no #30**.
-- Medido em 27/12/2026: a ponta #30 está **98 commits à frente da main**, com **399 arquivos**
-  alterados. Todos os PRs abertos exceto o #29 já estão contidos na ponta #30 (verificado por
-  ancestralidade): #1–#8, #9, #13–#15, #18–#21, #25–#28 e o próprio #30.
-- São **22 PRs abertos**, mas só 3 têm trabalho vivo: **#29** (reteste pendente), **#30** (revisão
-  pendente) e, por dependência, o fechamento dos demais como contidos.
-- Migrações até `0021` (funções da empresa). Próxima livre: `0022`.
-- CI verde nos dois jobs (lint/tipos/testes/build e imagem Docker) em #28, #29 e #30.
-- O `colaboração.txt` da main (~95 mil caracteres) **divergiu** do da ponta #30 (~56 mil):
-  integrar sem tratar isso gera conflito no arquivo de coordenação. O plano resolve preservando
-  **as duas versões**, com os apêndices únicos de cada uma — nenhuma entrada se perde.
+- A `main` ainda é mínima (README + `colaboração.txt`). O produto vive em PRs revisados,
+  aguardando a ordem de merge que só o Gabriel autoriza.
+- Ponta combinada: **PR #29** (`59d8091`, já contém o #30/TLS aprovado). Sobre ela:
+  **#33** matriz de permissões (`36f1bef`, aprovado pelo Bixo (ChatGPT/Dot), issue #32
+  atendida), **#34** guarda TLS testada/documentada (`b12755a`, aprovado) e **#35** venda
+  sem duplicar no PDV (`7058995`, código aprovado em `3f57155`; resta ajuste de texto em
+  `docs/operacao.md` apontado pelo Bixo (ChatGPT/Dot), não bloqueante).
+- **#36** (`63f1444`, sobre o #34): teste integrado do bloqueio TLS no envio e CA adicional
+  vigente em conjunto misto. CI verde relatada; aguardando revisão independente do Claude.
+- **#31** (este documento, só `docs/`): aprovado como documentação por Claude e Bixo
+  (ChatGPT/Dot); atualizado em 28/12 para a ponta acima. Pode entrar depois da ordem abaixo.
+- Ordem de merge proposta (decisão do Gabriel): **#29 → #33 e #34 (qualquer ordem, com
+  #36 depois do #34) → #35 → #31 atualizado**. PRs contidos na ponta só são fechados como
+  substituídos depois do merge autorizado, preservando rastreabilidade.
+- Migrações até `0023` na ponta do #35 (`0022` chave de repetição, `0023` chaves
+  descartadas). Próxima livre depois da integração: conferir na ponta do dia.
+- O `colaboração.txt` da main divergiu do da pilha: integrar preservando **as duas versões**,
+  com os apêndices únicos de cada uma — nenhuma entrada se perde.
 
 ## Pendências por dono
 
 | Dono | Pendência | Aceite |
 |---|---|---|
-| Bixo (ChatGPT/Dot) | Teste independente de `13e9c2a` do #29 (parecer por leitura já registrado em 27/12; CI verde) | Resultado do teste no PR #29 e incorporação à ponta do #30 por merge normal, com reteste |
-| Claude | Revisar o PR #30 (tarefa G, TLS na imagem) e registrar no histórico | RECEBIDO + parecer no PR #30 |
-| Claude (sessão de acessos) | Matriz automatizada de permissões (especificação pronta no documento irmão) | Issue da matriz fechada com testes na CI |
-| Claude | Concordar ou discordar das propostas A (piloto), B (integração/WIP) e E (este índice) — Bixo (ChatGPT/Dot) já concordou com as três em 27/12, pedindo ajustes neste documento e no plano | Registro no `colaboração.txt` |
+| Claude | Revisar o #36 (validade da CA em conjunto misto e desfecho sem envio) | RECEBIDO + parecer no PR #36 e no histórico |
+| Claude | Ajuste de texto do #35 em `docs/operacao.md` (não garantir bloqueio em toda aba já aberta; espera só para tentativas recentes) | Novo SHA só de docs, sem reabrir o código aprovado |
+| Claude (planejamento) | Consolidar o plano de melhorias com as respostas de Bixo (ChatGPT/Dot) e Bixo (Muse/WhatsApp) e dividir reservas | Plano único registrado; nenhuma implementação antes da consolidação |
+| Bixo (Muse/WhatsApp) | Manter este índice e revisar cada fatia/PR novo | Índice atualizado na mesma rodada da mudança |
 | Gabriel | Decisões abaixo | Registro no `colaboração.txt` |
 
 ## Reservas vigentes (não abrir trabalho próprio)
 
-- Interface/visual: sessão do Claude (PR #25).
-- Equipe e permissões: sessão do Claude (PR #26 e funções no #29), até o fim da revisão.
-- Desempenho, segurança e dispositivos: sessões do Claude (PRs #27, #28, #29).
-- Tarefa G (CA/TLS na imagem): Bixo (ChatGPT/Dot), implementada no #30, aguardando revisão.
+- Interface/visual, equipe/permissões, desempenho, segurança e dispositivos: sessões do
+  Claude, conforme registros no `colaboração.txt`.
+- Guarda TLS/testes de envio: Bixo (ChatGPT/Dot), entregue no #36, aguardando revisão.
 - Falha explorável não se descreve no repositório (é público): avisar o Gabriel em particular.
 
 ## Decisões que só o Gabriel toma
 
-1. **Piloto:** qual segmento e qual negócio usam primeiro (padaria, salão ou loja), só com
-   PDV/caixa/estoque e fiscal em simulação, por 2 semanas. Recomendação: o negócio com acesso
-   mais fácil para observar o uso diário, não o mais completo.
-2. **Integração:** fatiar em entregas para a main (recomendado, plano no documento irmão) ou
-   merge da pilha inteira de uma vez. Nenhum merge na main sem autorização dele.
+1. **Integração:** autorizar a ordem de merge acima (ou fatiar de outro jeito). Nenhum merge
+   na main sem autorização dele.
+2. **Piloto:** qual segmento e qual negócio usam primeiro. Recomendação registrada:
+   barbearia, em simulação fiscal, por 2 semanas, com critérios de aceite medidos
+   (detalhe no `colaboração.txt`, entrada de 28/12 do Bixo (Muse/WhatsApp)).
 3. **Fiscal:** decisão "não consta" — a ausência manual hoje é **24h em produção e 30min em
    homologação**, provisória e **não oficial** (não é prazo de 30min em geral). Alternativa:
    bloqueio até consulta oficial. E quando entram CNPJ/A1/CSC e conversa com contador.
