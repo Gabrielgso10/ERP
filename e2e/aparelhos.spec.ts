@@ -236,3 +236,55 @@ test("impressora instalada: só o cupom vai para o papel, na largura escolhida",
   const width = (await page.locator(".print-sheet [data-paper]").boundingBox())!.width;
   expect(width).toBeCloseTo((48 / 25.4) * 96, 0);
 });
+
+test("venda repetida pela rede não imprime nem abre a gaveta de novo", async ({ page }) => {
+  await fakeUsbPrinter(page);
+  await signup(page, { company: "Padaria Repetição", name: "Dono", email: uniqueEmail("repeticao-gaveta"), segment: "padaria" });
+  await openCashRegister(page);
+  await page.goto("/aparelhos");
+  await page.getByText("Térmica direta, sem janela de impressão").click();
+  await page.getByRole("button", { name: "Conectar por USB" }).click();
+  await expect(page.getByText("TM-T20 de teste: reconhecida.")).toBeVisible();
+  const drawer = "\x1bp\x00";
+
+  for (const auto of [true, false]) {
+    await page.evaluate((auto) => {
+      const s = JSON.parse(localStorage.getItem("aparelhos") ?? "{}");
+      localStorage.setItem("aparelhos", JSON.stringify({ ...s, mode: "direta", auto, drawer: true }));
+    }, auto);
+    await page.goto("/pdv");
+    const before = (await printed(page)).length;
+    // A primeira resposta se perde depois de a venda ser gravada; finalizar de novo devolve a mesma venda.
+    let dropped = false;
+    await page.route("**/pdv", async (route) => {
+      const req = route.request();
+      if (dropped || req.method() !== "POST" || !req.headers()["next-action"] || !(req.postData() ?? "").includes("requestId")) return route.continue();
+      dropped = true;
+      await route.fetch();
+      await route.abort("connectionreset");
+    });
+    await page.getByRole("button", { name: /^Coxinha/ }).click();
+    await page.getByRole("button", { name: "+ Dinheiro" }).click();
+    await page.getByRole("button", { name: "Finalizar venda" }).click();
+    await expect(page.getByText(/Sem resposta do servidor/)).toBeVisible();
+    await page.unroute("**/pdv");
+    await page.getByRole("button", { name: "Finalizar venda" }).click();
+    await expect(page.getByText(/já tinha sido gravada na tentativa anterior/)).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await printed(page)).toHaveLength(before);
+
+    // Reimpressão manual continua possível e não abre a gaveta.
+    await page.getByRole("button", { name: /^Imprimir (cupom|de novo)/ }).click();
+    await expect.poll(async () => (await printed(page)).length).toBe(before + 1);
+    expect((await printed(page)).at(-1)).not.toContain(drawer);
+
+    // A próxima compra, legítima, volta a ter impressão automática (se ligada) e gaveta no dinheiro.
+    await page.getByRole("button", { name: "Nova venda" }).click();
+    await page.getByRole("button", { name: /^Coxinha/ }).click();
+    await page.getByRole("button", { name: "+ Dinheiro" }).click();
+    await page.getByRole("button", { name: "Finalizar venda" }).click();
+    await expect(page.getByText(/Venda nº \d+ registrada/)).toBeVisible();
+    await expect.poll(async () => (await printed(page)).length).toBe(before + 2);
+    expect((await printed(page)).at(-1)).toContain(drawer);
+  }
+});

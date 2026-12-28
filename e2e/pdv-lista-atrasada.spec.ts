@@ -78,10 +78,14 @@ test.beforeEach(async ({ page, baseURL }) => {
   proxy = await slowProxy(baseURL!, LATE);
   await page.goto(`${proxy.url}/pdv`, { waitUntil: "commit" });
   // A tela já responde: um item dos primeiros entra no carrinho.
+  // Antes da hidratação o toque pode não pegar: repete só enquanto o item não estiver no carrinho, e espera
+  // o bastante entre um toque e outro para não somar dois (a quantidade inicial é conferida abaixo).
+  const qty = page.getByLabel("Quantidade de Coxinha");
   await expect(async () => {
-    await page.getByRole("button", { name: /^Coxinha/ }).click({ timeout: 1000 });
-    await expect(page.getByLabel("Quantidade de Coxinha")).toBeVisible({ timeout: 500 });
+    if (!(await qty.isVisible())) await page.getByRole("button", { name: /^Coxinha/ }).click({ timeout: 1000 });
+    await expect(qty).toBeVisible({ timeout: 2000 });
   }).toPass();
+  await expect(qty).toHaveValue("1");
 });
 test.afterEach(() => proxy.close());
 

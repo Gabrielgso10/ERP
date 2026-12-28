@@ -119,11 +119,16 @@ as chaves guardadas e o volume fiscal quando necessário.
 
 ## Venda sem resposta no PDV (rede instável)
 
-Se o PDV mostrar "Sem resposta do servidor", **não refaça a venda**: toque em "Conferir a venda anterior". O sistema diz se ela foi registrada (não registre de novo) ou se não chegou (aí sim, refaça). Enquanto não houver resposta, o PDV não deixa começar outra venda, nem em outra aba ou depois de recarregar.
+Se o PDV mostrar "Sem resposta do servidor", **não refaça a venda**: toque em "Conferir a venda anterior". O sistema diz se ela foi registrada (não registre de novo) ou se não chegou (aí sim, refaça). Enquanto ela não tiver resposta, a tela onde ela ficou pendente (ou uma tela aberta ou recarregada depois) não deixa começar outra venda. Uma aba que já estava aberta antes pode seguir vendendo normalmente; isso não apaga a pendência. O que não se deve fazer é refazer a mesma venda antes de conferir.
 
 - A conferência é definitiva: se a venda não estava gravada, a tentativa é descartada e um pedido atrasado que chegue depois é recusado.
-- Com a página recarregada, a conferência espera cerca de 8 segundos antes de rodar, porque a tentativa pode ser de outra aba ainda enviando. Numa rede muito lenta, uma venda ainda a caminho pode ser descartada; o PDV avisa e a venda é refeita uma vez só.
-- A recuperação depois de recarregar usa o armazenamento do navegador (só um código da tentativa, nada da venda). Em navegação anônima ou com armazenamento bloqueado, ela vale só enquanto a página estiver aberta.
+- Ao abrir ou recarregar, a conferência de uma tentativa muito recente (menos de 8 segundos) espera completar esse tempo, porque ela pode ser de outra aba ainda enviando; tentativas mais antigas são conferidas na hora. Numa rede muito lenta, uma venda ainda a caminho pode ser descartada; o PDV avisa e a venda é refeita uma vez só.
+- Depois de recarregar, o carrinho da venda avulsa volta como estava (itens, quantidades, desconto e pagamentos, só naquela aba). Cliente e observação não ficam guardados no navegador e precisam ser escolhidos de novo; o PDV avisa. Se o carrinho recuperado já tinha sido enviado, ele fica travado até a conferência: se a venda foi registrada, ele é descartado em vez de virar outra venda. Uma aba duplicada leva o mesmo carrinho com o mesmo código, então finalizar nas duas grava uma venda só.
+- A conferência depois de recarregar usa o armazenamento do navegador só com o código de cada tentativa. O carrinho recuperado (item abaixo) fica guardado só naquela aba e some ao fechá-la. Em navegação anônima ou com armazenamento bloqueado, as duas coisas valem só enquanto a página estiver aberta.
+
+## Certificado digital perto de vencer
+
+O painel avisa o administrador quando faltam 30, 15 e 5 dias para o certificado A1 vencer, e a equipe que vende passa a ver o aviso nos últimos 5 dias e depois de vencido. Com o certificado vencido as notas param de sair: renove com a certificadora e envie o arquivo novo em Configurações, Nota fiscal.
 
 ## Administrador sem acesso
 
