@@ -84,7 +84,7 @@ test("depois da resposta perdida, recarregar a página avisa que a venda foi reg
   await expect(page.getByText(/Sem resposta do servidor/)).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText(/A venda nº 1, que tinha ficado sem resposta, foi registrada/)).toBeVisible();
+  await expect(page.getByText(/A venda nº 1, que tinha ficado sem resposta, foi registrada/)).toBeVisible({ timeout: 15_000 });
   // O aviso é dado uma vez: o aparelho não guarda mais a tentativa.
   expect(await pendingKeys(page)).toEqual([]);
   expect(await salesInList(page)).toHaveLength(1);
@@ -105,7 +105,9 @@ test("recarregar durante o envio: o pedido que chega depois da conferência é r
   await page.unroute("**/pdv");
 
   await page.reload();
-  await expect(page.getByText(/não chegou a ser registrada/)).toBeVisible();
+  // Tentativa recente espera alguns segundos (pode ser de outra aba enviando) antes de ser conferida.
+  await expect(page.getByRole("button", { name: /Conferindo a venda anterior/ })).toBeVisible();
+  await expect(page.getByText(/não chegou a ser registrada/)).toBeVisible({ timeout: 15_000 });
   // O pedido original chega agora ao servidor, atrasado: a chave já foi descartada, nada é gravado.
   const late = await page.request.post(held!.url, { headers: held!.headers, data: held!.body });
   expect(await late.text()).toContain("descartada");
@@ -128,7 +130,7 @@ test("conferência sem conexão: o PDV continua bloqueado até ter o desfecho", 
   // Ao reabrir, a conferência também falha.
   await page.route("**/pdv", (route) => (isAction(route) && !isFinalize(route.request().postData() ?? "") ? route.abort("connectionreset") : route.continue()));
   await page.reload();
-  await expect(page.getByText(/Sem conexão para conferir a venda anterior/)).toBeVisible();
+  await expect(page.getByText(/Sem conexão para conferir a venda anterior/)).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: /^Pão francês/ }).first().click();
   await page.getByRole("button", { name: "+ Dinheiro" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
@@ -187,4 +189,59 @@ test("duas compras iguais de propósito gravam duas vendas", async ({ page }) =>
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await expect(page.getByText("Venda nº 2 registrada")).toBeVisible();
   expect(await salesInList(page)).toHaveLength(2);
+});
+
+test("duas abas do mesmo operador: a venda de uma não apaga a pendência da outra", async ({ page, context }) => {
+  await startSale(page, "abas");
+  await dropFirstFinalize(page);
+  await page.getByRole("button", { name: "Finalizar venda" }).click();
+  await expect(page.getByText(/Sem resposta do servidor/)).toBeVisible();
+  await page.unroute("**/pdv");
+  expect(await pendingKeys(page)).toHaveLength(1);
+
+  // Segunda aba, mesma pessoa: começa bloqueada pela pendência da primeira e confere sozinha.
+  const tab = await context.newPage();
+  await fillCart(tab);
+  await expect(tab.getByText(/A venda nº 1, que tinha ficado sem resposta, foi registrada/)).toBeVisible({ timeout: 15_000 });
+  await tab.getByRole("button", { name: "Finalizar venda" }).click();
+  await expect(tab.getByText("Venda nº 2 registrada")).toBeVisible();
+  expect(await pendingKeys(tab)).toEqual([]);
+
+  // A primeira aba, ao conferir, recebe a própria venda (nº 1), sem gravar outra.
+  await page.getByRole("button", { name: "Conferir a venda anterior" }).click();
+  await expect(page.getByText("Venda nº 1 registrada")).toBeVisible();
+  expect(await salesInList(page)).toHaveLength(2);
+});
+
+test("duas abas com respostas em ordem inversa: cada uma tira só a própria pendência", async ({ page, context }) => {
+  await startSale(page, "inversa");
+  const tab = await context.newPage();
+  await fillCart(tab);
+
+  // A resposta da primeira aba fica segura até a segunda terminar.
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  let reached = false;
+  await page.route("**/pdv", async (route) => {
+    if (!isAction(route) || !isFinalize(route.request().postData() ?? "")) return route.continue();
+    const response = await route.fetch();
+    reached = true;
+    await gate;
+    await route.fulfill({ response });
+  });
+  await page.getByRole("button", { name: "Finalizar venda" }).click();
+  await expect.poll(() => reached).toBe(true);
+  expect(await pendingKeys(page)).toHaveLength(1);
+
+  await tab.getByRole("button", { name: "Finalizar venda" }).click();
+  await expect(tab.getByText("Venda nº 2 registrada")).toBeVisible();
+  // A venda da segunda aba terminou primeiro e não levou junto a pendência da primeira.
+  expect(await pendingKeys(tab)).toHaveLength(1);
+
+  open();
+  await expect(page.getByText("Venda nº 1 registrada")).toBeVisible();
+  expect(await pendingKeys(page)).toEqual([]);
+  await tab.reload();
+  await expect(tab.getByRole("button", { name: "Conferir a venda anterior" })).toHaveCount(0);
+  expect(await salesInList(tab)).toHaveLength(2);
 });
