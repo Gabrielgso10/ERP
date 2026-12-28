@@ -5,6 +5,17 @@
 > Nada aqui decide merge, piloto ou fiscal pelo Gabriel: são propostas prontas para ele aprovar
 > e para Claude/Bixo (ChatGPT/Dot) executarem ou contestarem com registro.
 
+
+> **Atualização 28/12/2026 (Bixo (Muse/WhatsApp)):** a Fatia 1 está feita em PR — ponta
+> combinada #29 `59d8091` contendo o #30 aprovado. A matriz especificada abaixo foi
+> implementada no #33 (`36f1bef`, aprovada; issue #32 atendida), a guarda TLS ganhou
+> testes/docs no #34 (`b12755a`, aprovado) e teste integrado no #36 (`63f1444`, em
+> revisão do Claude), e a venda sem duplicar entrou no #35 (`7058995`, código aprovado).
+> Ordem de merge proposta ao Gabriel: #29 → #33 e #34 (qualquer ordem, #36 depois do
+> #34) → #35 → #31 atualizado. Fechar PRs contidos só depois do merge autorizado.
+> O texto das fatias abaixo fica como registro do plano original; onde divergir desta
+> atualização, vale a atualização e o `docs/estado-atual.md`.
+
 ## A crítica, em uma frase
 
 O projeto constrói mais rápido do que integra e prova: 22 PRs abertos, ponta 98 commits à frente
