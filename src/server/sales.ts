@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { saleCommissions } from "@/lib/commission";
 import { and, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -33,9 +34,71 @@ export async function createSale(session: SessionPayload, raw: SaleInput) {
   try {
     return await createSaleTx(session, raw);
   } catch (err) {
+    // Duas tentativas com a mesma chave sem caixa travado: a segunda esbarra no índice e relê a primeira.
+    if (isRequestConflict(err)) return createSaleTx(session, raw);
     if (err instanceof AgendaError) throw new SaleError(err.message);
     throw err;
   }
+}
+
+/** Resumo do conteúdo do pedido (sem a chave): itens, preços vistos, cliente, pagamento, desconto e observação. */
+function requestHash(input: ReturnType<typeof saleInputSchema.parse>) {
+  const { requestId: _key, ...content } = input;
+  void _key;
+  return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+
+/**
+ * Situação de uma tentativa do PDV: a venda que ela gravou (inclusive cancelada) ou null. Usado para
+ * conferir uma tentativa sem resposta depois de recarregar a página.
+ */
+/** A tentativa já foi descartada: o pedido original, se chegar agora, não grava nada. */
+export class DiscardedRequestError extends SaleError {
+  constructor() {
+    super("Esta tentativa de venda foi conferida e descartada no PDV. Nada foi gravado. Se for o caso, faça a venda de novo.");
+  }
+}
+
+/** Trava a chave de repetição até o fim da transação: a venda e o descarte da mesma chave nunca correm juntos. */
+async function lockRequest(tx: Tx, companyId: string, requestId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`venda:${companyId}:${requestId}`}, 0))`);
+}
+
+export type RequestResolution =
+  | { state: "registrada"; id: string; number: number; canceled: boolean; totalCents: number; changeCents: number }
+  | { state: "descartada" }
+  | { state: "alheia" };
+
+/**
+ * Desfecho definitivo de uma tentativa sem resposta: ou a venda dela já está gravada, ou a chave fica
+ * descartada de vez (o pedido original, se ainda estiver a caminho, é recusado). Sob a mesma trava que a
+ * venda usa, então não existe "não achei agora, mas grava daqui a pouco".
+ */
+export async function resolveSaleRequest(session: SessionPayload, requestId: string): Promise<RequestResolution> {
+  return db.transaction(async (tx) => {
+    await lockRequest(tx, session.companyId, requestId);
+    const [row] = await tx
+      .select({ id: s.id, number: s.number, status: s.status, totalCents: s.totalCents, changeCents: s.changeCents, userId: s.userId })
+      .from(s)
+      .where(and(eq(s.companyId, session.companyId), eq(s.requestId, requestId)))
+      .limit(1);
+    if (row) {
+      // Chave de outra pessoa: não mostra a venda dela nem descarta nada.
+      if (row.userId !== session.userId) return { state: "alheia" };
+      return { state: "registrada", id: row.id, number: row.number, canceled: row.status === "canceled", totalCents: row.totalCents, changeCents: row.changeCents };
+    }
+    await tx
+      .insert(schema.discardedSaleRequests)
+      .values({ companyId: session.companyId, requestId, userId: session.userId })
+      .onConflictDoNothing();
+    return { state: "descartada" };
+  });
+}
+
+function isRequestConflict(err: unknown) {
+  const e = (err as { cause?: unknown })?.cause ?? err;
+  const pg = e as { code?: string; constraint_name?: string; constraint?: string };
+  return pg?.code === "23505" && (pg.constraint_name ?? pg.constraint) === "sales_company_request_uq";
 }
 
 async function createSaleTx(session: SessionPayload, raw: SaleInput) {
@@ -46,11 +109,35 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
 
   return db.transaction(async (tx) => {
     // Trava o caixa aberto: serializa as vendas da empresa (numeração e baixa de estoque).
+    // A repetição é conferida depois da trava, para duas tentativas simultâneas não passarem juntas.
     const [register] = await tx
       .select({ id: schema.cashRegisters.id })
       .from(schema.cashRegisters)
       .where(and(eq(schema.cashRegisters.companyId, companyId), eq(schema.cashRegisters.status, "open")))
       .for("update");
+    const hash = input.requestId ? requestHash(input) : null;
+    if (input.requestId) {
+      await lockRequest(tx, companyId, input.requestId);
+      const [discarded] = await tx
+        .select({ id: schema.discardedSaleRequests.requestId })
+        .from(schema.discardedSaleRequests)
+        .where(and(eq(schema.discardedSaleRequests.companyId, companyId), eq(schema.discardedSaleRequests.requestId, input.requestId)))
+        .limit(1);
+      if (discarded) throw new DiscardedRequestError();
+      // Mesma tentativa de novo (a resposta se perdeu na rede): devolve a venda gravada, sem gravar outra.
+      const [same] = await tx
+        .select({ id: s.id, number: s.number, totalCents: s.totalCents, changeCents: s.changeCents, userId: s.userId, status: s.status, requestHash: s.requestHash })
+        .from(s)
+        .where(and(eq(s.companyId, companyId), eq(s.requestId, input.requestId)))
+        .limit(1);
+      if (same) {
+        if (same.userId !== session.userId) throw new SaleError("Esta tentativa de venda pertence a outra pessoa. Atualize a página.");
+        if (same.requestHash !== hash) {
+          throw new SaleError(`Esta tentativa já registrou a venda nº ${same.number} com outro conteúdo. Confira a venda nº ${same.number} antes de vender de novo.`);
+        }
+        return { id: same.id, number: same.number, totalCents: same.totalCents, changeCents: same.changeCents, replayed: true, canceled: same.status === "canceled" };
+      }
+    }
     if (!register) throw new SaleError("Abra o caixa antes de vender.");
 
     if (input.customerId) {
@@ -167,6 +254,8 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
         totalCents,
         changeCents,
         notes: input.notes,
+        requestId: input.requestId,
+        requestHash: hash,
       })
       .returning({ id: s.id, number: s.number });
 
@@ -200,7 +289,7 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
 
     await moveStock(tx, companyId, session.userId, sale.id, lines, -1, "venda");
 
-    return { id: sale.id, number: sale.number, totalCents, changeCents };
+    return { id: sale.id, number: sale.number, totalCents, changeCents, replayed: false, canceled: false };
   });
 }
 

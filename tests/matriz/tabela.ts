@@ -350,6 +350,16 @@ export const ACOES: Record<string, Acao> = {
   },
 
   // ---------------- Vendas, PDV, notas ----------------
+  [`${A}/pdv/actions.ts#resolveSaleRequestAction`]: {
+    regra: { exige: ["vender"] },
+    // Com a venda gravada não muda nada; chave desconhecida fica descartada só na própria empresa.
+    muda: false,
+    idorGravaSemVinculo: true,
+    escopo: true,
+    chamar: (m, a) => m.resolveSaleRequestAction(a.mySale.requestId as never),
+    revela: (r, a) => (r as { state?: string; id?: string } | undefined)?.state === "registrada" && (r as { id: string }).id === a.mySale.id,
+    idorVazio: (r) => ["descartada", "alheia"].includes((r as { state?: string } | undefined)?.state ?? ""),
+  },
   [`${A}/pdv/actions.ts#finalizeSale`]: {
     regra: { exige: ["vender"] },
     muda: true,

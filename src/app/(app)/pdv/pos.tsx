@@ -22,7 +22,55 @@ import {
 import { POS_KEYS } from "@/lib/pos-shortcuts";
 import { findByCode, readScan, splitQuantity } from "@/lib/scanner";
 import { loadReceipt } from "../vendas/receipt-action";
-import { finalizeSale, type FinalizeResult } from "./actions";
+import { finalizeSale, resolveSaleRequestAction, type FinalizeResult } from "./actions";
+import type { SaleInput } from "@/lib/sales";
+
+/**
+ * Guarda no aparelho só as chaves das tentativas em andamento (nada da venda, nada pessoal), por empresa e
+ * pessoa: quem troca de operador no meio não apaga nem herda a pendência de quem começou a venda. Cada
+ * tentativa tem a sua entrada (o valor é só a hora), então duas abas da mesma pessoa nunca substituem nem
+ * apagam a pendência uma da outra. A entrada é gravada antes do envio e só sai com o desfecho dela.
+ */
+const PENDING_PREFIX = "erp.pdv.tentativa:";
+function pendingKey(operator: string, requestId: string) {
+  return `${PENDING_PREFIX}${operator}:${requestId}`;
+}
+function addPending(operator: string, requestId: string) {
+  try {
+    localStorage.setItem(pendingKey(operator, requestId), String(Date.now()));
+  } catch {
+    // Navegação privada sem armazenamento: a conferência vale só enquanto a página estiver aberta.
+  }
+}
+function removePending(operator: string, requestId: string) {
+  try {
+    localStorage.removeItem(pendingKey(operator, requestId));
+  } catch {
+    // idem
+  }
+}
+function listPending(operator: string): { requestId: string; at: number }[] {
+  try {
+    const prefix = `${PENDING_PREFIX}${operator}:`;
+    return Object.keys(localStorage)
+      .filter((k) => k.startsWith(prefix))
+      .map((k) => ({ requestId: k.slice(prefix.length), at: Number(localStorage.getItem(k)) || 0 }));
+  } catch {
+    return [];
+  }
+}
+/** Tentativa muito recente pode ser de outra aba ainda enviando: espera um pouco antes de conferir. */
+const PENDING_GRACE_MS = 8000;
+
+/** UUID v4. `crypto.randomUUID` só existe em HTTPS ou localhost; na rede local por http usamos getRandomValues. */
+function newRequestId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 
 export type PosProduct = {
   id: string;
@@ -85,6 +133,7 @@ export function Pos({
   servicesFirst,
   appointment = null,
   notice = null,
+  operator,
 }: {
   products: PosProduct[];
   /** Só os primeiros produtos chegaram: o restante ainda está a caminho. */
@@ -96,6 +145,8 @@ export function Pos({
   servicesFirst: boolean;
   appointment?: PosAppointment | null;
   notice?: string | null;
+  /** Empresa e pessoa logada: separa a tentativa pendente de cada operador no mesmo aparelho. */
+  operator: string;
 }) {
   const catalog = useMemo<CatalogItem[]>(() => {
     const ps: CatalogItem[] = products.map((p) => ({
@@ -145,6 +196,17 @@ export function Pos({
   const cartRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const submitting = useRef(false);
+  /**
+   * Tentativa que ficou sem resposta (a rede caiu): a venda pode ou não ter sido gravada. Enquanto ela não
+   * for conferida, o PDV não aceita outra venda; conferir reenvia exatamente o mesmo pedido, com a mesma
+   * chave, e o servidor devolve a venda gravada em vez de gravar outra. Só a chave vai para o aparelho
+   * (localStorage), para conferir depois de recarregar; o conteúdo da venda, não.
+   */
+  const [uncertain, setUncertain] = useState<{ key: string; requestId: string; input: SaleInput } | null>(null);
+  /** Tentativa sem resposta de antes de recarregar: só a chave, sem o pedido. Bloqueia vender até ter desfecho. */
+  const [orphans, setOrphans] = useState<{ requestId: string; checking: boolean }[]>([]);
+  const orphan = orphans[0] ?? null;
+  const [recovered, setRecovered] = useState<{ text: string; href?: string }[]>([]);
   const searchWaiting = useRef(false);
   // Leituras à espera da lista completa. A referência decide (vale já no próximo evento); o número é só para a tela.
   const queuedScans = useRef<{ code: string; qty: string }[]>([]);
@@ -289,6 +351,7 @@ export function Pos({
     setNotes("");
     setError(null);
     setDone(null);
+    setRecovered([]);
     printer.reset();
     focusPayment.current = null;
     // Depois de uma venda o campo de busca é montado de novo e já nasce com o cursor (autoFocus).
@@ -321,28 +384,128 @@ export function Pos({
     if (err) return setError(err);
     setError(null);
     submitting.current = true;
+    const input = {
+      items: cart.map((l) => ({ kind: l.kind, id: l.id, quantity: parseQuantity(l.qty)!, shownPriceCents: l.priceCents })),
+      customerId: customer?.id ?? null,
+      appointmentId: linked?.id ?? null,
+      professionalId: professionalId || null,
+      discountCents,
+      payments: paymentInputs,
+      notes,
+    };
+    const key = JSON.stringify(input);
+    if (orphan) {
+      submitting.current = false;
+      errorBeep();
+      return setError("Ainda não deu para saber se a venda anterior foi registrada. Toque em “Conferir a venda anterior” antes de fazer outra.");
+    }
+    if (uncertain && uncertain.key !== key) {
+      submitting.current = false;
+      errorBeep();
+      return setError("A venda anterior ficou sem resposta. Toque em “Conferir a venda anterior” antes de mudar ou começar outra venda.");
+    }
+    send(uncertain ?? { key, requestId: newRequestId(), input });
+  }
+
+  /** Confere a tentativa sem resposta: reenvia o mesmo pedido, com a mesma chave. */
+  function confirmUncertain() {
+    if (orphans.length) return resolveAllOrphans();
+    if (!uncertain || submitting.current) return;
+    submitting.current = true;
+    setError(null);
+    send(uncertain);
+  }
+
+  /**
+   * Desfecho definitivo de uma tentativa de que só sobrou a chave: ou a venda foi gravada, ou o servidor
+   * descarta a chave de vez (se o pedido original ainda chegar, é recusado). Sem resposta, continua pendente.
+   */
+  function markOrphan(requestId: string, checking: boolean) {
+    setOrphans((list) =>
+      list.some((o) => o.requestId === requestId)
+        ? list.map((o) => (o.requestId === requestId ? { requestId, checking } : o))
+        : [...list, { requestId, checking }],
+    );
+  }
+
+  /** Confere todas as tentativas pendentes, cada uma com o seu desfecho. */
+  function resolveAllOrphans() {
+    for (const o of orphans) if (!o.checking) resolveOrphan(o.requestId);
+  }
+
+  function resolveOrphan(requestId: string) {
+    markOrphan(requestId, true);
+    setError(null);
+    resolveSaleRequestAction(requestId).then(
+      (r) => {
+        if (r.state === "negado") {
+          markOrphan(requestId, false);
+          return setError(r.message);
+        }
+        // Desfecho desta tentativa: sai só ela; as outras pendências continuam como estão.
+        setOrphans((list) => list.filter((o) => o.requestId !== requestId));
+        // Chave de outra pessoa (aparelho compartilhado): não é desta sessão; não mexe na dela.
+        if (r.state === "alheia") return;
+        removePending(operator, requestId);
+        const note =
+          r.state === "descartada"
+            ? { text: "Uma venda que tinha ficado sem resposta não chegou a ser registrada. Se for o caso, faça a venda de novo." }
+            : r.canceled
+              ? { text: `A venda nº ${r.number}, que tinha ficado sem resposta, foi registrada e depois cancelada.`, href: `/vendas/${r.id}` }
+              : { text: `A venda nº ${r.number}, que tinha ficado sem resposta, foi registrada. Não registre de novo.`, href: `/vendas/${r.id}` };
+        setRecovered((list) => [...list, note]);
+      },
+      () => {
+        markOrphan(requestId, false);
+        errorBeep();
+        setError("Sem conexão para conferir a venda anterior. Confira a internet e toque em “Conferir a venda anterior”.");
+      },
+    );
+  }
+  const resolveOnOpen = useEffectEvent((requestId: string) => resolveOrphan(requestId));
+  const holdOnOpen = useEffectEvent((ids: string[]) => setOrphans((list) => [...list, ...ids.filter((id) => !list.some((o) => o.requestId === id)).map((requestId) => ({ requestId, checking: true }))]));
+
+  function send(attempt: { key: string; requestId: string; input: SaleInput }) {
     start(async () => {
-      const res = await finalizeSale({
-        items: cart.map((l) => ({ kind: l.kind, id: l.id, quantity: parseQuantity(l.qty)!, shownPriceCents: l.priceCents })),
-        customerId: customer?.id ?? null,
-        appointmentId: linked?.id ?? null,
-        professionalId: professionalId || null,
-        discountCents,
-        payments: paymentInputs,
-        notes,
-      }).finally(() => {
+      let res: FinalizeResult;
+      // Gravada antes do envio: se a página recarregar no meio, a próxima abertura confere esta chave.
+      addPending(operator, attempt.requestId);
+      try {
+        res = await finalizeSale({ ...attempt.input, requestId: attempt.requestId });
+      } catch {
+        // Sem resposta (rede caiu, servidor reiniciou): a venda pode ou não ter sido gravada. A tentativa
+        // fica guardada como está, e só ela pode ser reenviada até ter um desfecho.
+        setUncertain(attempt);
+        errorBeep();
+        setError("Sem resposta do servidor: não dá para saber se a venda foi registrada. Confira a conexão e toque em “Conferir a venda anterior”. Se ela já tiver sido registrada, não será repetida.");
+        return;
+      } finally {
         submitting.current = false;
-      });
+      }
+      // O servidor respondeu: a tentativa tem desfecho (gravada, recusada ou cancelada depois).
+      setUncertain(null);
+      removePending(operator, attempt.requestId);
       if (!res.ok) return res.prices ? showNewPrices(res.prices) : setError(res.message);
       setDone(res);
       // Estoque novo e telas já visitadas são atualizados por trás, sem segurar o aviso de venda registrada.
       router.refresh();
       const device = getDeviceSettings();
-      const cash = payments.some((p) => p.method === "dinheiro");
+      const cash = attempt.input.payments.some((p) => p.method === "dinheiro");
       if (device.auto) void printer.print(() => loadReceipt(res.id), { cash });
       else if (device.mode === "direta" && device.drawer && cash) void printer.kickDrawer();
     });
   }
+
+  // Tentativa sem desfecho de antes de recarregar a página (ou de fechar o navegador), desta pessoa:
+  // fica bloqueando novas vendas até o servidor dar o desfecho definitivo.
+  useEffect(() => {
+    const found = listPending(operator);
+    if (!found.length) return;
+    // Bloqueia já, e confere cada uma; as muito recentes esperam um pouco (podem ser de outra aba enviando).
+    const timers = [setTimeout(() => holdOnOpen(found.map((p) => p.requestId)), 0)];
+    timers.push(...found.map((p) => setTimeout(() => resolveOnOpen(p.requestId), Math.max(0, p.at + PENDING_GRACE_MS - Date.now()))));
+    return () => timers.forEach(clearTimeout);
+  }, [operator]);
 
   const onShortcut = useEffectEvent((e: KeyboardEvent) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || document.querySelector("dialog[open]")) return;
@@ -398,6 +561,9 @@ export function Pos({
             />
           </svg>
           <p className="text-sm text-slate-500">Venda nº {done.number} registrada</p>
+          {done.replayed && (
+            <p className="text-sm text-slate-500">Ela já tinha sido gravada na tentativa anterior. Nada foi lançado de novo.</p>
+          )}
           <p className="my-2 font-display text-4xl font-bold text-slate-900 tabular-nums">{formatMoney(done.totalCents)}</p>
           {done.changeCents > 0 && (
             <p className="mb-4 rounded-md bg-amber-50 px-3 py-3 text-2xl font-bold text-amber-900 tabular-nums">
@@ -743,7 +909,22 @@ export function Pos({
           </dl>
         </div>
 
+        {recovered.map((note, i) => (
+          <p key={i} role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            {note.text}{" "}
+            {note.href && (
+              <Link href={note.href} className="underline">
+                Ver venda
+              </Link>
+            )}
+          </p>
+        ))}
         <FormMessage message={error ?? undefined} />
+        {(uncertain || orphan) && (
+          <Button type="button" variant="secondary" onClick={confirmUncertain} disabled={pending || (orphans.length > 0 && orphans.every((o) => o.checking))} className="w-full">
+            {orphans.length > 0 && orphans.every((o) => o.checking) ? "Conferindo a venda anterior..." : "Conferir a venda anterior"}
+          </Button>
+        )}
         <div className="flex gap-2">
           <Button type="button" onClick={finish} aria-keyshortcuts={POS_KEYS.finish} disabled={pending || cart.length === 0} className="flex-1 py-3 text-base">
             {pending ? "Registrando..." : "Finalizar venda"}

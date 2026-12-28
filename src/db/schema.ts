@@ -371,15 +371,41 @@ export const sales = pgTable(
     canceledAt: timestamp("canceled_at", { withTimezone: true }),
     canceledBy: uuid("canceled_by").references(() => users.id, { onDelete: "set null" }),
     cancelReason: text("cancel_reason"),
+    /**
+     * Chave que o PDV gera para cada tentativa de finalizar. Se a conexão cai depois de gravar e o caixa
+     * tenta de novo, a mesma chave devolve a venda que já existe, em vez de gravar outra.
+     */
+    requestId: uuid("request_id"),
+    /** Resumo (sha-256) do pedido daquela chave: a mesma chave com outro conteúdo é recusada, não devolvida. */
+    requestHash: text("request_hash"),
     ...timestamps,
   },
   (t) => [
     uniqueIndex("sales_company_number_uq").on(t.companyId, t.number),
+    uniqueIndex("sales_company_request_uq").on(t.companyId, t.requestId).where(sql`request_id is not null`),
     index("sales_company_created_idx").on(t.companyId, t.createdAt),
     index("sales_register_idx").on(t.cashRegisterId),
     index("sales_professional_idx").on(t.companyId, t.professionalId),
     index("sales_customer_idx").on(t.customerId, t.createdAt).where(sql`customer_id is not null`),
   ],
+);
+
+/**
+ * Tentativa do PDV descartada ao ser conferida sem resposta: a chave fica reservada para que, se o pedido
+ * original ainda chegar ao servidor depois, ele seja recusado em vez de gravar uma venda que o caixa acha
+ * que não existe.
+ */
+export const discardedSaleRequests = pgTable(
+  "discarded_sale_requests",
+  {
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    requestId: uuid("request_id").notNull(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("discarded_sale_requests_uq").on(t.companyId, t.requestId)],
 );
 
 export const saleItems = pgTable(

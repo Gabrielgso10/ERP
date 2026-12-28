@@ -117,6 +117,14 @@ o horário do backup e o tempo de recuperação. Valide o acesso pelo aplicativo
 de planejar a troca. Preserve a base anterior até a conferência. Recupere separadamente
 as chaves guardadas e o volume fiscal quando necessário.
 
+## Venda sem resposta no PDV (rede instável)
+
+Se o PDV mostrar "Sem resposta do servidor", **não refaça a venda**: toque em "Conferir a venda anterior". O sistema diz se ela foi registrada (não registre de novo) ou se não chegou (aí sim, refaça). Enquanto não houver resposta, o PDV não deixa começar outra venda, nem em outra aba ou depois de recarregar.
+
+- A conferência é definitiva: se a venda não estava gravada, a tentativa é descartada e um pedido atrasado que chegue depois é recusado.
+- Com a página recarregada, a conferência espera cerca de 8 segundos antes de rodar, porque a tentativa pode ser de outra aba ainda enviando. Numa rede muito lenta, uma venda ainda a caminho pode ser descartada; o PDV avisa e a venda é refeita uma vez só.
+- A recuperação depois de recarregar usa o armazenamento do navegador (só um código da tentativa, nada da venda). Em navegação anônima ou com armazenamento bloqueado, ela vale só enquanto a página estiver aberta.
+
 ## Administrador sem acesso
 
 1. **Outro administrador** restaura a senha em Equipe.
