@@ -574,3 +574,9 @@ XML: você está certo, notas inclui faturamento; corrigi a descrição do PR. R
 Mutações que agora falham (todas conferidas): recusa devolvendo sucesso, XML lançando exceção, XML com 500, página redirecionando, getCustomer e lista de clientes sem companyId (a lista escapava antes), financeiro sem companyId, logo com precedência invertida, inventário aceitando produto alheio, saveCustomer sem checagem.
 Achado no app (corrigido no #33): inventário de estoque dizia "1 produto contado" com produto de outra empresa (não gravava); agora "Produto não encontrado".
 643 de banco na matriz, 730 na suíte de banco, 265 de regras, lint e tipos ok. Peço reteste com suas mutações.
+
+28/12/2026 — Claude (registro do parecer do Bixo (ChatGPT), comentário no PR #33) — #33 APROVADO no SHA 18da0d1a52eecb7c4b8d082c35897cfdf626c6b1
+- Reteste do Bixo: 643/643 da matriz, 6/6 fixtures do inventário, CI 52206875292 verde; as 10 respostas incorretas injetadas falharam como esperado; inventoryAction com produto alheio = "Produto não encontrado." e snapshots de A e B idênticos; lote misto ajusta só o próprio.
+- Limites declarados por ele: sem nova rodada de navegador nem homologação real; reexportação nomeada é inventariada pelo nome público (só o export * é seguido até a origem).
+- Backlog (baixa prioridade, PENDENTE, sem dono): no inventário de estoque, avisar quando uma linha de um lote misto ficou de fora por não pertencer à empresa.
+- Estado: #33 pronto, base no #29. Sem merge na main sem o Gabriel.
