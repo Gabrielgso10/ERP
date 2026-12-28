@@ -556,6 +556,9 @@ export function Pos({
       setDone(res);
       // Estoque novo e telas já visitadas são atualizados por trás, sem segurar o aviso de venda registrada.
       router.refresh();
+      // Venda que já estava gravada (resposta perdida, aba duplicada): o caixa daquela venda já pode ter
+      // impresso o cupom e aberto a gaveta. Nada automático de novo; o botão de imprimir continua na tela.
+      if (res.replayed) return;
       const device = getDeviceSettings();
       const cash = attempt.input.payments.some((p) => p.method === "dinheiro");
       if (device.auto) void printer.print(() => loadReceipt(res.id), { cash });
