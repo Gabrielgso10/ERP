@@ -79,6 +79,7 @@ const PAYMENT_CODES: Record<string, Pagamento["forma"]> = {
   pix: FormaPagamento.pix,
   cartao_debito: FormaPagamento.cartaoDebito,
   cartao_credito: FormaPagamento.cartaoCredito,
+  crediario: FormaPagamento.crediario,
   outro: FormaPagamento.outros,
 };
 

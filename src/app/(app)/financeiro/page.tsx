@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requirePermission } from "@/server/auth";
+import { can } from "@/lib/permissions";
 import { entriesTotals, listEntries, openTotals, type EntryFilter } from "@/server/finance";
 import { ButtonLink, Card, EmptyState, Input, PageHeader, cx } from "@/components/ui";
 import { RowLink } from "@/components/row-link";
@@ -154,7 +155,12 @@ export default async function FinancePage({
                       <StatusPill status={status} />
                     </td>
                     <td className="px-4 py-2 text-right">
-                      {!e.paidDate && <QuickSettle id={e.id} amountCents={e.amountCents} label={isPay ? "Pagar" : "Receber"} />}
+                      {!e.paidDate && e.saleId && e.customerId && can(session, "crediario") && (
+                        <Link href={`/crediario/${e.customerId}`} className="text-emerald-700 hover:underline">
+                          Receber no crediário
+                        </Link>
+                      )}
+                      {!e.paidDate && !e.saleId && <QuickSettle id={e.id} amountCents={e.amountCents} label={isPay ? "Pagar" : "Receber"} />}
                     </td>
                   </tr>
                 );

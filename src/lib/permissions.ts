@@ -19,6 +19,7 @@ export const PERMISSIONS = [
   { key: "caixa", group: "Vendas", label: "Abrir e fechar o caixa", hint: "Abertura, sangria, suprimento e contagem do dinheiro" },
   { key: "cancelar_vendas", group: "Vendas", label: "Cancelar vendas", hint: "Só com o caixa da venda ainda aberto" },
   { key: "conferir_caixa", group: "Vendas", label: "Corrigir o caixa de outras pessoas", hint: "Desfazer sangria ou suprimento que outra pessoa lançou" },
+  { key: "crediario", group: "Vendas", label: "Crediário", hint: "Vender parcelado fora do cartão, ver quanto cada cliente deve e receber as parcelas" },
   { key: "faturamento", group: "Vendas", label: "Ver o faturamento", hint: "Total vendido, vendas de toda a equipe e valores do fechamento de caixa" },
   { key: "clientes", group: "Atendimento", label: "Clientes", hint: "Consultar, cadastrar e alterar" },
   { key: "agenda", group: "Atendimento", label: "Agenda e profissionais", hint: "Marcar, remarcar e editar o expediente" },

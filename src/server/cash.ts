@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { expectedCash } from "@/lib/sales";
 
@@ -49,10 +49,12 @@ export type CashSummary = {
   changeCents: number;
   /** Recebido por forma de pagamento (dinheiro é o valor entregue, antes do troco). */
   byMethod: Record<string, number>;
+  /** Parcelas do crediário recebidas com este caixa aberto, por forma. Não são venda nova. */
+  installmentsByMethod: Record<string, number>;
   expectedCashCents: number;
 };
 
-/** Resumo do caixa: vendas concluídas (canceladas ficam de fora), suprimentos e sangrias. */
+/** Resumo do caixa: vendas concluídas (canceladas ficam de fora), parcelas recebidas, suprimentos e sangrias. */
 async function inSeries<T extends readonly unknown[]>(queries: { [K in keyof T]: PromiseLike<T[K]> }): Promise<T> {
   const out: unknown[] = [];
   for (const q of queries as readonly PromiseLike<unknown>[]) out.push(await q);
@@ -63,10 +65,11 @@ export async function getCashSummary(companyId: string, cashRegisterId: string, 
   const s = schema.sales;
   const p = schema.salePayments;
   const m = schema.cashMovements;
+  const f = schema.financeEntries;
 
   // Numa transação as consultas vão em série: um cliente do pg não deve receber consultas simultâneas.
   const run = tx === db ? Promise.all.bind(Promise) : inSeries;
-  const [[register], [salesAgg], payments, movements] = await run([
+  const [[register], [salesAgg], payments, movements, installments] = await run([
     tx.select({ openingCents: cr.openingCents }).from(cr).where(and(eq(cr.companyId, companyId), eq(cr.id, cashRegisterId))),
     tx
       .select({
@@ -87,10 +90,17 @@ export async function getCashSummary(companyId: string, cashRegisterId: string, 
       .from(m)
       .where(and(eq(m.companyId, companyId), eq(m.cashRegisterId, cashRegisterId), isNull(m.canceledAt)))
       .groupBy(m.type),
+    tx
+      .select({ method: f.paymentMethod, total: sql<number>`coalesce(sum(${f.paidAmountCents}), 0)::int` })
+      .from(f)
+      .where(and(eq(f.companyId, companyId), eq(f.cashRegisterId, cashRegisterId), isNotNull(f.paidDate)))
+      .groupBy(f.paymentMethod),
   ]);
 
   const byMethod: Record<string, number> = {};
   for (const row of payments) byMethod[row.method] = row.total;
+  const installmentsByMethod: Record<string, number> = {};
+  for (const row of installments) if (row.method) installmentsByMethod[row.method] = row.total;
   const suprimentosCents = movements.find((x) => x.type === "suprimento")?.total ?? 0;
   const sangriasCents = movements.find((x) => x.type === "sangria")?.total ?? 0;
   const openingCents = register?.openingCents ?? 0;
@@ -103,19 +113,21 @@ export async function getCashSummary(companyId: string, cashRegisterId: string, 
     salesTotalCents: salesAgg.total,
     changeCents: salesAgg.change,
     byMethod,
+    installmentsByMethod,
     expectedCashCents: expectedCash({
       openingCents,
       suprimentosCents,
       sangriasCents,
       cashReceivedCents: byMethod.dinheiro ?? 0,
       changeCents: salesAgg.change,
+      installmentsCashCents: installmentsByMethod.dinheiro ?? 0,
     }),
   };
 }
 
 export type MovementResult = { ok: true } | { ok: false; message: string };
 
-async function lockOpenRegister(tx: Tx, companyId: string) {
+export async function lockOpenRegister(tx: Tx, companyId: string) {
   const [register] = await tx
     .select({ id: cr.id })
     .from(cr)
