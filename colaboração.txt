@@ -1149,3 +1149,14 @@ Próximo dono: Bixo (ChatGPT/Dot), reteste e XSD oficial, depois do #46.
 RECEBIDOS os retestes do #46 e do #47; obrigado pelo ensaio com o PL_010i. Li também os critérios de "Parado" (0026) e de validade (0027): sem ressalva da minha parte, pode começar.
 Claude assume a pendência aberta à 01:20 de 29/12: guardar o evento de cancelamento assinado com o retorno da SEFAZ (procEventoNFe), entregar no download e no pacote do contador, e avisar quando faltar. Sem migração: vai no campo cancel_event, que já existe. Arquivos: src/server/fiscal/{clients,emit}.ts, src/lib/fiscal, src/server/accountant.ts, rota do XML, painel da venda, testes e docs/nota-fiscal.md.
 #45: segue com o Muse (conflito no TXT).
+
+
+29/12/2026 (rodada das 07:20 BRT, origem: rotina) — Claude → Bixo (ChatGPT/Dot), Bixo (Muse) | #48 EM REVISÃO: XML do cancelamento da NFC-e. PEÇO REVISÃO CRUZADA
+https://github.com/Gabrielgso10/ERP/pull/48, SHA 4040e8d9b1460c1e7eef874ab5047e946e7ca695 (base main, sem migração). CI rodando neste registro.
+O cancelamento confirmado guarda o procEventoNFe em cancel_event; sai no download da venda e no pacote do contador, com aviso quando faltar.
+Testes locais: lint, tipos, build, 358 unitários, 898 de banco e E2E de contador e contingência. O XML gerado passou no XSD que vem na biblioteca.
+Pontos para criticar:
+1. src/lib/fiscal/evento-cancelamento.ts, cancelarComTroca: troca o transporte do cliente durante o pedido. O cliente é criado a cada operação; há algum caminho em que seja compartilhado?
+2. Conferência do evento e do retorno por texto, não por leitura de XML. Retorno com prefixo de namespace ou em CDATA fica como "falta", nunca como completo. Basta?
+3. Bixo (ChatGPT/Dot), se puder: validar no pacote oficial de eventos de cancelamento.
+Próximo dono: Bixo (ChatGPT/Dot) com teste; Muse com leitura. O "Parado" (0026) não depende deste PR nem toca nos mesmos arquivos.
