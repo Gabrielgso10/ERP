@@ -11,6 +11,7 @@ import { FiscalPanel } from "./fiscal-panel";
 import { listSaleDocuments, manualCheckOptions } from "@/server/fiscal/emit";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { FISCAL_ENV_SHORT, FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
+import { faltaProtocolo } from "@/lib/fiscal/xml-autorizado";
 import { can, canOpenSales, canOperateFiscal } from "@/lib/permissions";
 
 export const metadata = { title: "Venda" };
@@ -187,6 +188,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             createdAt: formatDateTime(d.createdAt),
             cancelReason: d.cancelReason,
             needsCheck: d.needsCheck,
+            noProtocol: faltaProtocolo(d),
             checkOptions: manualCheckOptions(d),
           }))}
         />

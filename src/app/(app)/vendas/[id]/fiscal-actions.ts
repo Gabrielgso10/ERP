@@ -70,7 +70,7 @@ export async function transmitContingencyAction(docId?: string): Promise<FormSta
     if (!total) return { ok: true, message: "Nenhuma nota em contingência para transmitir." };
     const parts = [
       r.authorized && `${r.authorized} autorizada(s)`,
-      r.stillPending && `${r.stillPending} ainda sem comunicação com a SEFAZ`,
+      r.stillPending && `${r.stillPending} ainda sem confirmação da SEFAZ`,
       r.rejected && `${r.rejected} recusada(s): veja o motivo na nota`,
     ].filter(Boolean);
     return { ok: r.rejected === 0 && r.stillPending === 0, message: `Transmissão: ${parts.join(", ")}.` };

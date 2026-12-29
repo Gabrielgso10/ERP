@@ -12,6 +12,7 @@ import { dayRange, formatDateTime, formatMoney } from "@/lib/format";
 import { pageNumber, pageWindow } from "@/lib/pagination";
 import { resolvePeriod } from "@/lib/finance";
 import { FISCAL_ENV_LABELS, FISCAL_ENV_SHORT, FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
+import { FALTA_PROTOCOLO, faltaProtocolo } from "@/lib/fiscal/xml-autorizado";
 import { TransmitPending } from "./transmit-pending";
 
 export const metadata = { title: "Notas fiscais" };
@@ -142,6 +143,7 @@ export default async function FiscalDocumentsPage({
                     >
                       {doc.needsCheck ? "A conferir" : FISCAL_STATUS_LABELS[doc.status]}
                     </span>
+                    {faltaProtocolo(doc) && <span className="ml-1 text-xs text-amber-800" title={FALTA_PROTOCOLO}>XML sem protocolo</span>}
                   </td>
                   <td data-label="Valor" className="px-4 py-2 text-right">{formatMoney(doc.totalCents)}</td>
                   <td className="px-4 py-2 text-right">
