@@ -3,7 +3,7 @@ import { and, asc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm
 import { db, schema } from "@/db";
 import { fileSlug, monthLabel, splitActivities, type AccountantMonth } from "@/lib/accountant";
 import { FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
-import { faltaCancelamento, xmlDoCancelamento } from "@/server/fiscal/comprovante-cancelamento";
+import { estadoCancelamento, xmlDoCancelamento } from "@/server/fiscal/comprovante-cancelamento";
 import { faltaProtocolo } from "@/lib/fiscal/xml-autorizado";
 import { formatDate, sumBy } from "@/lib/finance";
 import { dayRange, formatDateTime, formatDocument, formatMoney, todayISO } from "@/lib/format";
@@ -175,21 +175,28 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
   const canceled = sales.filter((x) => x.status === "canceled").map(saleRow);
   const byValue = <T extends { totalCents: number }>(rows: Iterable<T>) => [...rows].sort((a, b) => b.totalCents - a.totalCents);
 
+  function resumoEvento(x: Parameters<typeof estadoCancelamento>[0]) {
+    const estado = estadoCancelamento(x);
+    return {
+      cancelEvent: undefined, // Não repassar o XML nem a evidência segregada.
+      noCancel: estado === "ausente",
+      unverified: estado === "nao_comprovado",
+      cancelPath: estado === "completo" ? cancelFile(x.accessKey!) : null,
+    };
+  }
   const docs = monthDocs
     .filter((x) => x.environment === "producao")
     .map((x) => {
       const hasXml = x.xmlStart !== null;
       // Não vai junto com as completas: quem importa a pasta precisa saber que falta algo.
       const noProtocol = faltaProtocolo({ ...x, xml: x.xmlStart });
-      const noCancel = faltaCancelamento(x);
       const folder = XML_FOLDER[x.status];
       const file = `${x.accessKey ?? `${x.kind}-${x.series}-${x.number}`}.xml`;
-      const cancelPath = xmlDoCancelamento(x) ? cancelFile(x.accessKey!) : null;
-      return { ...x, hasXml, noProtocol, noCancel, cancelPath, xmlPath: hasXml && folder !== undefined ? `xml/${noProtocol ? "sem-protocolo" : folder || x.kind}/${file}` : null };
+      return { ...x, hasXml, noProtocol, ...resumoEvento(x), xmlPath: hasXml && folder !== undefined ? `xml/${noProtocol ? "sem-protocolo" : folder || x.kind}/${file}` : null };
     });
 
   // Emitida antes e cancelada neste mês: o contador precisa do evento agora, mas a venda não é deste mês.
-  const lateCancels = lateDocs.map((x) => ({ ...x, noCancel: faltaCancelamento(x), cancelPath: xmlDoCancelamento(x) ? cancelFile(x.accessKey!) : null }));
+  const lateCancels = lateDocs.map((x) => ({ ...x, ...resumoEvento(x) }));
 
   const without = goods.withoutNoteCents + serviceTotals.withoutNoteCents;
   const contingency = docs.filter((x) => x.status === "contingencia").length;
@@ -197,6 +204,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
   const canceledWithNote = canceled.filter((x) => x.nfce || x.nfse).length;
   const missingXml = docs.filter((x) => XML_FOLDER[x.status] !== undefined && !x.hasXml).length;
   const noProtocol = docs.filter((x) => x.hasXml && x.noProtocol).length;
+  const unverified = [...docs, ...lateCancels].filter((x) => x.unverified).length;
   const noCancel = [...docs, ...lateCancels].filter((x) => x.noCancel).length;
   const tests = monthDocs.length - docs.length;
   const noNcm = [...products.values()].filter((x) => !x.ncm).length;
@@ -212,6 +220,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
     noProtocol > 0 && `${plural(noProtocol, "NFC-e está com o XML", "NFC-e estão com o XML")} sem o protocolo da SEFAZ, na pasta sem-protocolo. Baixe o XML completo no portal da SEFAZ antes de enviar.`,
     lateCancels.length > 0 &&
       `${plural(lateCancels.length, "NFC-e de mês anterior foi cancelada", "NFC-e de meses anteriores foram canceladas")} neste mês. Avise o contador: o faturamento do mês da venda pode mudar. Veja a aba Notas fiscais.`,
+    unverified > 0 && `XML de cancelamento não comprovado em ${plural(unverified, "nota", "notas")}. Baixe o evento no portal da SEFAZ antes de enviar.`,
     noCancel > 0 && `${plural(noCancel, "NFC-e cancelada está", "NFC-e canceladas estão")} sem o XML do cancelamento. Baixe o evento no portal da SEFAZ antes de enviar.`,
     noNcm > 0 && `${plural(noNcm, "produto sem NCM vendido", "produtos sem NCM vendidos")} no mês. Veja a aba Produtos.`,
     tests > 0 && `${plural(tests, "nota de teste", "notas de teste")} (simulação ou homologação) sem valor fiscal, fora deste arquivo.`,
@@ -290,6 +299,12 @@ function summarySheet(data: AccountantData): Sheet {
   return { name: "Resumo", widths: [64, 32, 16, 16], rows };
 }
 
+function situacaoXml(x: AccountantData["docs"][number]) {
+  const nota = !x.hasXml ? "Não guardado" : x.noProtocol ? "Falta o protocolo" : "";
+  const evento = x.unverified ? "XML do cancelamento não comprovado" : x.noCancel ? "Falta o cancelamento" : "";
+  return [nota, evento].filter(Boolean).join(" / ") || (x.status === "contingencia" ? "A transmitir" : "Guardado");
+}
+
 function workbook(data: AccountantData): Sheet[] {
   const { totals } = data;
   const total = (label: string, blanks: number, ...rest: Cell[]): Cell[] => [cell.bold(label), ...Array<Cell>(blanks).fill(null), ...rest];
@@ -344,18 +359,18 @@ function workbook(data: AccountantData): Sheet[] {
     {
       name: "Notas fiscais",
       header: true,
-      widths: [10, 8, 10, 18, 10, 14, 32, 54, 22, 20, 72],
+      widths: [10, 8, 10, 18, 10, 14, 32, 54, 22, 54, 72],
       rows: [
         ["Tipo", "Série", "Número", "Emissão", "Venda", "Valor", "Situação", "Chave de acesso", "Protocolo", "XML", "Arquivo XML"],
         ...data.docs.map((x) => [
           KIND_LABEL[x.kind], x.series, cell.int(x.number), cell.dateTime(x.createdAt), cell.int(x.saleNumber), cell.money(x.totalCents),
           x.needsCheck ? "A conferir na SEFAZ" : FISCAL_STATUS_LABELS[x.status], x.accessKey ?? "", x.protocol ?? "",
-          !x.hasXml ? "Não guardado" : x.noProtocol ? (x.noCancel ? "Falta o protocolo e o cancelamento" : "Falta o protocolo") : x.noCancel ? "Falta o cancelamento" : x.status === "contingencia" ? "A transmitir" : "Guardado", x.xmlPath ?? "",
+          situacaoXml(x), x.xmlPath ?? "",
         ]),
         ...data.lateCancels.map((x) => [
           KIND_LABEL[x.kind], x.series, cell.int(x.number), cell.dateTime(x.createdAt), cell.int(x.saleNumber), cell.money(x.totalCents),
           `Mês anterior, cancelada em ${formatDate(todayISO(x.canceledAt!))}`, x.accessKey ?? "", x.protocol ?? "",
-          x.noCancel ? "Falta o cancelamento" : "Só o cancelamento", x.cancelPath ?? "",
+          x.unverified ? "XML do cancelamento não comprovado" : x.noCancel ? "Falta o cancelamento" : "Só o cancelamento", x.cancelPath ?? "",
         ]),
       ],
     },
@@ -390,9 +405,9 @@ export async function buildAccountantFile(companyId: string, data: AccountantDat
   const entries = xmls
     .flatMap((x) => [
       { name: paths.get(x.id), data: x.xml ?? "" },
-      { name: cancelPaths.get(x.id), data: xmlDoCancelamento(x)! },
+      { name: cancelPaths.get(x.id), data: cancelPaths.has(x.id) ? xmlDoCancelamento(x) : null },
     ])
-    .filter((x): x is { name: string; data: string } => x.name !== undefined)
+    .filter((x): x is { name: string; data: string } => x.name !== undefined && x.data !== null)
     .sort((a, b) => a.name.localeCompare(b.name));
   return { name: `${base}.zip`, type: "application/zip", body: await buildZip([{ name: `faturamento-${month}.xlsx`, data: book }, ...entries]) };
 }

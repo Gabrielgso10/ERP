@@ -11,7 +11,7 @@ import { FiscalPanel } from "./fiscal-panel";
 import { listSaleDocuments, manualCheckOptions } from "@/server/fiscal/emit";
 import { getFiscalSettings } from "@/server/fiscal/settings";
 import { FISCAL_ENV_SHORT, FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
-import { faltaCancelamento, xmlDoCancelamento } from "@/server/fiscal/comprovante-cancelamento";
+import { estadoCancelamento } from "@/server/fiscal/comprovante-cancelamento";
 import { faltaProtocolo } from "@/lib/fiscal/xml-autorizado";
 import { can, canOpenSales, canOperateFiscal } from "@/lib/permissions";
 
@@ -191,8 +191,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             needsCheck: d.needsCheck,
             noProtocol: faltaProtocolo(d),
             hasXml: d.xml !== null,
-            hasCancelXml: xmlDoCancelamento(d) !== null,
-            noCancelXml: faltaCancelamento(d),
+            cancelXml: estadoCancelamento(d),
             checkOptions: manualCheckOptions(d),
           }))}
         />

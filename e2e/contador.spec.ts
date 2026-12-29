@@ -42,14 +42,14 @@ test("arquivo do contador: escolhe o mês, confere os valores e baixa a planilha
 
     await db.query(
       `insert into fiscal_documents (company_id, sale_id, kind, environment, status, series, number, total_cents, access_key, protocol, xml, created_at)
-       select company_id, id, 'nfce', 'producao', 'autorizado', '1', 1, total_cents, '35' || repeat('7', 42), '135260000000001', '<NFe/>', created_at from sales where company_id = $1 and number = 1`,
+       select company_id, id, 'nfce', 'producao', 'autorizado', '1', 1, total_cents, '352612' || repeat('7', 38), '135260000000001', '<NFe/>', created_at from sales where company_id = $1 and number = 1`,
       [company],
     );
     await page.reload();
     const zip = await download("Baixar planilha e XMLs (ZIP)");
     expect(zip.name).toMatch(/\.zip$/);
     // O XML guardado não traz o protocolo: todas as telas e o pacote avisam.
-    const key = "35" + "7".repeat(42);
+    const key = "352612" + "7".repeat(38);
     expect([...readZip(zip.body).keys()]).toContain(`xml/sem-protocolo/${key}.xml`);
     await expect(page.getByText(/1 NFC-e está com o XML sem o protocolo da SEFAZ/)).toBeVisible();
     const month = page.url();
@@ -72,6 +72,11 @@ test("arquivo do contador: escolhe o mês, confere os valores e baixa a planilha
     await db.query("update fiscal_documents set status = 'cancelado' where id = $1", [notes[0].id]);
     await page.reload();
     await expect(page.getByText(/O XML do cancelamento não está guardado/)).toBeVisible();
+    await db.query("update fiscal_documents set cancel_event = $2 where id = $1", [notes[0].id, JSON.stringify({ naoComprovado: true })]);
+    await page.reload();
+    await expect(page.getByText(/O XML do cancelamento não pôde ser validado/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Baixar XML do cancelamento" })).toHaveCount(0);
+    expect((await event()).status()).toBe(404);
     await db.query("update fiscal_documents set cancel_event = $2 where id = $1", [notes[0].id, JSON.stringify(cancelamentoGravado(key, "135260000000001"))]);
     await page.reload();
     await expect(page.getByRole("link", { name: "Baixar XML do cancelamento" })).toBeVisible();

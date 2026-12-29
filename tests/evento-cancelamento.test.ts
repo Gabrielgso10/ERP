@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NFCEWizard } from "@nfewizard/nfce";
 import { protocoloCancelamento } from "@/lib/fiscal/cancelamento";
 import type { Json } from "@/lib/fiscal/emissor";
-import { cancelarComTroca, faltaCancelamento, xmlCancelamento, xmlDoCancelamento, type Troca } from "@/server/fiscal/comprovante-cancelamento";
+import { cancelarComTroca, estadoCancelamento, faltaCancelamento, xmlCancelamento, xmlDoCancelamento, type Troca } from "@/server/fiscal/comprovante-cancelamento";
 import { selfSignedPfx } from "./support/certificado";
 import { trocaCancelamento } from "./support/evento";
 
@@ -177,6 +177,9 @@ describe("XML do cancelamento da NFC-e", () => {
       kind: "nfce", status: "cancelado", environment: "homologacao" as "homologacao" | "producao" | "simulacao", accessKey: CHAVE as string | null,
       protocol: pedido.autorizacao as string | null, cancelEvent: { ...gravado, xml } as unknown,
     };
+    expect(estadoCancelamento(nota)).toBe("completo");
+    expect(estadoCancelamento({ ...nota, cancelEvent: null })).toBe("ausente");
+    expect(estadoCancelamento({ ...nota, cancelEvent: { naoComprovado: true } })).toBe("nao_comprovado");
     expect(xmlDoCancelamento(nota)).toBe(xml);
     expect(faltaCancelamento(nota)).toBe(false);
     for (const cancelEvent of [null, { protocolo: "1" }, { xml: "" }, { xml: 1 }, { xml: { a: 1 } }, { ...gravado, xml: "<procEventoNFe/>" }, { ...gravado, xml: xml!.replace('<evento ', '<evento outro="1" ') },

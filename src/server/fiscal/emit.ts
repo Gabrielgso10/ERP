@@ -4,7 +4,7 @@ import { CSOSN_NAO_SUPORTADO, grupoCsosn } from "@/lib/fiscal/csosn";
 import { protocoloCancelamento, recusaCancelamento } from "@/lib/fiscal/cancelamento";
 import { isDeepStrictEqual } from "node:util";
 import { originalNfce, snapshotNfce } from "@/lib/fiscal/original";
-import { xmlCancelamento } from "./comprovante-cancelamento";
+import { evidenciaCancelamento } from "./comprovante-cancelamento";
 import { PROTOCOLO_AUTORIZACAO, xmlAutorizado } from "@/lib/fiscal/xml-autorizado";
 import { randomInt } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
@@ -686,7 +686,7 @@ export async function cancelDocument(
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let protocol: string | null;
-  let eventXml: string | null = null;
+  let evidencia: ReturnType<typeof evidenciaCancelamento> = {};
   // O pedido terminou (com resposta ou exceção)? Só o tempo esgotado deixa a reserva valendo até vencer.
   let settled = false;
   const unpend = async () => {
@@ -711,7 +711,7 @@ export async function cancelDocument(
       throw err;
     });
     protocol = protocoloCancelamento(result, request);
-    if (protocol) eventXml = xmlCancelamento(result?.troca, {
+    if (protocol) evidencia = evidenciaCancelamento(result?.troca, {
       lote: request.lote, uf, ambiente: request.ambiente, cnpj: issuer, chave: key, autorizacao: doc.protocol, protocolo: protocol, data: dataHoraBrasilia(now), motivo: xJust,
     });
     const refused = protocol ? null : recusaCancelamento(result, request);
@@ -743,7 +743,7 @@ export async function cancelDocument(
     throw new FiscalError(pending);
   }
   const [updated] = await db.update(d)
-    .set({ ...canceled, sendingUntil: null, canceledAt: new Date(), cancelEvent: { ...attempt, protocolo: protocol, ...(eventXml ? { xml: eventXml } : {}) },
+    .set({ ...canceled, sendingUntil: null, canceledAt: new Date(), cancelEvent: { ...attempt, protocolo: protocol, ...evidencia },
       message: `Cancelamento confirmado. Protocolo do evento: ${protocol}.` })
     .where(and(scope, eq(d.needsCheck, true), eq(d.cancelEvent, attempt)))
     .returning();

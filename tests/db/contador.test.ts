@@ -21,7 +21,7 @@ describe.skipIf(!hasDb)("arquivo do contador", async () => {
   let number = 0;
 
   // Chave com UF válida: o comprovante do cancelamento é conferido com o esquema.
-  const key = (n: string) => "35" + n.repeat(42);
+  const key = (n: string) => "352612" + n.repeat(38);
   const AUT = "135260000000001";
   const events = new Map<string, ReturnType<typeof cancelamentoGravado>>();
   const event = (n: string) => events.get(n) ?? events.set(n, cancelamentoGravado(key(n), AUT)).get(n)!;

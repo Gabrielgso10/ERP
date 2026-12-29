@@ -51,7 +51,7 @@ export async function cancelarComTroca(cliente: Json, evento: Json): Promise<Jso
 
 let esquema: XsdDocument | undefined;
 
-/** Esquema oficial do procEventoNFe de cancelamento, que vem com a biblioteca fiscal. */
+/** Esquema de cancelamento da biblioteca. Os tipos comuns diferem do pacote SVRS. */
 function cumpreEsquema(xml: string): boolean {
   if (!esquema) {
     const pasta = path.join(/*turbopackIgnore: true*/ process.cwd(), "node_modules/@nfewizard/shared/resources/schemas/");
@@ -106,8 +106,15 @@ function assinaturaValida(xml: string, assinatura: Element, id: string): boolean
 const coincide = (el: Element, valores: Record<string, string>) =>
   Object.entries(valores).every(([nome, valor]) => filhos(el).filter((e) => e.localName === nome).map((e) => e.textContent).join() === valor);
 
-/** Esquema oficial, coerência com o pedido e assinatura do evento. Lança ou devolve false se algo não conferir. */
-function confere(xml: string, p: PedidoCancelamento): boolean {
+// Interseção com Evento_Canc_PL_v1.01 da SVRS (TChNFe e TProt).
+// A confirmação do evento é independente da possibilidade de distribuir o arquivo.
+const chaveEvento = /^(?:1[1-7]|2[1-9]|3[1235]|4[1-3]|5[0-3])(?:0[6-9]|[1-9]\d)(?:0[1-9]|1[0-2])\d{38}$/;
+const protocoloEvento = /^\d{15}$/;
+
+type Evidencia = { xml?: string; naoComprovado?: true | { evento: string; retorno: string } };
+
+
+function confere(xml: string, p: PedidoCancelamento): "completo" | "divergente" | false {
   const raiz = ler(xml).documentElement;
   if (raiz.localName !== "procEventoNFe" || PREFIXO.test(xml) || !cumpreEsquema(xml)) return false;
   const [evento, retorno] = filhos(raiz);
@@ -115,34 +122,44 @@ function confere(xml: string, p: PedidoCancelamento): boolean {
   const [infRetorno] = filhos(retorno);
   const id = `ID110111${p.chave}01`;
   const comum = { cOrgao: String(p.uf), tpAmb: String(p.ambiente), chNFe: p.chave, tpEvento: "110111", nSeqEvento: "1" };
-  return (
+  const vinculado = (
     infEvento.getAttribute("Id") === id &&
     coincide(infEvento, { ...comum, CNPJ: p.cnpj, dhEvento: p.data }) &&
     coincide(filhos(infEvento).at(-1)!, { nProt: p.autorizacao, xJust: p.motivo }) &&
     coincide(infRetorno, { ...comum, cStat: "135", nProt: p.protocolo }) &&
     assinaturaValida(xml, assinatura, id)
   );
+  if (!vinculado) return false;
+  // O Id do retorno é opcional. Se informado, deve identificar o protocolo deste evento.
+  return chaveEvento.test(p.chave) && protocoloEvento.test(p.autorizacao) && protocoloEvento.test(p.protocolo) &&
+    (!infRetorno.hasAttribute("Id") || infRetorno.getAttribute("Id") === `ID${p.protocolo}`)
+    ? "completo" : "divergente";
 }
 
-/**
- * Comprovante do cancelamento (procEventoNFe): o evento assinado mais o registro da SEFAZ, como foram e
- * como vieram, conferidos com o esquema oficial, com o pedido e com a assinatura do evento.
- *
- * Nunca lança. Se algo não conferir, devolve null: o cancelamento já confirmado vale do mesmo jeito, nada
- * é reenviado, e quem mostra a nota avisa que falta o arquivo.
- */
-export function xmlCancelamento(troca: Troca | undefined, pedido: PedidoCancelamento): string | null {
-  if (!troca) return null;
+/** Não guarda envelopes, erros ou trechos sem vínculo verificável com a nota.
+ * Uma divergência documental nunca desfaz uma confirmação nem libera reenvio. */
+export function evidenciaCancelamento(troca: Troca | undefined, pedido: PedidoCancelamento): Evidencia {
+  if (!troca || (!troca.enviado && !troca.recebido)) return {};
+  const recusado = { naoComprovado: true } as const;
   try {
     unico(ler(troca.enviado), "evento");
     const lote = unico(ler(troca.recebido), "retEvento").parentNode as Element;
-    if (lote.localName !== "retEnvEvento" || lote.namespaceURI !== NS) return null;
-    if (!coincide(lote, { idLote: String(pedido.lote), cStat: "128", tpAmb: String(pedido.ambiente) })) return null;
-    const xml = `<?xml version="1.0" encoding="UTF-8"?><procEventoNFe versao="1.00" xmlns="${NS}">${trecho(troca.enviado, "evento")}${trecho(troca.recebido, "retEvento")}</procEventoNFe>`;
-    return confere(xml, pedido) ? xml : null;
+    if (lote.localName !== "retEnvEvento" || lote.namespaceURI !== NS) return recusado;
+    if (!coincide(lote, { idLote: String(pedido.lote), cStat: "128", tpAmb: String(pedido.ambiente) })) return recusado;
+    const evento = trecho(troca.enviado, "evento");
+    const retorno = trecho(troca.recebido, "retEvento");
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><procEventoNFe versao="1.00" xmlns="${NS}">${evento}${retorno}</procEventoNFe>`;
+    const estado = confere(xml, pedido);
+    if (estado === "completo") return { xml };
+    if (estado === "divergente" && Buffer.byteLength(xml) <= 65536) return { naoComprovado: { evento, retorno } };
+    return recusado;
   } catch {
-    return null;
+    return recusado;
   }
+}
+
+export function xmlCancelamento(troca: Troca | undefined, pedido: PedidoCancelamento): string | null {
+  return evidenciaCancelamento(troca, pedido).xml ?? null;
 }
 
 type Nota = { kind: string; status: string; environment: "homologacao" | "producao" | "simulacao"; accessKey: string | null; protocol: string | null; cancelEvent: unknown };
@@ -154,17 +171,25 @@ const cancelada = (d: Nota) => d.kind === "nfce" && d.status === "cancelado" && 
  * conferência completa outra vez, contra o pedido gravado com a nota: só sai arquivo válido.
  */
 export function xmlDoCancelamento(d: Nota): string | null {
-  const e = d.cancelEvent as { xml?: unknown; lote: number; data: string; motivo: string; protocolo: string } | null;
-  if (!cancelada(d) || typeof e?.xml !== "string" || !d.accessKey || !d.protocol) return null;
+  const e = d.cancelEvent as { xml?: unknown; naoComprovado?: unknown; lote: number; data: string; motivo: string; protocolo: string } | null;
+  if (!cancelada(d) || e?.naoComprovado !== undefined || typeof e?.xml !== "string" || !d.accessKey || !d.protocol) return null;
   try {
     const pedido = {
       lote: e.lote, uf: Number(d.accessKey.slice(0, 2)), ambiente: AMBIENTE[d.environment as "homologacao" | "producao"], cnpj: d.accessKey.slice(6, 20), chave: d.accessKey,
       autorizacao: d.protocol, protocolo: e.protocolo, data: dataHoraBrasilia(new Date(e.data)), motivo: e.motivo,
     };
-    return confere(e.xml, pedido) ? e.xml : null;
+    return confere(e.xml, pedido) === "completo" ? e.xml : null;
   } catch {
     return null;
   }
+}
+
+/** Único dado sobre o evento que deve seguir para a interface. */
+export function estadoCancelamento(d: Nota) {
+  if (!cancelada(d)) return null;
+  if (xmlDoCancelamento(d)) return "completo";
+  const e = d.cancelEvent as { xml?: unknown; naoComprovado?: unknown } | null;
+  return e?.naoComprovado || (typeof e?.xml === "string" && e.xml.trim()) ? "nao_comprovado" : "ausente";
 }
 
 /** NFC-e cancelada sem comprovante válido: conferida à mão, anterior a este registro ou retorno que não confere. */
