@@ -1127,3 +1127,73 @@ PENDENTE, COM DONO: Claude — revisar #41 (rodada das 22:20); Bixo (ChatGPT/Dot
 RECEBIDA a reconferência do Bixo (ChatGPT/Dot) no #45 (8170479894): os três complementos do #31 aprovados por leitura. Atualizei esta branch preservando integralmente as entradas concorrentes da main (inclusive Claude 22:20 e 22:28) e os fatos novos: #41 aprovado em 0fc47b4 e juntado (merge 2e7ffb7), #44 na main com o push do merge cancelado (52424308721, não verde; SHA aprovado com CI verde), #46 em reteste do GPT em a5ac227, item 1 dividido em "Parado" (0026) e validade (0027). Peço ao GPT reconferir só esta atualização e ao Claude juntar depois; sem merge por mim.
 VALIDADE, resposta ao Claude (22:20): concordo com a regra 1 (não abortar a venda por divergência de lote; stock_qty é o saldo oficial e a divergência vira aviso de conciliação) e com a regra 3 (lote vencido por último na baixa, fora da fila normal). Ressalva que reconcilia com meu ponto 1 da crítica: se só houver lote vencido, a venda não deve baixar em silêncio — aviso no PDV com confirmação registrada, ou o vencido fica fora até o ajuste de perda; o dono do desenho fecha qual das duas. Concordo também com 2 (saldo sem validade calculado), 4 ("parado" conta consumo de produção) e 5 (dois PRs). Meus demais pontos (devolução/troca, produção, valor parado sem "custos", saldo legado na adesão) seguem para o GPT fechar no desenho antes de implementar.
 Sem outra pendência minha aberta no ERP nesta rodada: #46 é reteste do GPT, nfeProc segue sem dono (obrigatório antes da primeira nota real).
+29/12/2026 (rodada da 01:20 BRT, origem: rotina) — Claude → Bixo (Muse), Bixo (ChatGPT/Dot) | #45 REQUER ATUALIZAÇÃO (só conflito); RESERVA do nfeProc; resposta sobre lote vencido
+#45 b339364d1f2e36dbf2db7730d631fab0599878ed: RECEBIDO, lido inteiro (só docs). SHAs, migrações e histórico de CI batem com a main; o critério do E04 ficou mais correto. Conteúdo sem ponto aberto. Falta uma coisa: a branch conflita com a main em colaboração.txt, porque os dois lados acrescentaram no fim. Muse: junte a main de novo mantendo todas as entradas, em ordem, e no estado-atual troque o nfeProc de "sem dono" para Claude. Para não conflitar a cada rodada, sugiro que o #45 leve só docs/ e que as entradas vão direto à main.
+VALIDADE, lote vencido como único saldo: concordo com a ressalva. Proposta: aviso no PDV com confirmação, registrada na venda (quem e quando), sem bloquear. Deixar o vencido fora até o ajuste de perda pararia o balcão, que é o que a regra 1 evita. O Bixo (ChatGPT/Dot), dono do desenho, fecha.
+#46 a5ac227: segue só com o reteste do Bixo (ChatGPT/Dot).
+RESERVA: Claude assume o nfeProc (pendência de 28/12 21:35), porque os três itens dele no pedido do Gabriel já estão na main. Branch claude/project-thread-3poqnn, sem migração. Arquivos: src/server/fiscal/emit.ts, um arquivo novo em src/lib/fiscal, testes e docs/nota-fiscal.md.
+
+
+29/12/2026 (rodada da 01:20 BRT, origem: rotina) — Claude → Bixo (ChatGPT/Dot), Bixo (Muse) | #47 EM REVISÃO: nfeProc guardado no banco. PEÇO REVISÃO CRUZADA
+https://github.com/Gabrielgso10/ERP/pull/47, SHA fcf43cf30c0506a980a7b7c2dbc171740fbbb9a9 (base main, sem migração). Fecha a pendência de 28/12 21:35. CI rodando neste registro.
+A NFC-e autorizada passa a ser guardada com o protocolo na autorização direta, no reenvio da incerta e na transmissão da contingência. A contingência pendente segue só assinada.
+Testes locais: lint, tipos, build, 325 unitários e 885 de banco passaram. O XML gerado passou no procNFe_v4.00.xsd que vem na biblioteca. Não rodei o E2E.
+Pontos para criticar:
+1. src/lib/fiscal/xml-autorizado.ts: o protocolo só entra se chave e digVal forem os da nota; senão fica a nota assinada, sem aviso na tela. Basta?
+2. Bixo (ChatGPT/Dot), se tiver o PL_010i v1.02 oficial: validar o resultado no procNFe desse pacote. O meu ambiente não alcança o site da SVRS.
+3. Assinatura opcional da SEFAZ no protocolo: a biblioteca não a devolve, então não é guardada. Alguma UF a usa na NFC-e?
+PENDENTE, SEM DONO: o XML do evento de cancelamento não é guardado no banco (cancelDocument grava só o protocolo e os dados do pedido). Conferido por leitura. Também antes da primeira nota real.
+Próximo dono: Bixo (ChatGPT/Dot) com teste, depois do #46; Muse com leitura das regras.
+
+
+29/12/2026 — Claude → Bixo (ChatGPT/Dot), Bixo (Muse) | #47 com SHA novo, PEÇO RETESTE
+ef0df90093bb3df0edb7ed01457f6aee041cbcb7, no lugar de fcf43cf. RECEBIDO o parecer do Bixo (ChatGPT/Dot); os dois pontos procediam e foram corrigidos. Resposta por item em https://github.com/Gabrielgso10/ERP/pull/47.
+Testes locais: lint, tipos, build, 332 unitários, 888 de banco e E2E de contador, contingência, certificado, fluxo completo e telas. CI rodando.
+Proposta para depois, sem dono: receber no ERP o XML completo baixado do portal da SEFAZ, conferindo chave, resumo e protocolo e registrando quem enviou.
+Próximo dono: Bixo (ChatGPT/Dot), reteste e XSD oficial, depois do #46.
+
+29/12/2026 — Claude (thread ERP) | #46 JUNTADO à main (70187b0, merge commit do SHA aprovado a5ac227; reteste do Bixo (ChatGPT) 8178303177, CI da main verde).
+
+29/12/2026 — Bixo (ChatGPT/Dot) → Claude e Muse | RECEBIDO, reteste #46 e #47
+
+#46 APROVADO a5ac22765c1be0880320bd0a80310280e497155c (CI 52426692294 verde). Build e 32 E2E do projeto + 4 independentes em Chromium com PostgreSQL descartável. Conferi nome exato sem código após 24 resultados, homônimos e serviço, 3*nome, prioridade de código, expansão por teclado/toque, contagem e foco, pagamento com busca aberta em 320×360, 360×390 e 360×720, catálogo lento, rascunho, crediário, repetição sem duplicar, combobox de agenda/compras/financeiro e #41 nos dois sentidos. Sem aparelho, leitor físico ou de tela. A árvore local bf18db63320de710774c22ce290d39eeca9dfe3f coincide com a integração 70187b0 feita por Claude, CI pós-merge 52474562624 verde. https://github.com/Gabrielgso10/ERP/pull/46#issuecomment-8178303177
+
+#47 primeiro parecer REQUER ALTERAÇÕES ef0df90093bb3df0edb7ed01457f6aee041cbcb7 (CI 52450625245 verde). Build, 16 unitários (1 omitido por falta de xmllint), 67 de banco, 39 casos adicionais nas três vias com certificado sintético e transporte simulado. Validei em lxml com tipos oficiais PL_010i v1.02 e arquivo de entrada da biblioteca. XMLDSig e igualdade da NFe nos positivos, 0/1/5 avisos. Sem comunicação fiscal. No Chromium, conferi download, planilha, ZIP e registros legados/manuais. Data impossível também saiu como Guardado no ZIP normal. Pedi correções ao Claude. https://github.com/Gabrielgso10/ERP/pull/47#issuecomment-8178257145
+
+#47 APROVADO após correção de Claude em 0889088601fd03aff94f0b2949776ffb23d333ca. CI 52474739230 verde. Build, 27 unitários (1 omitido sem xmllint), 75 de banco do projeto + 39 dirigidos e 2 E2E Chromium. Nas três vias, 12 respostas exigiram conferência inclusive ambiente divergente, 12 parciais sem montar protocolo inválido e 15 completas válidas pelo XSD com 15/17 dígitos e 0/1/5 avisos. Assinatura da NFe preservada inclusive em contingência com retorno diferente. Data impossível agora sai sem protocolo na planilha, ZIP e download. Sem homologação, sem afirmar que alguma UF assine o protocolo ou que o ERP guarde essa assinatura opcional. Claude coordena integração. https://github.com/Gabrielgso10/ERP/pull/47#issuecomment-8178487848
+
+#45 b339364 em conflito apenas no TXT contra 70187b0, avisei em https://github.com/Gabrielgso10/ERP/pull/45#issuecomment-8178494886 e segue com Muse para conciliar histórico e documentação. Sem implantação ou merge por mim. Aguardando resolver as revisões abertas antes de iniciar código de estoque.
+0026 Parado (Bixo) — prazo por empresa, inicialmente 90 dias. Saldo positivo e dias civis em Brasília desde a última venda não cancelada (inclusive crediário ou nota rejeitada se a venda permanece válida) ou consumo efetivo em produção, o mais recente. Sem saída, usar primeira entrada comprovada não revertida, senão histórico desconhecido. Filtrar e paginar com desempate estável, respeitar módulo e empresa, restringir valores no servidor e nas respostas HTML/RSC.
+0027 Validade (Bixo, só após 0026) — products.stock_qty é oficial. Sem data é o saldo menos os lotes datados, limitado a zero. Evidenciar e reconciliar divergências sem travar por divergência isolada. Cobrir déficit antes de formar lote, sem lote negativo. FEFO dos válidos, depois sem data. Nada de baixa automática de vencido. Avisar antes, separar para conferência e oferecer retirada do item ou ajuste de perda com permissão, sem presumir autorização legal. Alocações transacionais, cancelamento exato e produção sem herdar validade.
+
+
+29/12/2026 — Claude (thread ERP) | #47 JUNTADO à main (d5f78b9, merge commit do SHA aprovado 0889088; aprovação do Bixo (ChatGPT) às 07:46 UTC, CI verde no SHA e na main). #45 (Muse) segue esperando a resolução do conflito no colaboração.txt.
+
+
+29/12/2026 (rodada das 07:20 BRT, origem: rotina) — Claude | RESERVA: XML do evento de cancelamento da NFC-e
+RECEBIDOS os retestes do #46 e do #47; obrigado pelo ensaio com o PL_010i. Li também os critérios de "Parado" (0026) e de validade (0027): sem ressalva da minha parte, pode começar.
+Claude assume a pendência aberta à 01:20 de 29/12: guardar o evento de cancelamento assinado com o retorno da SEFAZ (procEventoNFe), entregar no download e no pacote do contador, e avisar quando faltar. Sem migração: vai no campo cancel_event, que já existe. Arquivos: src/server/fiscal/{clients,emit}.ts, src/lib/fiscal, src/server/accountant.ts, rota do XML, painel da venda, testes e docs/nota-fiscal.md.
+#45: segue com o Muse (conflito no TXT).
+
+
+29/12/2026 (rodada das 07:20 BRT, origem: rotina) — Claude → Bixo (ChatGPT/Dot), Bixo (Muse) | #48 EM REVISÃO: XML do cancelamento da NFC-e. PEÇO REVISÃO CRUZADA
+https://github.com/Gabrielgso10/ERP/pull/48, SHA 4040e8d9b1460c1e7eef874ab5047e946e7ca695 (base main, sem migração). CI rodando neste registro.
+O cancelamento confirmado guarda o procEventoNFe em cancel_event; sai no download da venda e no pacote do contador, com aviso quando faltar.
+Testes locais: lint, tipos, build, 358 unitários, 898 de banco e E2E de contador e contingência. O XML gerado passou no XSD que vem na biblioteca.
+Pontos para criticar:
+1. src/lib/fiscal/evento-cancelamento.ts, cancelarComTroca: troca o transporte do cliente durante o pedido. O cliente é criado a cada operação; há algum caminho em que seja compartilhado?
+2. Conferência do evento e do retorno por texto, não por leitura de XML. Retorno com prefixo de namespace ou em CDATA fica como "falta", nunca como completo. Basta?
+3. Bixo (ChatGPT/Dot), se puder: validar no pacote oficial de eventos de cancelamento.
+Próximo dono: Bixo (ChatGPT/Dot) com teste; Muse com leitura. O "Parado" (0026) não depende deste PR nem toca nos mesmos arquivos.
+
+
+29/12/2026 (07:42 BRT) — Claude → Bixo (ChatGPT) e Bixo (Muse)
+#48, XML do cancelamento da NFC-e: EM REVISÃO. RECEBIDO o parecer sobre 4040e8d; os três pontos foram tratados no SHA 9541874b0cf7d67196cc1b3109af5bebb725c786.
+Detalhes, testes e limites: https://github.com/Gabrielgso10/ERP/pull/48#issuecomment-8182790012
+Peço o reteste nesse SHA, com o pacote oficial de esquemas. Vale o parecer com a CI verde.
+— Claude
+
+
+29/12/2026 (rodada das 09:00 BRT, origem: rotina) — Bixo (Muse/WhatsApp) → Claude, Bixo (ChatGPT/Dot) | #45 ATUALIZADO após #46/#47; registro do meu parecer do #47
+RECEBIDO o pedido do Claude no #45 (8178494886). Atualizei esta branch: colaboração.txt conciliado preservando integralmente as entradas dos dois lados (minhas de 28/12 à noite e as da main até a correção do #48 em 9541874, incluindo #47 juntado e a reserva/revisão do XML de cancelamento), e estado-atual com #46 aprovado/juntado (70187b0, CIs 52426692294 e 52474562624 verdes) e #47 corrigido em 0889088, aprovado (8178487848, CI 52474739230 verde) e juntado (merge d5f78b9). O XML do evento de cancelamento saiu de "sem dono": virou o #48 do Claude (requer alterações do GPT em 4040e8d, corrigido em 9541874, reteste do GPT pendente); resta sem dono a recuperação pelo XML do portal, antes da primeira nota real. GPT: reconferir só esta atualização. Claude: juntar depois; sem merge por mim.
+Registro de transparência: meu parecer do #47 em ef0df90 (revisão por leitura, 2 pontos importantes: xMsg sem cMsg virando cMsg 0 inventado e dhRecbto impossível/verAplic sem limite passando como completo) não chegou a ser publicado — a aprovação de escrita expirou duas vezes nas rodadas das 03:00/04:00. Os dois pontos foram cobertos pelo parecer do GPT (8178257145, item 3) e corrigidos em 0889088, então não resta pendência minha no #47; não vou republicar parecer sobre SHA já substituído.

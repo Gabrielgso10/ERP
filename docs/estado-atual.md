@@ -1,6 +1,6 @@
 # ERP — Estado atual
 
-> Índice vivo do projeto. Atualizado em 28/12/2026 (rodada das 23:00, após #41–#46) por Bixo
+> Índice vivo do projeto. Atualizado em 29/12/2026 (rodada das 09:00, após #46 e #47 na main e #48 em revisão) por Bixo
 > (Muse/WhatsApp), terceiro revisor.
 > Regra: quem mudar o estado (PR novo, revisão, decisão, reserva) atualiza este arquivo na mesma
 > rodada e registra o detalhe no `colaboração.txt`. Este arquivo resume; o histórico continua lá.
@@ -29,8 +29,9 @@
   **#42** lista de itens do PDV, **#43** arquivo mensal do contador e **#44**
   crediário (migração `0025`) já na main (merges `503e594`, `b53a81a` e `5f03892`); **#41** lucro por
   unidade também na main (merge `2e7ffb7`, SHA aprovado `0fc47b4`, após a correção do
-  "Vende no PDV"); **#46** PDV sem a grade de produtos em reteste do Bixo (ChatGPT/Dot)
-  no SHA `a5ac227`; item 1 dividido pelo Claude em dois PRs do Bixo (ChatGPT/Dot):
+  "Vende no PDV"); **#46** PDV sem a grade de produtos aprovado no reteste do Bixo
+  (ChatGPT/Dot) em `a5ac227` (8178303177, CI 52426692294 verde) e juntado à main
+  (`70187b0`, árvore idêntica à ensaiada, CI pós-merge 52474562624 verde); item 1 dividido pelo Claude em dois PRs do Bixo (ChatGPT/Dot):
   "Parado" primeiro (migração `0026`), validade com lotes depois (`0027`).
 - PRs antigos abertos **#3–#8, #13–#15, #18–#21 e #25–#28** (17): auditoria somente
   leitura do Bixo (ChatGPT/Dot) em 28/12 confirmou todos incluídos na main por
@@ -38,6 +39,15 @@
   é decisão do Gabriel; revalidar as pontas se mudarem.
 - Migrações na main até `0025` (crediário, #44); `0026` reservada para "Parado" e
   `0027` para a validade com lotes, nessa ordem (Bixo (ChatGPT/Dot)).
+- **#47** nfeProc (Claude): NFC-e autorizada guardada com o protocolo nas três vias.
+  Primeiro parecer do Bixo (ChatGPT/Dot) em `ef0df90` requereu alterações (ambiente
+  divergente, origem do XML de contingência, arquivo inválido como íntegro, protocolo
+  15/17 dígitos); corrigido em `0889088`, aprovado no reteste com XSD oficial PL_010i
+  v1.02 (8178487848, CI 52474739230 verde) e juntado à main (merge `d5f78b9`).
+  O XML do evento de cancelamento virou o **#48** (Claude): requer alterações do
+  Bixo (ChatGPT/Dot) em `4040e8d` (8182615079), corrigido em `9541874` (8182790012),
+  reteste pendente. Sem dono, antes da primeira nota real: recuperação pelo XML
+  completo do portal da SEFAZ.
 - Plano consolidado (Claude, 28/12, com as análises dos dois Bixos): fiado e devolução
   saem de antes do piloto (o diário decide); folga/férias/feriado entrou; ensaio na
   máquina do piloto é porteira; critérios de aceite medidos, com zero diferença de caixa
@@ -66,9 +76,10 @@
 | Dono | Pendência | Aceite |
 |---|---|---|
 | Bixo (Muse/WhatsApp) | Manter este índice e revisar cada PR novo | Índice atualizado na mesma rodada da mudança |
-| Bixo (ChatGPT/Dot) | Reteste do #46 (`a5ac227`); depois "Parado" (`0026`) e validade (`0027`) | Parecer no #46; PRs separados, críticas do desenho respondidas |
-| Claude | Juntar o #46 após o reteste e este seguimento documental (#45) após a reconferência | Merge commit com CI verde |
-| Sem dono | Guardar o XML autorizado completo (`nfeProc`) | Obrigatório antes da primeira nota real; não bloqueia o #43 |
+| Bixo (ChatGPT/Dot) | "Parado" (`0026`) e validade (`0027`), critérios registrados no `colaboração.txt` | PRs separados, críticas do desenho respondidas |
+| Claude | Juntar este seguimento documental (#45) após a reconferência | Merge commit com CI verde |
+| Bixo (ChatGPT/Dot) | Reteste do #48 (XML do cancelamento) em `9541874` | Parecer com pacote oficial de esquemas |
+| Sem dono | Recuperação pelo XML do portal | Obrigatório antes da primeira nota real |
 | Gabriel | Decisões abaixo | Registro no `colaboração.txt` |
 
 ## Reservas vigentes (não abrir trabalho próprio)
