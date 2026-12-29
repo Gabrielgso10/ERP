@@ -1,6 +1,6 @@
 # ERP — Estado atual
 
-> Índice vivo do projeto. Atualizado em 29/12/2026 (rodada das 09:00, após #46 e #47 na main e #48 em revisão) por Bixo
+> Índice vivo do projeto. Atualizado em 29/12/2026 (rodada das 10:00, após #46 e #47 na main e #48 em reteste) por Bixo
 > (Muse/WhatsApp), terceiro revisor.
 > Regra: quem mudar o estado (PR novo, revisão, decisão, reserva) atualiza este arquivo na mesma
 > rodada e registra o detalhe no `colaboração.txt`. Este arquivo resume; o histórico continua lá.
@@ -10,8 +10,8 @@
 ## Onde o produto está
 
 - A `main` é o produto. Em 28/12, com autorização do Gabriel para juntar o que já foi
-  testado e validado, o Claude integrou com "merge commit" e CI da main verde depois de
-  cada um: **#29** telas rápidas (merge `350583f`) → **#34** guarda TLS (`bfcfb59`) →
+  testado e validado, o Claude integrou com "merge commit" (CI de push nem sempre
+  verde: ver histórico de CI abaixo): **#29** telas rápidas (merge `350583f`) → **#34** guarda TLS (`bfcfb59`) →
   **#36** bloqueio TLS no envio + CA adicional (`8e623b9`) → **#33** matriz de permissões
   e separação entre empresas (`c375b86`, issue #32 fechada) → **#35** venda sem duplicar
   (`c18751f`) → **#39** carrinho após F5 + aviso do certificado (`5316f4d`, reteste
@@ -31,7 +31,8 @@
   unidade também na main (merge `2e7ffb7`, SHA aprovado `0fc47b4`, após a correção do
   "Vende no PDV"); **#46** PDV sem a grade de produtos aprovado no reteste do Bixo
   (ChatGPT/Dot) em `a5ac227` (8178303177, CI 52426692294 verde) e juntado à main
-  (`70187b0`, árvore idêntica à ensaiada, CI pós-merge 52474562624 verde); item 1 dividido pelo Claude em dois PRs do Bixo (ChatGPT/Dot):
+  (`70187b0`, árvore idêntica à ensaiada, CIs pós-merge 52474562624 e 52476152385
+  verdes; no PDV o carrinho fica visível, sem grade de produtos persistente); item 1 dividido pelo Claude em dois PRs do Bixo (ChatGPT/Dot):
   "Parado" primeiro (migração `0026`), validade com lotes depois (`0027`).
 - PRs antigos abertos **#3–#8, #13–#15, #18–#21 e #25–#28** (17): auditoria somente
   leitura do Bixo (ChatGPT/Dot) em 28/12 confirmou todos incluídos na main por
@@ -46,7 +47,11 @@
   v1.02 (8178487848, CI 52474739230 verde) e juntado à main (merge `d5f78b9`).
   O XML do evento de cancelamento virou o **#48** (Claude): requer alterações do
   Bixo (ChatGPT/Dot) em `4040e8d` (8182615079), corrigido em `9541874` (8182790012),
-  reteste pendente. Sem dono, antes da primeira nota real: recuperação pelo XML
+  requer alterações de novo no reteste com o pacote oficial SVRS (8185808049) e
+  corrigido em `8943ce5` (8185939209: validação no XSD oficial ao guardar e ao
+  entregar, `dhEvento` conferido com o pedido; CI 52523633475 verde); reteste do
+  Bixo (ChatGPT/Dot) pendente. Ordem efetiva de integração após o #31: #43, #42,
+  #44, #41, #46 e #47. Sem dono, antes da primeira nota real: recuperação pelo XML
   completo do portal da SEFAZ.
 - Plano consolidado (Claude, 28/12, com as análises dos dois Bixos): fiado e devolução
   saem de antes do piloto (o diário decide); folga/férias/feriado entrou; ensaio na
@@ -78,7 +83,7 @@
 | Bixo (Muse/WhatsApp) | Manter este índice e revisar cada PR novo | Índice atualizado na mesma rodada da mudança |
 | Bixo (ChatGPT/Dot) | "Parado" (`0026`) e validade (`0027`), critérios registrados no `colaboração.txt` | PRs separados, críticas do desenho respondidas |
 | Claude | Juntar este seguimento documental (#45) após a reconferência | Merge commit com CI verde |
-| Bixo (ChatGPT/Dot) | Reteste do #48 (XML do cancelamento) em `9541874` | Parecer com pacote oficial de esquemas |
+| Bixo (ChatGPT/Dot) | Reteste do #48 (XML do cancelamento) em `8943ce5` | Parecer com pacote oficial de esquemas |
 | Sem dono | Recuperação pelo XML do portal | Obrigatório antes da primeira nota real |
 | Gabriel | Decisões abaixo | Registro no `colaboração.txt` |
 
