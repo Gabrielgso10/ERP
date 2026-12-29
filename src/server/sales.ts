@@ -9,7 +9,9 @@ import type { SessionPayload } from "@/lib/session";
 import { applyStockMove, lockProducts, type Tx } from "./stock";
 import { getCashSummary } from "./cash";
 import { AgendaError, linkAppointmentToSale, unlinkSaleFromAppointment } from "./agenda";
-import { lineTotalCents, validateSale, type SaleInput, saleInputSchema } from "@/lib/sales";
+import { validateCredit } from "@/lib/credit";
+import { insertInstallments, removeInstallments } from "./credit";
+import { creditAmount, lineTotalCents, validateSale, type SaleInput, saleInputSchema } from "@/lib/sales";
 
 /** Erro de regra de negócio: a mensagem pode ser mostrada ao usuário. */
 export class SaleError extends Error {}
@@ -25,17 +27,20 @@ export class PriceChangedError extends SaleError {
 
 const s = schema.sales;
 
+/** `allowCredit`: a pessoa pode vender no crediário e a empresa usa o módulo. Conferido só ao gravar venda nova. */
+export type SaleOptions = { allowCredit?: boolean };
+
 /**
  * Registra a venda numa única transação: confere o caixa aberto, busca preços no
  * cadastro (nunca confia no navegador), grava itens e pagamentos e baixa o estoque.
  * Estoque pode ficar negativo: a venda não é bloqueada, o PDV só avisa.
  */
-export async function createSale(session: SessionPayload, raw: SaleInput) {
+export async function createSale(session: SessionPayload, raw: SaleInput, options: SaleOptions = {}) {
   try {
-    return await createSaleTx(session, raw);
+    return await createSaleTx(session, raw, options);
   } catch (err) {
     // Duas tentativas com a mesma chave sem caixa travado: a segunda esbarra no índice e relê a primeira.
-    if (isRequestConflict(err)) return createSaleTx(session, raw);
+    if (isRequestConflict(err)) return createSaleTx(session, raw, options);
     if (err instanceof AgendaError) throw new SaleError(err.message);
     throw err;
   }
@@ -43,9 +48,10 @@ export async function createSale(session: SessionPayload, raw: SaleInput) {
 
 /** Resumo do conteúdo do pedido (sem a chave): itens, preços vistos, cliente, pagamento, desconto e observação. */
 function requestHash(input: ReturnType<typeof saleInputSchema.parse>) {
-  const { requestId: _key, ...content } = input;
+  const { requestId: _key, credit, ...content } = input;
   void _key;
-  return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+  // Sem crediário o resumo é o mesmo de antes de ele existir: repetição que atravessa a atualização continua valendo.
+  return createHash("sha256").update(JSON.stringify(credit ? { ...content, credit } : content)).digest("hex");
 }
 
 /**
@@ -101,7 +107,7 @@ function isRequestConflict(err: unknown) {
   return pg?.code === "23505" && (pg.constraint_name ?? pg.constraint) === "sales_company_request_uq";
 }
 
-async function createSaleTx(session: SessionPayload, raw: SaleInput) {
+async function createSaleTx(session: SessionPayload, raw: SaleInput, { allowCredit = false }: SaleOptions) {
   const parsed = saleInputSchema.safeParse(raw);
   if (!parsed.success) throw new SaleError(parsed.error.issues[0]?.message ?? "Dados inválidos");
   const input = parsed.data;
@@ -235,6 +241,13 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
     const paidCents = input.payments.reduce((acc, p) => acc + p.amountCents, 0);
     const changeCents = paidCents - totalCents;
 
+    const creditCents = creditAmount(input.payments);
+    if (creditCents > 0) {
+      if (!allowCredit) throw new SaleError("Seu acesso não permite vender no crediário, ou o módulo está desligado em Configurações.");
+      const problem = validateCredit(creditCents, input.credit, input.customerId);
+      if (problem) throw new SaleError(problem);
+    }
+
     const [{ next }] = await tx
       .select({ next: sql<number>`coalesce(max(${s.number}), 0)::int + 1` })
       .from(s)
@@ -253,6 +266,7 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
         discountCents: input.discountCents,
         totalCents,
         changeCents,
+        creditCents,
         notes: input.notes,
         requestId: input.requestId,
         requestHash: hash,
@@ -285,6 +299,18 @@ async function createSaleTx(session: SessionPayload, raw: SaleInput) {
       await tx
         .insert(schema.salePayments)
         .values(input.payments.map((p) => ({ ...p, companyId, saleId: sale.id })));
+    }
+
+    if (creditCents > 0) {
+      await insertInstallments(tx, {
+        companyId,
+        userId: session.userId,
+        saleId: sale.id,
+        saleNumber: sale.number,
+        customerId: input.customerId!,
+        amountCents: creditCents,
+        credit: input.credit!,
+      });
     }
 
     await moveStock(tx, companyId, session.userId, sale.id, lines, -1, "venda");
@@ -348,6 +374,9 @@ export async function cancelSale(session: SessionPayload & { permissions: readon
       .for("update");
     if (!sale) throw new SaleError("Venda não encontrada.");
     if (sale.status === "canceled") throw new SaleError("Esta venda já foi cancelada.");
+    if (!(await removeInstallments(tx, companyId, sale.id))) {
+      throw new SaleError("Esta venda já tem parcela do crediário recebida. Desfaça o recebimento em Crediário antes de cancelar.");
+    }
 
     const before = (await getCashSummary(companyId, sale.cashRegisterId, tx)).expectedCashCents;
     await tx
@@ -459,13 +488,29 @@ export async function getSale(companyId: string, id: string, scope: SaleScope = 
     .where(and(eq(s.companyId, companyId), eq(s.id, id), inScope(scope)))
     .limit(1);
   if (!sale) return null;
-  const [items, payments, register] = await Promise.all([
+  const f = schema.financeEntries;
+  const [items, payments, register, installments] = await Promise.all([
     db.select().from(schema.saleItems).where(eq(schema.saleItems.saleId, id)),
     db.select().from(schema.salePayments).where(eq(schema.salePayments.saleId, id)),
     db
       .select({ status: schema.cashRegisters.status })
       .from(schema.cashRegisters)
       .where(eq(schema.cashRegisters.id, sale.sale.cashRegisterId)),
+    // Parcela recebida em partes ocupa mais de uma linha: aqui volta a ser uma só, como foi combinada na venda.
+    sale.sale.creditCents > 0
+      ? db
+          .select({
+            installment: f.installment,
+            installments: f.installments,
+            dueDate: sql<string>`min(${f.dueDate})::text`,
+            amountCents: sql<number>`sum(${f.amountCents})::int`,
+            openCents: sql<number>`coalesce(sum(${f.amountCents}) filter (where ${f.paidDate} is null), 0)::int`,
+          })
+          .from(f)
+          .where(and(eq(f.companyId, companyId), eq(f.saleId, id)))
+          .groupBy(f.installment, f.installments)
+          .orderBy(f.installment)
+      : [],
   ]);
-  return { ...sale, items, payments, cashOpen: register[0]?.status === "open" };
+  return { ...sale, items, payments, installments, cashOpen: register[0]?.status === "open" };
 }

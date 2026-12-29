@@ -10,7 +10,8 @@ import {
   customerSales,
   customerSalesSummary,
 } from "@/server/customer-history";
-import { ButtonLink, Card, PageHeader, cx } from "@/components/ui";
+import { creditSummary } from "@/server/credit";
+import { ButtonLink, Card, FormMessage, PageHeader, cx } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
 import { isUuid } from "@/lib/ids";
 import { can } from "@/lib/permissions";
@@ -37,10 +38,10 @@ export default async function CustomerPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ aba?: string }>;
+  searchParams: Promise<{ aba?: string; erro?: string }>;
 }) {
   const { id } = await params;
-  const { aba } = await searchParams;
+  const { aba, erro } = await searchParams;
   const session = await requirePermission("clientes");
   const company = await getCurrentCompany();
   const customer = isUuid(id) ? await getCustomer(session.companyId, id) : null;
@@ -54,13 +55,14 @@ export default async function CustomerPage({
   const tab = aba === "dados" ? "dados" : "historico";
   const today = todayISO();
 
-  const [summary, sales, favorites, apptStats, appts, receivables] = await Promise.all([
+  const [summary, sales, favorites, apptStats, appts, receivables, credit] = await Promise.all([
     customerSalesSummary(session.companyId, customer.id),
     customerSales(session.companyId, customer.id),
     customerFavorites(session.companyId, customer.id),
     agenda ? customerAppointmentStats(session.companyId, customer.id) : null,
     agenda ? listCustomerAppointments(session.companyId, customer.id) : [],
     finance ? customerOpenReceivables(session.companyId, customer.id) : [],
+    can(session, "crediario") ? creditSummary(session.companyId, customer.id) : null,
   ]);
   const bday = birthdayInfo(customer.birthDate, today);
   const wa = bday && bday.inDays <= 7 ? whatsappLink(customer.phone, birthdayMessage(customer.name, company.tradeName ?? company.name)) : null;
@@ -78,6 +80,19 @@ export default async function CustomerPage({
         }
       />
 
+      {erro === "crediario" && (
+        <div className="mb-4">
+          <FormMessage message="Este cliente tem parcelas do crediário em aberto e não pode ser excluído. Receba ou encerre as parcelas antes." />
+        </div>
+      )}
+      {credit && credit.openCents > 0 && (
+        <p className={cx("mb-4 rounded-md px-4 py-3 text-sm", credit.overdueCents > 0 ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900")}>
+          Deve {formatMoney(credit.openCents)} no crediário{credit.overdueCents > 0 && `, ${formatMoney(credit.overdueCents)} em atraso`}.{" "}
+          <Link href={`/crediario/${customer.id}`} className="font-medium underline">
+            Ver e receber parcelas
+          </Link>
+        </p>
+      )}
       {bday && bday.inDays <= 7 && (
         <p className="mb-4 flex flex-wrap items-center gap-3 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">
           🎂 {bday.inDays === 0 ? `Faz ${bday.turning} anos hoje!` : `Faz ${bday.turning} anos ${birthdayLabel(bday).toLowerCase()} (${formatDate(bday.nextDate)}).`}

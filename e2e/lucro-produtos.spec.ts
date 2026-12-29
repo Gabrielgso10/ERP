@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
-import { signup, uniqueEmail } from "./helpers";
+import { openCashRegister, signup, uniqueEmail } from "./helpers";
 
 test("lucro por unidade no celular distingue vazio, zero, prejuízo e insumo", async ({ page }) => {
   await signup(page, { company: "Loja Teste", name: "Dona", email: uniqueEmail("lucro"), segment: "padaria" });
@@ -97,3 +97,57 @@ test("custos restritos no HTML, RSC, ação e CSV para equipe antiga e personali
     await db.end();
   }
 });
+
+for (const sellable of [false, true]) {
+  test(`NCM recusado mantém a escolha de ${sellable ? "vender um insumo" : "cadastrar um insumo"} no banco e no PDV`, async ({ page }) => {
+    const email = uniqueEmail("insumo");
+    const name = "Amostra especial";
+    await signup(page, { company: "Loja Teste", name: "Dona", email, segment: "comercio" });
+    const db = new Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    try {
+      const { company_id } = (await db.query("select company_id from users where email = $1", [email])).rows[0];
+      if (sellable) {
+        const { id } = (await db.query(
+          "insert into products(company_id,name,sellable) values ($1,$2,false) returning id", [company_id, name],
+        )).rows[0];
+        await page.goto(`/produtos/${id}`);
+      } else {
+        await page.goto("/produtos/novo");
+        await page.fill("[name=name]", name);
+      }
+      const checkbox = page.getByRole("checkbox", { name: /Vende no PDV/ });
+      await checkbox.setChecked(sellable);
+      await page.fill("[name=cost]", "7,51");
+      await page.fill("[name=price]", "10,00");
+      await page.fill("[name=ncm]", "123");
+      const save = page.getByRole("button", { name: "Salvar", exact: true });
+      await save.click();
+      await expect(page.locator("#ncm ~ p.text-red-600")).toBeVisible();
+      expect.soft(await checkbox.isChecked()).toBe(sellable);
+      await expect(page.getByTestId("lucro")).toHaveCount(sellable ? 1 : 0);
+      if (sellable) await expect(page.getByTestId("lucro")).toContainText("R$ 2,49");
+      await page.fill("[name=ncm]", "19052090");
+      await save.click();
+      await page.waitForURL("**/produtos");
+      const saved = await db.query(
+        "select sellable, price_cents, cost_cents, ncm from products where company_id=$1 and name=$2", [company_id, name],
+      );
+      expect.soft(saved.rows).toEqual([{ sellable, price_cents: 1000, cost_cents: 751, ncm: "19052090" }]);
+    } finally {
+      await db.end();
+    }
+    await openCashRegister(page);
+    await page.goto("/pdv");
+    const search = page.locator("[name=search]");
+    await search.fill(name);
+    if (sellable) {
+      await expect(page.getByRole("button", { name: /^Amostra especial/ })).toBeVisible();
+      await search.press("Enter");
+      await expect(page.getByLabel(`Quantidade de ${name}`)).toHaveValue("1");
+    } else {
+      await expect(page.getByText("Nenhum item encontrado.")).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Amostra especial/ })).toHaveCount(0);
+    }
+  });
+}

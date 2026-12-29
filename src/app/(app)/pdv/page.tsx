@@ -121,6 +121,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
         services={services}
         professionals={professionals}
         servicesFirst={hasModule(company, "agenda")}
+        credit={hasModule(company, "crediario") && can(session, "crediario")}
         operator={`${session.companyId}:${session.userId}`}
       />
     </>

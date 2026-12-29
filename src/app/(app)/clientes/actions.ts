@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
 import { customerSchema, formToObject, zodErrors, type FormState } from "@/lib/validators";
@@ -36,7 +36,20 @@ export async function deleteCustomer(id: string) {
   const session = await requireSession();
   // Cadastrar e editar não basta para apagar (some com o histórico de compras).
   if (can(session, "clientes") && can(session, "excluir") && isUuid(id)) {
-    await db.delete(t).where(and(eq(t.id, id), eq(t.companyId, session.companyId)));
+    const owes = await db.transaction(async (tx) => {
+      // A trava segura uma venda no crediário que esteja sendo gravada para este cliente.
+      await tx.select({ id: t.id }).from(t).where(and(eq(t.id, id), eq(t.companyId, session.companyId))).for("update");
+      const f = schema.financeEntries;
+      const [debt] = await tx
+        .select({ id: f.id })
+        .from(f)
+        .where(and(eq(f.companyId, session.companyId), eq(f.customerId, id), isNotNull(f.saleId), isNull(f.paidDate)))
+        .limit(1);
+      if (debt) return true;
+      await tx.delete(t).where(and(eq(t.id, id), eq(t.companyId, session.companyId)));
+      return false;
+    });
+    if (owes) redirect(`/clientes/${id}?erro=crediario`);
   }
   revalidatePath("/clientes");
   redirect("/clientes");

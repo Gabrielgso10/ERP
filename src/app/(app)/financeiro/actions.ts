@@ -14,6 +14,10 @@ import { todayISO } from "@/lib/format";
 
 const f = schema.financeEntries;
 
+/** Parcela do crediário só muda na tela Crediário, que cuida do caixa e do restante da venda. */
+const notFromSale = isNull(f.saleId);
+const FROM_SALE = "Conta não encontrada, já quitada ou parcela do crediário (essas se recebem em Crediário).";
+
 async function financeSession() {
   const session = await requireSession();
   return can(session, "financeiro") ? session : null;
@@ -56,9 +60,9 @@ export async function saveEntry(id: string | null, _prev: FormState, form: FormD
     const updated = await db
       .update(f)
       .set({ ...common, amountCents: data.amount, dueDate: data.dueDate })
-      .where(and(eq(f.id, id), eq(f.companyId, session.companyId)))
+      .where(and(eq(f.id, id), eq(f.companyId, session.companyId), notFromSale))
       .returning({ id: f.id });
-    if (updated.length === 0) return { message: "Conta não encontrada", values };
+    if (updated.length === 0) return { message: FROM_SALE, values };
     refresh();
     redirect(`/financeiro/${id}`);
   }
@@ -103,9 +107,9 @@ export async function settleEntry(id: string, _prev: FormState, form: FormData):
   const updated = await db
     .update(f)
     .set({ paidDate: parsed.data.paidDate, paidAmountCents: parsed.data.paidAmount, paymentMethod: parsed.data.paymentMethod })
-    .where(and(eq(f.id, id), eq(f.companyId, session.companyId), isNull(f.paidDate)))
+    .where(and(eq(f.id, id), eq(f.companyId, session.companyId), isNull(f.paidDate), notFromSale))
     .returning({ id: f.id, type: f.type });
-  if (updated.length === 0) return { message: "Conta não encontrada ou já quitada." };
+  if (updated.length === 0) return { message: FROM_SALE };
   refresh();
   return { ok: true, message: updated[0].type === "pagar" ? "Pagamento registrado." : "Recebimento registrado." };
 }
@@ -117,7 +121,7 @@ export async function reopenEntry(id: string) {
   await db
     .update(f)
     .set({ paidDate: null, paidAmountCents: null, paymentMethod: null })
-    .where(and(eq(f.id, id), eq(f.companyId, session.companyId)));
+    .where(and(eq(f.id, id), eq(f.companyId, session.companyId), notFromSale));
   refresh();
 }
 
@@ -128,7 +132,7 @@ export async function deleteEntry(id: string, scope: "esta" | "seguintes" = "est
   const [entry] = await db
     .select({ id: f.id, type: f.type, groupId: f.groupId, dueDate: f.dueDate })
     .from(f)
-    .where(and(eq(f.id, id), eq(f.companyId, session.companyId)));
+    .where(and(eq(f.id, id), eq(f.companyId, session.companyId), notFromSale));
   if (entry) {
     await db.delete(f).where(eq(f.id, entry.id));
     if (scope === "seguintes" && entry.groupId) {

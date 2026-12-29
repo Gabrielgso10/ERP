@@ -17,7 +17,7 @@ export type Segment = (typeof SEGMENT_VALUES)[number];
 
 /* ------------------------------- módulos ------------------------------- */
 
-export const MODULE_KEYS = ["produtos", "compras", "producao", "servicos", "agenda", "financeiro", "relatorios"] as const;
+export const MODULE_KEYS = ["produtos", "compras", "producao", "servicos", "agenda", "financeiro", "relatorios", "crediario"] as const;
 export type ModuleKey = (typeof MODULE_KEYS)[number];
 
 /** Vendas (PDV), caixa, clientes e painel estão sempre ligados: são o núcleo do sistema. */
@@ -48,6 +48,11 @@ export const MODULES: { key: ModuleKey; label: string; description: string; requ
   },
   { key: "financeiro", label: "Financeiro", description: "Contas a pagar e a receber e fluxo de caixa." },
   { key: "relatorios", label: "Relatórios", description: "Faturamento por dia, produto, serviço, profissional e forma de pagamento." },
+  {
+    key: "crediario",
+    label: "Crediário (parcelado na loja)",
+    description: "Venda parcelada fora do cartão no PDV, com parcelas por cliente, atrasos e recebimento no caixa. Desligar só para de vender: as parcelas em aberto continuam em Contas a receber.",
+  },
 ];
 
 /** Normaliza uma lista de módulos: ignora chaves desconhecidas e liga as dependências. */
@@ -216,7 +221,7 @@ export const SEGMENT_PROFILES: Record<Segment, SegmentProfile> = {
   padaria: {
     label: "Padaria / confeitaria",
     pitch: "Venda rápida no balcão, pão por quilo, estoque e encomendas.",
-    modules: ["produtos", "compras", "producao", "financeiro", "relatorios"],
+    modules: ["produtos", "compras", "producao", "financeiro", "relatorios", "crediario"],
     terms: { ...BASE_TERMS, produtos: "Produtos e estoque", pdv: "Vender (balcão)" },
     categories: {
       produto: ["Pães", "Bolos e doces", "Salgados", "Bebidas", "Frios e laticínios", "Mercearia", "Insumos"],
@@ -263,7 +268,7 @@ export const SEGMENT_PROFILES: Record<Segment, SegmentProfile> = {
   salao: {
     label: "Salão de beleza",
     pitch: "Agenda por profissional, serviços com duração e histórico de cada cliente.",
-    modules: ["servicos", "agenda", "produtos", "compras", "financeiro", "relatorios"],
+    modules: ["servicos", "agenda", "produtos", "compras", "financeiro", "relatorios", "crediario"],
     terms: { ...BASE_TERMS, pdv: "Cobrar atendimento" },
     categories: {
       produto: ["Revenda", "Uso no salão"],
@@ -292,7 +297,7 @@ export const SEGMENT_PROFILES: Record<Segment, SegmentProfile> = {
   barbearia: {
     label: "Barbearia",
     pitch: "Agenda por barbeiro, combos de corte e barba e venda de produtos.",
-    modules: ["servicos", "agenda", "produtos", "compras", "financeiro", "relatorios"],
+    modules: ["servicos", "agenda", "produtos", "compras", "financeiro", "relatorios", "crediario"],
     terms: { ...BASE_TERMS, profissional: "Barbeiro", profissionais: "Barbeiros", pdv: "Cobrar atendimento" },
     categories: {
       produto: ["Revenda", "Bebidas", "Uso na barbearia"],
@@ -320,7 +325,7 @@ export const SEGMENT_PROFILES: Record<Segment, SegmentProfile> = {
   comercio: {
     label: "Comércio / loja",
     pitch: "Produtos com código de barras, estoque e nota fiscal.",
-    modules: ["produtos", "compras", "financeiro", "relatorios"],
+    modules: ["produtos", "compras", "financeiro", "relatorios", "crediario"],
     terms: { ...BASE_TERMS, produtos: "Produtos e estoque" },
     categories: {
       produto: ["Geral", "Promoções"],
@@ -338,7 +343,7 @@ export const SEGMENT_PROFILES: Record<Segment, SegmentProfile> = {
   outro: {
     label: "Outro tipo de negócio",
     pitch: "Comece com tudo ligado e desligue o que não usar.",
-    modules: ["produtos", "compras", "servicos", "financeiro", "relatorios"],
+    modules: ["produtos", "compras", "servicos", "financeiro", "relatorios", "crediario"],
     terms: BASE_TERMS,
     categories: { produto: ["Geral"], servico: ["Geral"], pagar: PAGAR_BASE, receber: RECEBER_BASE },
     sample: { products: [], services: [], professionals: [] },

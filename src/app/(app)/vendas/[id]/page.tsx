@@ -5,6 +5,7 @@ import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
 import { paymentLabel } from "@/lib/sales";
+import { formatDate } from "@/lib/finance";
 import { CancelSaleForm } from "./cancel-form";
 import { FiscalPanel } from "./fiscal-panel";
 import { listSaleDocuments, manualCheckOptions } from "@/server/fiscal/emit";
@@ -20,7 +21,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   if (!canOpenSales(session)) redirect("/painel");
   const data = isUuid(id) ? await getSale(session.companyId, id, saleScope(session)) : null;
   if (!data) notFound();
-  const { sale, items, payments } = data;
+  const { sale, items, payments, installments } = data;
   const canceled = sale.status === "canceled";
   const [docs, fiscal] = await Promise.all([listSaleDocuments(session.companyId, sale.id), getFiscalSettings(session.companyId)]);
   const activeKinds = new Set(docs.filter((d) => ["simulado", "processando", "autorizado", "contingencia"].includes(d.status)).map((d) => d.kind));
@@ -135,6 +136,27 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                 </div>
               )}
             </dl>
+            {installments.length > 0 && (
+              <>
+                <h3 className="mt-4 mb-1 text-sm font-semibold">Parcelas</h3>
+                <ul className="space-y-1 text-sm">
+                  {installments.map((i) => (
+                    <li key={i.installment} className="flex justify-between gap-2">
+                      <span>
+                        {i.installment}/{i.installments} · {formatDate(i.dueDate)}
+                        <span className="text-slate-500">{i.openCents === 0 ? " · quitada" : i.openCents < i.amountCents ? ` · faltam ${formatMoney(i.openCents)}` : ""}</span>
+                      </span>
+                      <span className="tabular-nums">{formatMoney(i.amountCents)}</span>
+                    </li>
+                  ))}
+                </ul>
+                {sale.customerId && can(session, "crediario") && (
+                  <ButtonLink href={`/crediario/${sale.customerId}`} variant="secondary" className="mt-3">
+                    Receber parcelas
+                  </ButtonLink>
+                )}
+              </>
+            )}
           </Card>
         </div>
       </div>

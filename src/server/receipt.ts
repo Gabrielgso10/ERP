@@ -7,6 +7,7 @@ import { getFiscalSettings } from "@/server/fiscal/settings";
 import { canOpenSales } from "@/lib/permissions";
 import { formatDateTime, formatDocument, formatMoney, formatQuantity } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
+import { formatDate } from "@/lib/finance";
 import { paymentLabel } from "@/lib/sales";
 import { formatAccessKey } from "@/lib/fiscal/venda";
 import type { ReceiptData } from "@/lib/receipt-data";
@@ -26,7 +27,7 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
     listSaleDocuments(session.companyId, id),
   ]);
   if (!data) return null;
-  const { sale, items, payments } = data;
+  const { sale, items, payments, installments } = data;
   const nfce = docs.find((d) => d.kind === "nfce" && ["autorizado", "simulado", "contingencia"].includes(d.status));
   const contingencia = nfce?.status === "contingencia";
 
@@ -43,10 +44,12 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
   if (sale.discountCents > 0) summary.push(["Desconto", `-${formatMoney(sale.discountCents)}`]);
   const paid: [string, string][] = payments.map((p) => [paymentLabel(p.method), formatMoney(p.amountCents)]);
   if (sale.changeCents > 0) paid.push(["Troco", formatMoney(sale.changeCents)]);
+  for (const i of installments) paid.push([`Parcela ${i.installment}/${i.installments} ${formatDate(i.dueDate)}`, formatMoney(i.amountCents)]);
 
   const footer = [`Venda nº ${sale.number} · ${formatDateTime(sale.createdAt)}`];
   if (data.customerName) footer.push(`Cliente: ${data.customerName}`);
   if (data.userName) footer.push(`Atendente: ${data.userName}`);
+  if (installments.length) footer.push("Assinatura do cliente:", "_".repeat(30));
 
   const nfceLines: string[] = [];
   if (nfce?.accessKey)

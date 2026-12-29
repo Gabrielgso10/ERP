@@ -10,6 +10,8 @@ export const FormaPagamento = {
   dinheiro: "01",
   cartaoCredito: "03",
   cartaoDebito: "04",
+  /** Crédito da loja (private label, crediário). */
+  crediario: "05",
   pix: "17",
   outros: "99",
 } as const;

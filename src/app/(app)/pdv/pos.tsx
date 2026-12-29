@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { ScanBarcode, ShoppingBasket, X } from "lucide-react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { ScanBarcode, X } from "lucide-react";
 import { Button, Card, FormMessage, Input, Select, cx } from "@/components/ui";
 import { Lookup, type LookupOption } from "@/components/combobox";
 import { Qty } from "@/components/quantity";
@@ -13,15 +13,20 @@ import { errorBeep, useScanner } from "@/components/use-scanner";
 import { normalizeText } from "@/lib/search";
 import { formatMoney, parseMoneyToCents, parseQuantity } from "@/lib/format";
 import {
+  CREDIT_METHOD,
   PAYMENT_METHODS,
+  SALE_METHODS,
   computeTotals,
-  lineTotalCents,
+  creditAmount,
   validateSale,
   type PaymentMethodValue,
 } from "@/lib/sales";
+import { validateCredit, type CreditTerms } from "@/lib/credit";
+import { CartItems } from "./cart-items";
 import { POS_KEYS } from "@/lib/pos-shortcuts";
 import { findByCode, readScan, splitQuantity } from "@/lib/scanner";
 import { loadReceipt } from "../vendas/receipt-action";
+import { CreditPanel, defaultCredit } from "./credit-panel";
 import { finalizeSale, resolveSaleRequestAction, type FinalizeResult } from "./actions";
 import type { SaleInput } from "@/lib/sales";
 
@@ -72,6 +77,8 @@ type Draft = {
   professionalId: string;
   discount: string;
   payments: PaymentLine[];
+  /** Ausente em rascunho gravado antes do crediário. */
+  creditTerms?: CreditTerms;
   hadCustomer: boolean;
   hadNotes: boolean;
   sentAs: string | null;
@@ -142,10 +149,18 @@ type CatalogItem = {
   codes: string[];
 };
 
-type CartLine = { key: string; kind: "product" | "service"; id: string; name: string; unit: string; priceCents: number; qty: string };
+export type CartLine = { key: string; kind: "product" | "service"; id: string; name: string; unit: string; priceCents: number; qty: string };
 type PaymentLine = { method: PaymentMethodValue; amount: string };
 
 const qtyToNumber = (q: string) => Number(parseQuantity(q) ?? 0);
+
+/** Largura em que os itens da venda aparecem antes da grade de produtos (o mesmo corte do `lg:`). */
+const WIDE = "(min-width: 64rem)";
+function onWideChange(notify: () => void) {
+  const media = window.matchMedia(WIDE);
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
 
 /** Põe o cursor no campo com o conteúdo selecionado: digitar já substitui. */
 function focusField(el: HTMLInputElement | null | undefined) {
@@ -171,6 +186,7 @@ export function Pos({
   servicesFirst,
   appointment = null,
   notice = null,
+  credit = false,
   operator,
 }: {
   products: PosProduct[];
@@ -183,6 +199,8 @@ export function Pos({
   servicesFirst: boolean;
   appointment?: PosAppointment | null;
   notice?: string | null;
+  /** Pode vender no crediário (módulo ligado e acesso da pessoa). */
+  credit?: boolean;
   /** Empresa e pessoa logada: separa a tentativa pendente de cada operador no mesmo aparelho. */
   operator: string;
 }) {
@@ -224,6 +242,7 @@ export function Pos({
   const [professionalId, setProfessionalId] = useState(appointment?.professionalId ?? "");
   const [discount, setDiscount] = useState("");
   const [payments, setPayments] = useState<PaymentLine[]>([]);
+  const [creditTerms, setCreditTerms] = useState<CreditTerms>(defaultCredit);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Extract<FinalizeResult, { ok: true }> | null>(null);
@@ -231,8 +250,8 @@ export function Pos({
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const cartRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const wide = useSyncExternalStore(onWideChange, () => window.matchMedia(WIDE).matches, () => true);
   const submitting = useRef(false);
   /**
    * Tentativa que ficou sem resposta (a rede caiu): a venda pode ou não ter sido gravada. Enquanto ela não
@@ -358,6 +377,9 @@ export function Pos({
   const discountCents = parseMoneyToCents(discount) ?? 0;
   const paymentInputs = payments.map((p) => ({ method: p.method, amountCents: parseMoneyToCents(p.amount) ?? 0 }));
   const totals = computeTotals(lines, discountCents, paymentInputs);
+  const creditCents = creditAmount(paymentInputs);
+  const onCredit = payments.some((p) => p.method === CREDIT_METHOD);
+  const methods = credit ? SALE_METHODS : PAYMENT_METHODS;
 
   // Pagamento escolhido pelo teclado: o valor já fica selecionado para digitar quanto o cliente deu.
   useEffect(() => {
@@ -403,6 +425,7 @@ export function Pos({
     setProfessionalId("");
     setDiscount("");
     setPayments([]);
+    setCreditTerms(defaultCredit());
     setNotes("");
     setError(null);
     setDone(null);
@@ -437,6 +460,8 @@ export function Pos({
     if (cart.some((l) => parseQuantity(l.qty) == null)) return setError("Quantidade inválida.");
     const err = validateSale(lines, discountCents, paymentInputs);
     if (err) return setError(err);
+    const creditProblem = creditCents > 0 ? validateCredit(creditCents, creditTerms, customer?.id) : null;
+    if (creditProblem) return setError(creditProblem);
     setError(null);
     submitting.current = true;
     const input = {
@@ -446,6 +471,7 @@ export function Pos({
       professionalId: professionalId || null,
       discountCents,
       payments: paymentInputs,
+      ...(creditCents > 0 ? { credit: creditTerms } : {}),
       notes,
     };
     const key = JSON.stringify(input);
@@ -575,6 +601,7 @@ export function Pos({
       professionalId,
       discount,
       payments,
+      creditTerms,
       hadCustomer: !!customer || lost.current.customer,
       hadNotes: !!notes.trim() || lost.current.notes,
       sentAs: sentAs.current,
@@ -608,6 +635,7 @@ export function Pos({
     lost.current = { customer: d.hadCustomer, notes: d.hadNotes };
     setCart(d.cart);
     setPayments(d.payments);
+    if (d.creditTerms) setCreditTerms(d.creditTerms);
     setDiscount(d.discount);
     setProfessionalId(d.professionalId);
     const missing = [d.hadCustomer && "o cliente", d.hadNotes && "a observação"].filter(Boolean).join(" e ");
@@ -650,7 +678,7 @@ export function Pos({
       return;
     }
     if (key === "search") focusField(searchRef.current);
-    else if (key === "quantity") focusField([...(cartRef.current?.querySelectorAll("input") ?? [])].at(-1));
+    else if (key === "quantity") focusField([...document.querySelectorAll<HTMLInputElement>("#pdv-itens input")].at(-1));
     else if (key === "discount") focusField(document.querySelector<HTMLInputElement>("#pdv-carrinho [name=discount]"));
     else if (key === "finish") finish();
     else payByKey(key);
@@ -744,11 +772,60 @@ export function Pos({
     );
   }
 
+  const resultsView = results.length === 0 ? (
+      <p className={cx("text-sm text-slate-500", term ? "order-1" : "order-1 lg:order-3")}>{loadingProducts ? "Carregando os produtos..." : "Nenhum item encontrado."}</p>
+    ) : (
+      <div ref={resultsRef} onKeyDown={onResultsKey} className={cx(
+          "grid grid-cols-[repeat(auto-fill,minmax(min(9rem,47%),1fr))] gap-2",
+          term ? "order-1 lg:-m-2 lg:max-h-72 lg:overflow-y-auto lg:p-2" : "order-1 lg:order-3",
+        )}
+      >
+        {results.map((item) => {
+          const inCart = cart.find((l) => l.key === item.key);
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => add(item, searchQty)}
+              className={cx(
+                "relative flex min-h-20 flex-col justify-between rounded-lg border bg-white p-3 text-left text-sm shadow-sm hover:border-emerald-400 hover:shadow-md active:scale-[0.97]",
+                inCart ? "border-emerald-500 ring-1 ring-emerald-500" : "border-slate-200",
+              )}
+            >
+              {inCart && (
+                <span
+                  key={inCart.qty}
+                  aria-hidden
+                  className="absolute -top-2 -right-1.5 grid h-6 min-w-6 animate-pop place-items-center rounded-full bg-honey px-1.5 text-xs font-bold text-emerald-950 tabular-nums"
+                >
+                  {inCart.qty}
+                </span>
+              )}
+              <span className="line-clamp-2 font-medium text-slate-900">{item.name}</span>
+              <span className="mt-1 flex w-full flex-wrap items-center justify-between gap-x-1">
+                <span className="font-semibold text-emerald-700 tabular-nums">
+                  {formatMoney(item.priceCents)}
+                  {item.unit !== "UN" && <span className="text-xs text-slate-500">/{item.unit}</span>}
+                </span>
+                {item.kind === "service" ? (
+                  <span className="rounded-full bg-amber-50 px-2 text-xs text-amber-800">serviço</span>
+                ) : (
+                  <span className={cx("text-xs whitespace-nowrap", (item.stockQty ?? 0) <= 0 ? "text-red-600" : "text-slate-500")}>
+                    est. <Qty value={item.stockQty ?? 0} unit={item.unit} />
+                  </span>
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    );
+
   const stockOf = (l: CartLine) => products.find((p) => p.id === l.id)?.stockQty;
 
   return (
     <div className={cx("grid gap-4 lg:grid-cols-5", cart.length > 0 && "pb-20 lg:pb-0")}>
-      {/* No celular o carrinho fica abaixo do catálogo: esta barra mostra o total e leva até o pagamento. */}
+      {/* No celular os itens ficam abaixo do catálogo: esta barra mostra o total e leva até eles e o pagamento. */}
       {cart.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_16px_rgb(0_0_0/0.1)] lg:hidden">
           <span className="text-sm">
@@ -759,7 +836,7 @@ export function Pos({
           </span>
           <Button type="button" onClick={() => {
               const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-              document.getElementById("pdv-carrinho")?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+              document.getElementById("pdv-itens")?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
             }}>
             Ver itens e pagar
           </Button>
@@ -768,9 +845,12 @@ export function Pos({
       {notice && !linked && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 lg:col-span-5">{notice}</p>
       )}
-      {/* Catálogo */}
-      <div className="lg:col-span-3">
-        <div className="relative mb-4">
+      {/* Busca, itens da venda e catálogo. No computador os itens vêm logo abaixo da busca; enquanto se procura, os
+          resultados passam para cima deles. No celular o catálogo continua antes. A posição no
+          documento acompanha a da tela, para o Tab seguir a mesma ordem; o "order" só evita o salto antes de a página
+          ficar interativa. */}
+      <div className="flex min-w-0 flex-col gap-4 lg:col-span-3">
+        <div className="relative">
           <ScanBarcode className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
           <Input
             ref={searchRef}
@@ -800,66 +880,33 @@ export function Pos({
           />
         </div>
         {queuedCount > 0 && (
-          <p role="status" className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
             {queuedCount === 1 ? "1 leitura espera" : `${queuedCount} leituras esperam`} a lista de produtos terminar de carregar. A venda só pode ser finalizada depois disso.
           </p>
         )}
         {productsFailed && (
-          <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">
             {loadingProducts ? "A lista de produtos não chegou inteira." : "Não foi possível atualizar preços e estoque da lista."}
             <Button type="button" variant="secondary" onClick={() => router.refresh()}>
               Tentar de novo
             </Button>
           </div>
         )}
-        {results.length === 0 ? (
-          <p className="text-sm text-slate-500">{loadingProducts ? "Carregando os produtos..." : "Nenhum item encontrado."}</p>
-        ) : (
-          <div ref={resultsRef} onKeyDown={onResultsKey} className="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,47%),1fr))] gap-2">
-            {results.map((item) => {
-              const inCart = cart.find((l) => l.key === item.key);
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => add(item, searchQty)}
-                  className={cx(
-                    "relative flex min-h-20 flex-col justify-between rounded-lg border bg-white p-3 text-left text-sm shadow-sm hover:border-emerald-400 hover:shadow-md active:scale-[0.97]",
-                    inCart ? "border-emerald-500 ring-1 ring-emerald-500" : "border-slate-200",
-                  )}
-                >
-                  {inCart && (
-                    <span
-                      key={inCart.qty}
-                      aria-hidden
-                      className="absolute -top-2 -right-1.5 grid h-6 min-w-6 animate-pop place-items-center rounded-full bg-honey px-1.5 text-xs font-bold text-emerald-950 tabular-nums"
-                    >
-                      {inCart.qty}
-                    </span>
-                  )}
-                  <span className="line-clamp-2 font-medium text-slate-900">{item.name}</span>
-                  <span className="mt-1 flex w-full items-center justify-between">
-                    <span className="font-semibold text-emerald-700 tabular-nums">
-                      {formatMoney(item.priceCents)}
-                      {item.unit !== "UN" && <span className="text-xs text-slate-500">/{item.unit}</span>}
-                    </span>
-                    {item.kind === "service" ? (
-                      <span className="rounded-full bg-amber-50 px-2 text-xs text-amber-800">serviço</span>
-                    ) : (
-                      <span className={cx("text-xs", (item.stockQty ?? 0) <= 0 ? "text-red-600" : "text-slate-500")}>
-                        est. <Qty value={item.stockQty ?? 0} unit={item.unit} />
-                      </span>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {(!wide || term) && resultsView}
+        <CartItems
+          cart={cart}
+          stockOf={stockOf}
+          locked={checkingDraft !== null}
+          onQty={(key, qty) => setCart((prev) => prev.map((x) => (x.key === key ? { ...x, qty } : x)))}
+          onRemove={(key) => setCart((prev) => prev.filter((x) => x.key !== key))}
+          onDone={() => focusField(searchRef.current)}
+          className="order-2"
+        />
+        {wide && !term && resultsView}
       </div>
 
-      {/* Carrinho e pagamento */}
-      <Card id="pdv-carrinho" className="flex flex-col gap-4 lg:col-span-2">
+      {/* Cliente, total e pagamento */}
+      <Card id="pdv-carrinho" className="flex flex-col gap-4 lg:col-span-2 lg:self-start">
         {linked && (
           <div className="flex items-start justify-between gap-2 rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
             <span>
@@ -878,56 +925,6 @@ export function Pos({
         )}
         {/* Carrinho recuperado que já tinha sido enviado: travado até saber se virou venda, para nada novo sumir junto. */}
         <fieldset disabled={checkingDraft !== null} className="contents">
-        <div ref={cartRef}>
-          <h2 className="mb-2 font-semibold">Itens</h2>
-          {cart.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
-              <ShoppingBasket className="size-6 text-slate-400" aria-hidden />
-              Nenhum item. Busque ou clique em um produto/serviço.
-            </div>
-          ) : (
-            <ul className="divide-y divide-slate-100 text-sm">
-              {cart.map((l) => {
-                const q = qtyToNumber(l.qty);
-                const stock = l.kind === "product" ? stockOf(l) : undefined;
-                return (
-                  <li key={l.key} className="flex animate-line items-center gap-2 py-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{l.name}</p>
-                      <p className="text-xs text-slate-500">
-                        {formatMoney(l.priceCents)} / {l.unit}
-                        {stock != null && q > stock && (
-                          <span className="ml-2 text-amber-700">estoque: <Qty value={stock} unit={l.unit} /></span>
-                        )}
-                      </p>
-                    </div>
-                    <input
-                      aria-label={`Quantidade de ${l.name}`}
-                      inputMode="decimal"
-                      value={l.qty}
-                      onChange={(e) => setCart((prev) => prev.map((x) => (x.key === l.key ? { ...x, qty: e.target.value } : x)))}
-                      onKeyDown={(e) => e.key === "Enter" && focusField(searchRef.current)}
-                      className={cx(
-                        "w-16 rounded-md border px-2 py-1 text-right tabular-nums outline-none focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/15",
-                        parseQuantity(l.qty) == null || q <= 0 ? "border-red-400" : "border-slate-300",
-                      )}
-                    />
-                    <span className="w-20 text-right font-medium tabular-nums">{formatMoney(lineTotalCents(parseQuantity(l.qty) ?? "0", l.priceCents))}</span>
-                    <button
-                      type="button"
-                      aria-label={`Remover ${l.name}`}
-                      onClick={() => setCart((prev) => prev.filter((x) => x.key !== l.key))}
-                      className="rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <X className="size-4" aria-hidden />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
         <div className="grid grid-cols-2 gap-2">
           <label className="col-span-2 flex flex-col gap-1 text-sm">
             <span className="font-medium text-slate-700">Cliente (opcional)</span>
@@ -978,17 +975,17 @@ export function Pos({
         <div id="pdv-pagamento" className="scroll-mt-4">
           <h2 className="mb-2 font-semibold">Pagamento</h2>
           <div className="mb-2 flex flex-wrap gap-1">
-            {PAYMENT_METHODS.map((m) => (
+            {methods.map((m) => (
               <button
                 key={m.value}
                 type="button"
-                disabled={cart.length === 0}
-                aria-keyshortcuts={m.value === "outro" ? undefined : POS_KEYS[m.value]}
+                disabled={cart.length === 0 || (m.value === CREDIT_METHOD && onCredit)}
+                aria-keyshortcuts={m.value === "outro" || m.value === CREDIT_METHOD ? undefined : POS_KEYS[m.value]}
                 onClick={() => quickPay(m.value)}
                 className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm hover:border-emerald-500 hover:bg-emerald-50 active:scale-95 disabled:opacity-50"
               >
                 + {m.label}
-                {m.value !== "outro" && <KeyHint>{POS_KEYS[m.value]}</KeyHint>}
+                {m.value !== "outro" && m.value !== CREDIT_METHOD && <KeyHint>{POS_KEYS[m.value]}</KeyHint>}
               </button>
             ))}
           </div>
@@ -1002,7 +999,7 @@ export function Pos({
                 }
                 className="flex-1"
               >
-                {PAYMENT_METHODS.map((m) => (
+                {methods.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label}
                   </option>
@@ -1026,11 +1023,18 @@ export function Pos({
               </button>
             </div>
           ))}
+          {onCredit && <CreditPanel amountCents={creditCents} terms={creditTerms} onChange={setCreditTerms} customer={customer} disabled={pending} />}
           <dl className="mt-2 space-y-1 text-sm">
             <div className="flex justify-between">
               <dt>Pago</dt>
-              <dd>{formatMoney(totals.paidCents)}</dd>
+              <dd>{formatMoney(totals.paidCents - creditCents)}</dd>
             </div>
+            {creditCents > 0 && (
+              <div className="flex justify-between">
+                <dt>No crediário</dt>
+                <dd>{formatMoney(creditCents)}</dd>
+              </div>
+            )}
             {totals.remainingCents > 0 && (
               <div className="flex justify-between font-medium text-red-600">
                 <dt>Falta</dt>

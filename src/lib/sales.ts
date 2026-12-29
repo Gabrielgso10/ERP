@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { addDaysISO } from "./finance";
 import { parseMoneyToCents, parseQuantity } from "./format";
+
+export const MAX_INSTALLMENTS = 24;
 
 /** Regras de venda/PDV sem acesso a banco (testáveis). Valores sempre em centavos. */
 
@@ -11,10 +14,21 @@ export const PAYMENT_METHODS = [
   { value: "outro", label: "Outro" },
 ] as const;
 
-export type PaymentMethodValue = (typeof PAYMENT_METHODS)[number]["value"];
+/** Crediário da loja: não é dinheiro recebido, vira parcelas a receber do cliente (ver src/lib/credit.ts). */
+export const CREDIT_METHOD = "crediario";
+
+/** Formas de fechar uma venda: as de receber dinheiro (acima, usadas também nas contas) e o crediário. */
+export const SALE_METHODS = [...PAYMENT_METHODS, { value: CREDIT_METHOD, label: "Crediário" }] as const;
+
+export type PaymentMethodValue = (typeof SALE_METHODS)[number]["value"];
+
+/** Quanto da venda fica no crediário. */
+export function creditAmount(payments: { method: string; amountCents: number }[]): number {
+  return payments.reduce((s, p) => s + (p.method === CREDIT_METHOD ? p.amountCents : 0), 0);
+}
 
 export function paymentLabel(method: string): string {
-  return PAYMENT_METHODS.find((m) => m.value === method)?.label ?? method;
+  return SALE_METHODS.find((m) => m.value === method)?.label ?? method;
 }
 
 /** Quantidade (string decimal, até 3 casas) x preço unitário -> total da linha em centavos. */
@@ -67,19 +81,22 @@ export function validateSale(lines: SaleLine[], discountCents: number, payments:
   return null;
 }
 
-/** Dinheiro esperado na gaveta = abertura + suprimentos - sangrias + recebido em dinheiro - troco. */
+/** Dinheiro esperado na gaveta = abertura + suprimentos - sangrias + recebido em dinheiro (vendas e parcelas) - troco. */
 export function expectedCash(input: {
   openingCents: number;
   suprimentosCents: number;
   sangriasCents: number;
   cashReceivedCents: number;
   changeCents: number;
+  /** Parcelas do crediário recebidas em dinheiro. */
+  installmentsCashCents?: number;
 }): number {
   return (
     input.openingCents +
     input.suprimentosCents -
     input.sangriasCents +
-    input.cashReceivedCents -
+    input.cashReceivedCents +
+    (input.installmentsCashCents ?? 0) -
     input.changeCents
   );
 }
@@ -135,11 +152,20 @@ export const saleInputSchema = z.object({
   payments: z
     .array(
       z.object({
-        method: z.enum(["dinheiro", "pix", "cartao_debito", "cartao_credito", "outro"]),
+        method: z.enum(["dinheiro", "pix", "cartao_debito", "cartao_credito", "outro", "crediario"]),
         amountCents: cents("Pagamento"),
       }),
     )
     .max(10),
+  /** Parcelas da parte no crediário. A data é conferida só ao gravar, para a repetição de uma venda antiga passar. */
+  credit: z
+    .object({
+      count: z.number().int().min(1).max(MAX_INSTALLMENTS, `Máximo de ${MAX_INSTALLMENTS} parcelas.`),
+      firstDueDate: z.string().refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && addDaysISO(v, 0) === v, "Informe o vencimento da primeira parcela."),
+    })
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
   notes: z
     .string()
     .trim()

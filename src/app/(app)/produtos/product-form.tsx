@@ -5,6 +5,7 @@ import { useActionState, useRef, useState } from "react";
 import type { Product } from "@/db/schema";
 import { Button, ButtonLink, Field, FormMessage, Input } from "@/components/ui";
 import { Qty, QtyInput } from "@/components/quantity";
+import { keepFields } from "@/components/keep-fields";
 import { setFieldValue, useScanner } from "@/components/use-scanner";
 import { formatPct, margin } from "@/lib/stock";
 import { centsToInput, formatMoney, formatQuantity, parseMoneyToCents } from "@/lib/format";
@@ -41,7 +42,7 @@ export function ProductForm({ product, categories = [], showCost, canSetStock = 
   const units = product && !UNIT_CODES.includes(product.unit) ? [...UNITS, { code: product.unit, name: "Atual" }] : UNITS;
   const unitChanged = product != null && unit !== product.unit;
   return (
-    <form ref={formRef} action={action} className="grid max-w-3xl content-start gap-4 md:grid-cols-6">
+    <form ref={formRef} action={action} onSubmit={keepFields(action)} className="grid max-w-3xl content-start gap-4 md:grid-cols-6">
       <div className="md:col-span-6">
         <FormMessage message={state.message} ok={state.ok} />
       </div>

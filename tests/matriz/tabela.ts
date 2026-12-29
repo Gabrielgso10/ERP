@@ -14,6 +14,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Permission } from "@/lib/permissions";
+import { todayISO } from "@/lib/format";
+import { readZip, sheetRows } from "../support/zip";
 import type { Seeded } from "./seed";
 
 export type Grupo = Permission | readonly Permission[];
@@ -367,6 +369,37 @@ export const ACOES: Record<string, Acao> = {
     chamar: (m, a) => m.deleteEntry(a.entry.id as never),
   },
 
+  // ---------------- Crediário ----------------
+  [`${A}/crediario/actions.ts#receiveInstallmentAction`]: {
+    regra: { exige: ["crediario"] },
+    muda: true,
+    escopo: true,
+    chamar: (m, a) => m.receiveInstallmentAction(a.installment.id as never, 0 as never, {} as never, fd({ amount: "10,00", method: "dinheiro" }) as never),
+  },
+  [`${A}/crediario/actions.ts#undoReceiptAction`]: {
+    regra: { exige: ["crediario"] },
+    muda: true,
+    escopo: true,
+    preparar: async (a, ator) => {
+      const { db, schema } = await import("@/db");
+      const { eq } = await import("drizzle-orm");
+      await db
+        .update(schema.financeEntries)
+        .set({ paidDate: today(), paidAmountCents: 1000, paymentMethod: "pix", cashRegisterId: a.cash.id, receivedBy: ator })
+        .where(eq(schema.financeEntries.id, a.installment.id));
+    },
+    chamar: (m, a) => m.undoReceiptAction(a.installment.id as never, 0 as never),
+  },
+  [`${A}/pdv/actions.ts#customerCreditAction`]: {
+    recusaSilenciosa: "vazio",
+    regra: { exige: ["crediario"] },
+    muda: false,
+    escopo: true,
+    chamar: (m, a) => m.customerCreditAction(a.customer.id as never),
+    revela: (r) => ((r as { openCents?: number } | null)?.openCents ?? 0) > 0,
+    idorVazio: (r) => JSON.stringify(r) === JSON.stringify({ openCents: 0, overdueCents: 0 }),
+  },
+
   // ---------------- Vendas, PDV, notas ----------------
   [`${A}/pdv/actions.ts#resolveSaleRequestAction`]: {
     regra: { exige: ["vender"] },
@@ -671,6 +704,8 @@ export const PAGINAS: Record<string, Pagina> = {
   "src/app/(app)/configuracoes/fiscal/page.tsx": { regra: { exige: ["configuracoes"] } },
   "src/app/(app)/configuracoes/page.tsx": { regra: { exige: ["configuracoes"] } },
   "src/app/(app)/conta/page.tsx": { regra: { sessao: true } },
+  "src/app/(app)/crediario/[id]/page.tsx": { regra: { exige: ["crediario"] }, params: (a) => ({ id: a.customer.id }) },
+  "src/app/(app)/crediario/page.tsx": { regra: { exige: ["crediario"] } },
   "src/app/(app)/equipe/[id]/page.tsx": { regra: { exige: ["equipe"] }, params: (a) => ({ id: a.colleague.id }) },
   "src/app/(app)/equipe/funcoes/[id]/page.tsx": { regra: { exige: ["equipe"] }, params: (a) => ({ id: a.fn.id }) },
   "src/app/(app)/equipe/funcoes/nova/page.tsx": { regra: { exige: ["equipe"] }, semDado: "formulário vazio" },
@@ -700,6 +735,7 @@ export const PAGINAS: Record<string, Pagina> = {
   "src/app/(app)/profissionais/[id]/page.tsx": { regra: { exige: ["agenda"] }, params: (a) => ({ id: a.professional.id }) },
   "src/app/(app)/profissionais/novo/page.tsx": { regra: { exige: ["agenda"] }, semDado: "formulário vazio" },
   "src/app/(app)/profissionais/page.tsx": { regra: { exige: ["agenda"] } },
+  "src/app/(app)/relatorios/contador/page.tsx": { regra: { exige: ["relatorios", "notas"] }, semDado: "só totais do mês, sem nome de cliente ou produto" },
   "src/app/(app)/relatorios/page.tsx": { regra: { exige: ["relatorios"] }, busca: { por: "produto" } },
   "src/app/(app)/servicos/[id]/page.tsx": { regra: { exige: ["consulta"] }, params: (a) => ({ id: a.service.id }) },
   "src/app/(app)/servicos/novo/page.tsx": { regra: { exige: ["servicos"] }, semDado: "formulário vazio" },
@@ -749,6 +785,15 @@ export const ROTAS: Record<string, Rota> = {
     regra: { exige: ["relatorios"] },
     url: () => `http://erp.test/relatorios/exportar?por=produto`,
     espera: (r, a) => r.status === 200 && (r.type ?? "").startsWith("text/csv") && r.body.includes(a.product.name),
+    recusa: [403],
+  },
+  "src/app/(app)/relatorios/contador/baixar/route.ts#GET": {
+    // Leva os XMLs das notas da empresa toda: exige também a lista de notas.
+    regra: { exige: ["relatorios", "notas"] },
+    url: () => `http://erp.test/relatorios/contador/baixar?mes=${todayISO().slice(0, 7)}`,
+    // As notas da semente não são de produção: sai a planilha sozinha.
+    espera: (r, a) =>
+      r.status === 200 && (r.type ?? "").includes("spreadsheetml") && sheetRows(readZip(r.bytes), "Produtos").flat().includes(a.product.name),
     recusa: [403],
   },
   "src/app/api/health/route.ts#GET": {
