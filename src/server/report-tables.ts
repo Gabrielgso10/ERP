@@ -102,7 +102,7 @@ export async function buildReport(companyId: string, view: ReportView, from: str
         columns: [
           { label: "Forma de pagamento", kind: "text" },
           { label: "Vendas", kind: "int" },
-          { label: "Recebido", kind: "money" },
+          { label: "Valor", kind: "money" },
           { label: "% do total", kind: "percent" },
         ],
         rows: withShare(

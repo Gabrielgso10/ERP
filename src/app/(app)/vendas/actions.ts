@@ -23,6 +23,8 @@ export async function cancelSaleAction(id: string, _prev: FormState, form: FormD
   revalidatePath("/vendas");
   revalidatePath(`/vendas/${id}`);
   revalidatePath("/caixa");
+  revalidatePath("/crediario", "layout");
+  revalidatePath("/financeiro", "layout");
   revalidatePath("/produtos");
   revalidatePath("/agenda", "layout");
   return { ok: true, message: "Venda cancelada e estoque devolvido." };

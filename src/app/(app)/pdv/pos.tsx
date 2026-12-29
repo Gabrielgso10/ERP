@@ -13,15 +13,20 @@ import { errorBeep, useScanner } from "@/components/use-scanner";
 import { normalizeText } from "@/lib/search";
 import { formatMoney, parseMoneyToCents, parseQuantity } from "@/lib/format";
 import {
+  CREDIT_METHOD,
   PAYMENT_METHODS,
+  SALE_METHODS,
   computeTotals,
+  creditAmount,
   lineTotalCents,
   validateSale,
   type PaymentMethodValue,
 } from "@/lib/sales";
+import { validateCredit, type CreditTerms } from "@/lib/credit";
 import { POS_KEYS } from "@/lib/pos-shortcuts";
 import { findByCode, readScan, splitQuantity } from "@/lib/scanner";
 import { loadReceipt } from "../vendas/receipt-action";
+import { CreditPanel, defaultCredit } from "./credit-panel";
 import { finalizeSale, resolveSaleRequestAction, type FinalizeResult } from "./actions";
 import type { SaleInput } from "@/lib/sales";
 
@@ -72,6 +77,8 @@ type Draft = {
   professionalId: string;
   discount: string;
   payments: PaymentLine[];
+  /** Ausente em rascunho gravado antes do crediário. */
+  creditTerms?: CreditTerms;
   hadCustomer: boolean;
   hadNotes: boolean;
   sentAs: string | null;
@@ -171,6 +178,7 @@ export function Pos({
   servicesFirst,
   appointment = null,
   notice = null,
+  credit = false,
   operator,
 }: {
   products: PosProduct[];
@@ -183,6 +191,8 @@ export function Pos({
   servicesFirst: boolean;
   appointment?: PosAppointment | null;
   notice?: string | null;
+  /** Pode vender no crediário (módulo ligado e acesso da pessoa). */
+  credit?: boolean;
   /** Empresa e pessoa logada: separa a tentativa pendente de cada operador no mesmo aparelho. */
   operator: string;
 }) {
@@ -224,6 +234,7 @@ export function Pos({
   const [professionalId, setProfessionalId] = useState(appointment?.professionalId ?? "");
   const [discount, setDiscount] = useState("");
   const [payments, setPayments] = useState<PaymentLine[]>([]);
+  const [creditTerms, setCreditTerms] = useState<CreditTerms>(defaultCredit);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Extract<FinalizeResult, { ok: true }> | null>(null);
@@ -358,6 +369,9 @@ export function Pos({
   const discountCents = parseMoneyToCents(discount) ?? 0;
   const paymentInputs = payments.map((p) => ({ method: p.method, amountCents: parseMoneyToCents(p.amount) ?? 0 }));
   const totals = computeTotals(lines, discountCents, paymentInputs);
+  const creditCents = creditAmount(paymentInputs);
+  const onCredit = payments.some((p) => p.method === CREDIT_METHOD);
+  const methods = credit ? SALE_METHODS : PAYMENT_METHODS;
 
   // Pagamento escolhido pelo teclado: o valor já fica selecionado para digitar quanto o cliente deu.
   useEffect(() => {
@@ -403,6 +417,7 @@ export function Pos({
     setProfessionalId("");
     setDiscount("");
     setPayments([]);
+    setCreditTerms(defaultCredit());
     setNotes("");
     setError(null);
     setDone(null);
@@ -437,6 +452,8 @@ export function Pos({
     if (cart.some((l) => parseQuantity(l.qty) == null)) return setError("Quantidade inválida.");
     const err = validateSale(lines, discountCents, paymentInputs);
     if (err) return setError(err);
+    const creditProblem = creditCents > 0 ? validateCredit(creditCents, creditTerms, customer?.id) : null;
+    if (creditProblem) return setError(creditProblem);
     setError(null);
     submitting.current = true;
     const input = {
@@ -446,6 +463,7 @@ export function Pos({
       professionalId: professionalId || null,
       discountCents,
       payments: paymentInputs,
+      ...(creditCents > 0 ? { credit: creditTerms } : {}),
       notes,
     };
     const key = JSON.stringify(input);
@@ -575,6 +593,7 @@ export function Pos({
       professionalId,
       discount,
       payments,
+      creditTerms,
       hadCustomer: !!customer || lost.current.customer,
       hadNotes: !!notes.trim() || lost.current.notes,
       sentAs: sentAs.current,
@@ -608,6 +627,7 @@ export function Pos({
     lost.current = { customer: d.hadCustomer, notes: d.hadNotes };
     setCart(d.cart);
     setPayments(d.payments);
+    if (d.creditTerms) setCreditTerms(d.creditTerms);
     setDiscount(d.discount);
     setProfessionalId(d.professionalId);
     const missing = [d.hadCustomer && "o cliente", d.hadNotes && "a observação"].filter(Boolean).join(" e ");
@@ -978,17 +998,17 @@ export function Pos({
         <div id="pdv-pagamento" className="scroll-mt-4">
           <h2 className="mb-2 font-semibold">Pagamento</h2>
           <div className="mb-2 flex flex-wrap gap-1">
-            {PAYMENT_METHODS.map((m) => (
+            {methods.map((m) => (
               <button
                 key={m.value}
                 type="button"
-                disabled={cart.length === 0}
-                aria-keyshortcuts={m.value === "outro" ? undefined : POS_KEYS[m.value]}
+                disabled={cart.length === 0 || (m.value === CREDIT_METHOD && onCredit)}
+                aria-keyshortcuts={m.value === "outro" || m.value === CREDIT_METHOD ? undefined : POS_KEYS[m.value]}
                 onClick={() => quickPay(m.value)}
                 className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm hover:border-emerald-500 hover:bg-emerald-50 active:scale-95 disabled:opacity-50"
               >
                 + {m.label}
-                {m.value !== "outro" && <KeyHint>{POS_KEYS[m.value]}</KeyHint>}
+                {m.value !== "outro" && m.value !== CREDIT_METHOD && <KeyHint>{POS_KEYS[m.value]}</KeyHint>}
               </button>
             ))}
           </div>
@@ -1002,7 +1022,7 @@ export function Pos({
                 }
                 className="flex-1"
               >
-                {PAYMENT_METHODS.map((m) => (
+                {methods.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label}
                   </option>
@@ -1026,11 +1046,18 @@ export function Pos({
               </button>
             </div>
           ))}
+          {onCredit && <CreditPanel amountCents={creditCents} terms={creditTerms} onChange={setCreditTerms} customer={customer} disabled={pending} />}
           <dl className="mt-2 space-y-1 text-sm">
             <div className="flex justify-between">
               <dt>Pago</dt>
-              <dd>{formatMoney(totals.paidCents)}</dd>
+              <dd>{formatMoney(totals.paidCents - creditCents)}</dd>
             </div>
+            {creditCents > 0 && (
+              <div className="flex justify-between">
+                <dt>No crediário</dt>
+                <dd>{formatMoney(creditCents)}</dd>
+              </div>
+            )}
             {totals.remainingCents > 0 && (
               <div className="flex justify-between font-medium text-red-600">
                 <dt>Falta</dt>

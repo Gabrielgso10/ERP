@@ -1,10 +1,12 @@
 "use server";
 
-import { requireSession } from "@/server/auth";
+import { getCurrentCompany, requireSession } from "@/server/auth";
 import { createSale, DiscardedRequestError, PriceChangedError, resolveSaleRequest, SaleError, type CurrentPrice, type RequestResolution } from "@/server/sales";
 import { autoEmitForSale, listSaleDocuments } from "@/server/fiscal/emit";
 import { getFiscalSettings } from "@/server/fiscal/settings";
+import { creditSummary } from "@/server/credit";
 import { can } from "@/lib/permissions";
+import { hasModule } from "@/lib/segments";
 import { isUuid } from "@/lib/ids";
 import type { SaleInput } from "@/lib/sales";
 
@@ -51,7 +53,8 @@ export async function finalizeSale(input: SaleInput): Promise<FinalizeResult> {
   const session = await requireSession();
   if (!can(session, "vender")) return { ok: false, message: "Seu acesso não permite vender." };
   try {
-    const sale = await createSale(session, input);
+    const allowCredit = can(session, "crediario") && hasModule(await getCurrentCompany(), "crediario");
+    const sale = await createSale(session, input, { allowCredit });
     if (sale.replayed) {
       if (sale.canceled) {
         return { ok: false, settled: true, message: `A venda nº ${sale.number} desta tentativa foi registrada e depois cancelada. Nada foi lançado de novo.` };
@@ -71,6 +74,14 @@ export async function finalizeSale(input: SaleInput): Promise<FinalizeResult> {
     if (err instanceof SaleError) return { ok: false, message: err.message };
     throw err;
   }
+}
+
+/** O que o cliente já deve no crediário, para quem vende decidir antes de parcelar. Nulo sem acesso. */
+export async function customerCreditAction(customerId: string): Promise<{ openCents: number; overdueCents: number } | null> {
+  const session = await requireSession();
+  if (!can(session, "crediario") || !isUuid(customerId)) return null;
+  const { openCents, overdueCents } = await creditSummary(session.companyId, customerId);
+  return { openCents, overdueCents };
 }
 
 /**

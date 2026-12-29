@@ -135,6 +135,14 @@ describe("venda -> NFC-e", () => {
     const n = montarNfce(venda, { emitente: venda.emitente, ambiente: "producao", serie: "1", numero: 1, codigoNumerico: "1", dataEmissao: new Date() });
     expect(n.NFe[0].infNFe.pag.vTroco).toBe("5.00");
   });
+  it("crediário vai como meio 05, a prazo; a entrada, à vista", () => {
+    const venda = saleToNfce(
+      { ...SALE, discountCents: 0, totalCents: 2000, changeCents: 0, items: SALE.items.filter((i) => i.kind === "product"), payments: [{ method: "dinheiro", amountCents: 500 }, { method: "crediario", amountCents: 1500 }] },
+      CONFIG,
+    )!;
+    const n = montarNfce(venda, { emitente: venda.emitente, ambiente: "producao", serie: "1", numero: 1, codigoNumerico: "1", dataEmissao: new Date() });
+    expect(n.NFe[0].infNFe.pag.detPag).toEqual([{ indPag: 0, tPag: "01", vPag: "5.00" }, { indPag: 1, tPag: "05", vPag: "15.00" }]);
+  });
   it("sem produtos não tem NFC-e; avisa produto sem NCM", () => {
     expect(saleToNfce({ ...SALE, items: [SALE.items[2]] }, CONFIG)).toBeNull();
     expect(itemsMissingNcm(SALE, { ...CONFIG, defaultNcm: null })).toEqual(["Café"]);

@@ -176,6 +176,13 @@
       "when": 1798464861546,
       "tag": "0024_folgas_e_feriados",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798503707721,
+      "tag": "0025_crediario",
+      "breakpoints": true
     }
   ]
 }

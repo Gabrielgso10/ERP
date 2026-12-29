@@ -20,7 +20,7 @@ async function fill() {
       [company],
     );
     // Liga também o que a padaria não usa (agenda, serviços), para conferir essas telas.
-    await db.query("update companies set modules = $2 where id = $1", [company, ["produtos", "compras", "producao", "servicos", "agenda", "financeiro", "relatorios"]]);
+    await db.query("update companies set modules = $2 where id = $1", [company, ["produtos", "compras", "producao", "servicos", "agenda", "financeiro", "relatorios", "crediario"]]);
     await db.query(`insert into customers (company_id, name, phone) select $1, 'Cliente ' || lpad(i::text, 3, '0'), '11999990000' from generate_series(1, 120) i`, [company]);
   } finally {
     await db.end();
@@ -34,7 +34,7 @@ async function fits(page: Page, path: string, width: number) {
 }
 
 const SCREENS = [
-  "/painel", "/pdv", "/vendas", "/caixa", "/agenda", "/agenda/novo", "/agenda/folgas", "/agenda/folgas/nova", "/servicos", "/profissionais", "/producao", "/produtos", "/produtos/novo", "/clientes", "/estoque", "/estoque/movimentacoes",
+  "/painel", "/pdv", "/vendas", "/caixa", "/crediario", "/agenda", "/agenda/novo", "/agenda/folgas", "/agenda/folgas/nova", "/servicos", "/profissionais", "/producao", "/produtos", "/produtos/novo", "/clientes", "/estoque", "/estoque/movimentacoes",
   "/estoque/inventario", "/compras", "/compras/nova", "/compras/importar", "/fornecedores", "/financeiro", "/financeiro/nova", "/relatorios",
   "/notas", "/equipe", "/equipe/novo", "/equipe/funcoes", "/equipe/funcoes/nova", "/configuracoes", "/configuracoes/fiscal", "/aparelhos", "/conta",
 ];

@@ -33,6 +33,9 @@ Versão **1.0** em revisão. Use simulação para testes. A emissão fiscal real
 - Painel com contadores, vendas do dia e alerta de estoque baixo
 - **PDV (ponto de venda)**: carrinho com produtos e serviços, leitor de código de barras (`3*789...` para quantidade),
   produtos por KG, cliente opcional, desconto, pagamento dividido (dinheiro, Pix, débito, crédito, outro) e troco
+- **Crediário** (módulo, em todos os segmentos): no PDV, parte ou toda a venda pode ficar em até 24 parcelas mensais no
+  nome do cliente, fora do cartão. A tela **Crediário** mostra quem deve e quem está em atraso, recebe parcela inteira ou
+  parcial (com juros ou desconto), desfaz recebimento errado e abre um lembrete no WhatsApp. As parcelas saem no cupom
 - **Baixa de estoque** automática na venda, com histórico em `stock_movements`; cancelar a venda devolve o estoque
 - **Caixa**: abertura com fundo de troco, sangria/suprimento, fechamento com dinheiro contado x esperado e relatório
 - **Agenda (só salão e barbearia)**: profissionais com expediente semanal e intervalo de almoço, grade do dia por
@@ -138,6 +141,19 @@ cada pull request.
 - Troco só sai de pagamento em dinheiro.
 - Cancelar venda: só quem tem esse acesso, com motivo, e só enquanto o caixa daquela venda estiver aberto.
 - Datas e filtros usam o horário de Brasília.
+
+### Regras do crediário (decisões provisórias)
+
+- Exige cliente cadastrado, módulo ligado e o acesso "Crediário". Sem juros automáticos e sem limite por cliente: o PDV só
+  avisa quanto ele já deve
+- A venda conta inteira no **faturamento** do dia (`sales.total_cents`); a parte a prazo fica em `sales.credit_cents`. No
+  **fluxo de caixa** entra só o que foi pago na hora, e cada parcela entra quando é recebida (até lá, é previsão)
+- Cada parcela é uma conta a receber ligada à venda (`finance_entries.sale_id`) e só muda por `src/server/credit.ts`
+- Parcela recebida em dinheiro soma no esperado da gaveta do caixa aberto e exige caixa aberto; não é venda nova
+- Recebimento parcial divide a parcela em duas linhas com o mesmo número. Encerrar sem receber nada exige "Cancelar vendas"
+- Cancelar a venda apaga as parcelas; se alguma já foi recebida, é preciso desfazer o recebimento antes
+- Cliente com parcela em aberto não pode ser excluído
+- Na NFC-e vai como meio de pagamento 05 (crediário), a prazo
 
 ### Regras da agenda (decisões provisórias)
 

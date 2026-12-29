@@ -129,7 +129,7 @@ export async function paidByCategory(companyId: string, type: FinanceTypeValue, 
 }
 
 /**
- * Fluxo de caixa diário: vendas do PDV + contas recebidas - contas pagas (realizado)
+ * Fluxo de caixa diário: vendas do PDV (sem a parte no crediário, que entra quando a parcela é recebida) + contas recebidas - contas pagas (realizado)
  * e, para o que está em aberto, a previsão pelo vencimento.
  * Contas em aberto já vencidas entram na previsão de hoje (ainda precisam ser pagas/recebidas).
  */
@@ -147,7 +147,7 @@ export async function cashFlow(companyId: string, from: string, to: string) {
 
   const [sales, paidRows, openRows] = await Promise.all([
     db
-      .select({ date: localDay, cents: sql<number>`sum(${s.totalCents})::bigint` })
+      .select({ date: localDay, cents: sql<number>`sum(${s.totalCents} - ${s.creditCents})::bigint` })
       .from(s)
       .where(and(eq(s.companyId, companyId), eq(s.status, "completed"), gte(s.createdAt, start), lt(s.createdAt, end)))
       .groupBy(localDate),
