@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
+import { cancelamentoGravado } from "../tests/support/evento";
 import { readZip, sheetRows } from "../tests/support/zip";
 import { createMember, login, logout, PASSWORD, signup, uniqueEmail } from "./helpers";
 
@@ -40,15 +41,15 @@ test("arquivo do contador: escolhe o mês, confere os valores e baixa a planilha
     expect(sheetRows(readZip(sheet.body), "Produtos")[1]).toEqual(["Caderno", "48202000", "", "", "UN", "2", "90"]);
 
     await db.query(
-      `insert into fiscal_documents (company_id, sale_id, kind, environment, status, series, number, total_cents, access_key, xml, created_at)
-       select company_id, id, 'nfce', 'producao', 'autorizado', '1', 1, total_cents, repeat('7', 44), '<NFe/>', created_at from sales where company_id = $1 and number = 1`,
+      `insert into fiscal_documents (company_id, sale_id, kind, environment, status, series, number, total_cents, access_key, protocol, xml, created_at)
+       select company_id, id, 'nfce', 'producao', 'autorizado', '1', 1, total_cents, '35' || repeat('7', 42), '135260000000001', '<NFe/>', created_at from sales where company_id = $1 and number = 1`,
       [company],
     );
     await page.reload();
     const zip = await download("Baixar planilha e XMLs (ZIP)");
     expect(zip.name).toMatch(/\.zip$/);
     // O XML guardado não traz o protocolo: todas as telas e o pacote avisam.
-    const key = "7".repeat(44);
+    const key = "35" + "7".repeat(42);
     expect([...readZip(zip.body).keys()]).toContain(`xml/sem-protocolo/${key}.xml`);
     await expect(page.getByText(/1 NFC-e está com o XML sem o protocolo da SEFAZ/)).toBeVisible();
     const month = page.url();
@@ -71,9 +72,7 @@ test("arquivo do contador: escolhe o mês, confere os valores e baixa a planilha
     await db.query("update fiscal_documents set status = 'cancelado' where id = $1", [notes[0].id]);
     await page.reload();
     await expect(page.getByText(/O XML do cancelamento não está guardado/)).toBeVisible();
-    await db.query("update fiscal_documents set cancel_event = $2 where id = $1", [notes[0].id, JSON.stringify({
-      xml: `<?xml version="1.0" encoding="UTF-8"?><procEventoNFe versao="1.00" xmlns="http://www.portalfiscal.inf.br/nfe"><evento versao="1.00"><infEvento Id="ID110111${key}01"/></evento><retEvento versao="1.00"></retEvento></procEventoNFe>`,
-    })]);
+    await db.query("update fiscal_documents set cancel_event = $2 where id = $1", [notes[0].id, JSON.stringify(cancelamentoGravado(key, "135260000000001"))]);
     await page.reload();
     await expect(page.getByRole("link", { name: "Baixar XML do cancelamento" })).toBeVisible();
     await expect(page.getByText(/O XML do cancelamento não está guardado/)).toHaveCount(0);

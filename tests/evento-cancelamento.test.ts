@@ -12,9 +12,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NFCEWizard } from "@nfewizard/nfce";
 import { protocoloCancelamento } from "@/lib/fiscal/cancelamento";
 import type { Json } from "@/lib/fiscal/emissor";
-import { faltaCancelamento, xmlDoCancelamento } from "@/lib/fiscal/evento-cancelamento";
-import { cancelarComTroca, xmlCancelamento, type Troca } from "@/server/fiscal/comprovante-cancelamento";
+import { cancelarComTroca, faltaCancelamento, xmlCancelamento, xmlDoCancelamento, type Troca } from "@/server/fiscal/comprovante-cancelamento";
 import { selfSignedPfx } from "./support/certificado";
+import { trocaCancelamento } from "./support/evento";
 
 vi.mock("server-only", () => ({}));
 
@@ -22,7 +22,7 @@ const CNPJ = "11222333000181";
 const CHAVE = "35261211222333000181650010000000011123456780";
 const NS = "http://www.portalfiscal.inf.br/nfe";
 const pedido = {
-  lote: 1, uf: 35, ambiente: 2, cnpj: CNPJ, chave: CHAVE, autorizacao: "135260000000001", protocolo: "135260000000555", motivo: "Cliente desistiu do café & pão",
+  lote: 1, uf: 35, ambiente: 2, cnpj: CNPJ, chave: CHAVE, autorizacao: "135260000000001", protocolo: "135260000000555", data: "2026-12-10T12:10:00-03:00", motivo: "Cliente desistiu do café & pão",
 };
 const dir = mkdtempSync(path.join(tmpdir(), "evento-"));
 const retEvento =
@@ -131,6 +131,18 @@ describe("XML do cancelamento da NFC-e", () => {
     ["sem retorno", {}, (t) => ({ ...t, recebido: "" })],
     ["evento sem assinatura", {}, enviado(/<Signature[\s\S]*<\/Signature>/, "")],
     ["evento alterado depois de assinado", {}, enviado("2026-12-10T12:10:00", "2026-12-10T12:11:00")],
+    ["outra data do pedido", { data: "2026-12-10T12:10:01-03:00" }],
+    // Partes que a assinatura do evento não cobre: só o esquema acusa.
+    ["atributo a mais no evento", {}, enviado("<evento ", '<evento outro="1" ')],
+    ["elemento a mais no certificado", {}, enviado("<X509Certificate>", "<X509SubjectName>CN=X</X509SubjectName><X509Certificate>")],
+    ["objeto a mais na assinatura", {}, enviado("</KeyInfo>", "</KeyInfo><Object/>")],
+    ["atributo a mais no KeyInfo", {}, enviado("<KeyInfo>", '<KeyInfo outro="1">')],
+    ["atributo a mais no retorno", {}, recebido('<retEvento versao="1.00">', '<retEvento versao="1.00" outro="1">')],
+    ["atributo a mais em campo do retorno", {}, recebido("<cStat>135<", '<cStat outro="1">135<')],
+    ["atributo a mais no infEvento do retorno", {}, recebido('<infEvento Id="ID135260000000555">', '<infEvento Id="ID135260000000555" outro="1">')],
+    ["Id vazio no retorno", {}, recebido('Id="ID135260000000555"', 'Id=""')],
+    ["assinatura vazia no retorno", {}, recebido("</infEvento></retEvento>", '</infEvento><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></retEvento>')],
+    ["algoritmo fora do esquema, com assinatura correta", {}, () => trocaCancelamento(evento, pedido.protocolo, undefined, "sha256")],
     ["assinatura de outro conteúdo", {}, enviado(/<SignatureValue>..../, "<SignatureValue>AAAA")],
   ])("não monta quando não confere: %s", (_caso, troco, mudar = (t: Troca) => t) => {
     const alterada = mudar(troca);
@@ -160,15 +172,22 @@ describe("XML do cancelamento da NFC-e", () => {
 
   it("só conta como guardado o comprovante completo desta nota", () => {
     const xml = xmlCancelamento(troca, pedido);
-    const nota = { kind: "nfce", status: "cancelado", environment: "producao", accessKey: CHAVE as string | null, cancelEvent: { xml } as unknown };
+    const gravado = { lote: pedido.lote, data: "2026-12-10T15:10:00.400Z", motivo: pedido.motivo, protocolo: pedido.protocolo };
+    const nota = {
+      kind: "nfce", status: "cancelado", environment: "homologacao" as "homologacao" | "producao" | "simulacao", accessKey: CHAVE as string | null,
+      protocol: pedido.autorizacao as string | null, cancelEvent: { ...gravado, xml } as unknown,
+    };
     expect(xmlDoCancelamento(nota)).toBe(xml);
     expect(faltaCancelamento(nota)).toBe(false);
-    for (const cancelEvent of [null, { protocolo: "1" }, { xml: "" }, { xml: 1 }, { xml: { a: 1 } }, { xml: "<procEventoNFe/>" }]) {
+    for (const cancelEvent of [null, { protocolo: "1" }, { xml: "" }, { xml: 1 }, { xml: { a: 1 } }, { ...gravado, xml: "<procEventoNFe/>" }, { ...gravado, xml: xml!.replace('<evento ', '<evento outro="1" ') },
+      { ...gravado, xml: xml!.replace("<nSeqEvento>1</nSeqEvento><dhReg", "<dhReg") }, { ...gravado, motivo: "Outra justificativa qualquer", xml }, { xml }]) {
       expect(xmlDoCancelamento({ ...nota, cancelEvent })).toBeNull();
       expect(faltaCancelamento({ ...nota, cancelEvent })).toBe(true);
     }
     expect(faltaCancelamento({ ...nota, accessKey: "3".repeat(44) })).toBe(true);
-    for (const outra of [{ status: "autorizado" }, { kind: "nfse" }, { environment: "simulacao" }]) {
+    expect(faltaCancelamento({ ...nota, protocol: "135260000000002" })).toBe(true);
+    expect(faltaCancelamento({ ...nota, environment: "producao" })).toBe(true);
+    for (const outra of [{ status: "autorizado" }, { kind: "nfse" }, { environment: "simulacao" as const }]) {
       expect(xmlDoCancelamento({ ...nota, ...outra })).toBeNull();
       expect(faltaCancelamento({ ...nota, ...outra })).toBe(false);
     }

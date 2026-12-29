@@ -3,7 +3,7 @@ import { and, asc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm
 import { db, schema } from "@/db";
 import { fileSlug, monthLabel, splitActivities, type AccountantMonth } from "@/lib/accountant";
 import { FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
-import { faltaCancelamento, xmlDoCancelamento } from "@/lib/fiscal/evento-cancelamento";
+import { faltaCancelamento, xmlDoCancelamento } from "@/server/fiscal/comprovante-cancelamento";
 import { faltaProtocolo } from "@/lib/fiscal/xml-autorizado";
 import { formatDate, sumBy } from "@/lib/finance";
 import { dayRange, formatDateTime, formatDocument, formatMoney, todayISO } from "@/lib/format";

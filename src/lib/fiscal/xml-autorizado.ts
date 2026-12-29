@@ -10,10 +10,10 @@ export const PROTOCOLO_AUTORIZACAO = /^(\d{15}|\d{17})$/;
 const ambienteDaNota = (xml: string) => xml.match(/<tpAmb>(\d)<\/tpAmb>/)?.[1];
 
 /** TString do esquema: sem espaço nas pontas e só caracteres até ÿ. */
-export const validText = (v: unknown, max: number) => String(v ?? "").length <= max && /^[!-ÿ]([ -ÿ]*[!-ÿ])?$/.test(String(v ?? ""));
+const validText = (v: unknown, max: number) => String(v ?? "").length <= max && /^[!-ÿ]([ -ÿ]*[!-ÿ])?$/.test(String(v ?? ""));
 
 /** TDateTimeUTC do esquema, com dia que existe no calendário. */
-export function validDateTime(v: string) {
+function validDateTime(v: string) {
   const m = v.match(/^(20\d\d-\d\d-\d\d)T([01]\d|2[0-3]):[0-5]\d:[0-5]\d([+-](0\d|1[01]):00|\+12:00)$/);
   const day = m && new Date(`${m[1]}T00:00:00Z`);
   return !!day && !Number.isNaN(day.getTime()) && day.toISOString().startsWith(m[1]);

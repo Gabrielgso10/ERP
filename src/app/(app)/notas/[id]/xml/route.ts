@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { getActiveSession } from "@/server/auth";
 import { canReachSale } from "@/server/sales";
 import { originalNfce } from "@/lib/fiscal/original";
-import { xmlDoCancelamento } from "@/lib/fiscal/evento-cancelamento";
+import { xmlDoCancelamento } from "@/server/fiscal/comprovante-cancelamento";
 import { nomeArquivoXml } from "@/lib/fiscal/xml-autorizado";
 import { isUuid } from "@/lib/ids";
 

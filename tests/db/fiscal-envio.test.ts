@@ -362,7 +362,7 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     ["confere", undefined, true],
     ["data impossível no retorno", "2026-02-31T12:10:05-03:00", false],
   ])("cancelamento confirmado, comprovante: %s", async (_caso, data, completo) => {
-    const { faltaCancelamento, xmlDoCancelamento } = await import("@/lib/fiscal/evento-cancelamento");
+    const { faltaCancelamento, xmlDoCancelamento } = await import("@/server/fiscal/comprovante-cancelamento");
     const { trocaCancelamento } = await import("../support/evento");
     const { session, saleId } = await newSale();
     const doc = await emit.emitForSale(session, saleId, "nfce");

@@ -712,7 +712,7 @@ export async function cancelDocument(
     });
     protocol = protocoloCancelamento(result, request);
     if (protocol) eventXml = xmlCancelamento(result?.troca, {
-      lote: request.lote, uf, ambiente: request.ambiente, cnpj: issuer, chave: key, autorizacao: doc.protocol, protocolo: protocol, motivo: xJust,
+      lote: request.lote, uf, ambiente: request.ambiente, cnpj: issuer, chave: key, autorizacao: doc.protocol, protocolo: protocol, data: dataHoraBrasilia(now), motivo: xJust,
     });
     const refused = protocol ? null : recusaCancelamento(result, request);
     if (refused) {
