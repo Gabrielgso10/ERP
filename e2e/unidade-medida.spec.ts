@@ -7,7 +7,7 @@ test("unidade de medida em destaque no cadastro e em todo o estoque", async ({ p
   await page.goto("/produtos/novo");
   await expect(page.getByRole("radio", { name: "UN Unidade" })).toBeChecked();
   await page.getByRole("radio", { name: "KG Quilo" }).check();
-  await expect(page.getByLabel("Preço de venda por quilo (R$)")).toBeVisible();
+  await expect(page.getByLabel("Valor de venda por quilo (R$)")).toBeVisible();
   await page.fill("input[name=name]", "Queijo da serra");
   await page.fill("[name=stockQty]", "2,5");
   await page.fill("[name=minStock]", "1");

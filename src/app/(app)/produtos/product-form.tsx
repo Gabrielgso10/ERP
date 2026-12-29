@@ -5,8 +5,10 @@ import { useActionState, useRef, useState } from "react";
 import type { Product } from "@/db/schema";
 import { Button, ButtonLink, Field, FormMessage, Input } from "@/components/ui";
 import { Qty, QtyInput } from "@/components/quantity";
+import { keepFields } from "@/components/keep-fields";
 import { setFieldValue, useScanner } from "@/components/use-scanner";
-import { centsToInput, formatQuantity } from "@/lib/format";
+import { formatPct, margin } from "@/lib/stock";
+import { centsToInput, formatMoney, formatQuantity, parseMoneyToCents } from "@/lib/format";
 import { UNIT_CODES, UNITS, unitName } from "@/lib/units";
 import { saveProduct } from "./actions";
 
@@ -28,11 +30,19 @@ export function ProductForm({ product, categories = [], showCost, canSetStock = 
   });
   const savedUnit = v("unit", product?.unit ?? "UN");
   const [unit, setUnit] = useState(savedUnit);
+  const [price, setPrice] = useState(v("price", product ? centsToInput(product.priceCents) : ""));
+  const [cost, setCost] = useState(v("cost", product?.costCents != null ? centsToInput(product.costCents) : ""));
+  const [sellable, setSellable] = useState(state.values ? state.values.sellable === "on" : (product?.sellable ?? true));
+  const priceCents = parseMoneyToCents(price);
+  const costCents = parseMoneyToCents(cost);
+  const preview = showCost && sellable && priceCents != null && priceCents >= 0 && costCents != null && costCents >= 0
+    ? margin(priceCents, costCents) : null;
+  const loss = preview != null && preview.profitCents < 0;
   // Unidade fora da lista (veio do XML de um fornecedor) continua disponível, para salvar não trocar sozinho.
   const units = product && !UNIT_CODES.includes(product.unit) ? [...UNITS, { code: product.unit, name: "Atual" }] : UNITS;
   const unitChanged = product != null && unit !== product.unit;
   return (
-    <form ref={formRef} action={action} className="grid max-w-3xl content-start gap-4 md:grid-cols-6">
+    <form ref={formRef} action={action} onSubmit={keepFields(action)} className="grid max-w-3xl content-start gap-4 md:grid-cols-6">
       <div className="md:col-span-6">
         <FormMessage message={state.message} ok={state.ok} />
       </div>
@@ -76,12 +86,26 @@ export function ProductForm({ product, categories = [], showCost, canSetStock = 
       <Field label="Código de barras (EAN)" name="barcode" error={e.barcode} className="md:col-span-3">
         <Input name="barcode" inputMode="numeric" defaultValue={v("barcode", product?.barcode ?? "")} />
       </Field>
-      <Field label={`Preço de venda por ${unitName(unit).toLowerCase()} (R$)`} name="price" error={e.price} className="md:col-span-3">
-        <Input name="price" inputMode="decimal" placeholder="0,00" defaultValue={v("price", product ? centsToInput(product.priceCents) : "")} />
+      {showCost && (
+        <Field label={`Valor de compra por ${unitName(unit).toLowerCase()} (R$)`} name="cost" error={e.cost} className="md:col-span-3">
+          <Input name="cost" inputMode="decimal" placeholder="0,00" value={cost} onChange={(e) => setCost(e.target.value)} aria-describedby="cost-help" />
+          <p id="cost-help" className="text-xs text-slate-600">Custo médio atualizado pelas compras e pela produção. Em branco, salva zero.</p>
+        </Field>
+      )}
+      <Field label={`Valor de venda por ${unitName(unit).toLowerCase()} (R$)`} name="price" error={e.price} className="md:col-span-3">
+        <Input name="price" inputMode="decimal" placeholder="0,00" value={price} onChange={(e) => setPrice(e.target.value)} />
       </Field>
-      {showCost && <Field label={`Custo por ${unitName(unit).toLowerCase()} (R$)`} name="cost" error={e.cost} hint={product ? "Custo médio: as compras e a produção atualizam sozinhas" : undefined} className="md:col-span-3">
-        <Input name="cost" inputMode="decimal" placeholder="0,00" defaultValue={v("cost", product?.costCents != null ? centsToInput(product.costCents) : "")} />
-      </Field>}
+      {showCost && sellable && (
+        <div role="status" aria-live="polite" aria-atomic="true" data-testid="lucro"
+          className={`rounded-md p-3 text-sm md:col-span-6 ${loss ? "bg-red-50 text-red-900" : "bg-slate-50 text-slate-800"}`}>
+          {preview ? (
+            <>
+              <strong>{loss ? "Prejuízo" : "Lucro bruto"} por {unit} {formatMoney(preview.profitCents)}</strong>
+              <span className="mx-2">·</span>Margem {preview.marginPct == null ? "indefinida com venda a zero" : formatPct(preview.marginPct)}
+            </>
+          ) : "Informe os dois valores para calcular o lucro bruto e a margem. Valores em branco serão salvos como zero."}
+        </div>
+      )}
       {product ? (
         <div className="flex flex-col gap-1 md:col-span-2">
           <span className="text-sm font-medium text-slate-700">Estoque atual</span>
@@ -108,7 +132,7 @@ export function ProductForm({ product, categories = [], showCost, canSetStock = 
         <Input name="csosn" inputMode="numeric" maxLength={3} defaultValue={v("csosn", product?.csosn ?? "")} />
       </Field>
       <label className="flex items-center gap-2 text-sm md:col-span-6">
-        <input type="checkbox" name="sellable" defaultChecked={state.values ? state.values.sellable === "on" : (product?.sellable ?? true)} /> Vende no
+        <input type="checkbox" name="sellable" checked={sellable} onChange={(e) => setSellable(e.target.checked)} /> Vende no
         PDV <span className="text-slate-500">(desmarque para insumos como farinha, ovos e embalagens)</span>
       </label>
       <label className="flex items-center gap-2 text-sm md:col-span-6">
