@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentCompany, requirePermission } from "@/server/auth";
+import { getRecipe } from "@/server/production";
 import { getProduct } from "@/server/products";
 import { categorySuggestions } from "@/server/setup";
 import { listMovements } from "@/server/stock";
@@ -10,7 +11,7 @@ import { can, canSeeAllProducts } from "@/lib/permissions";
 import { hasModule } from "@/lib/segments";
 import { Qty, UnitTag } from "@/components/quantity";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
-import { formatPct, margin, STOCK_REASON_LABEL } from "@/lib/stock";
+import { formatPct, margin, recipeCost, STOCK_REASON_LABEL } from "@/lib/stock";
 import { unitName } from "@/lib/units";
 import { isUuid } from "@/lib/ids";
 import { ProductForm } from "../product-form";
@@ -27,11 +28,13 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
   const edit = can(session, "produtos");
   const costs = can(session, "custos");
   const stock = can(session, "estoque");
-  const [categories, moves] = await Promise.all([
+  const [categories, moves, ingredients] = await Promise.all([
     categorySuggestions(session.companyId, "produto"),
     stock ? listMovements(session.companyId, { productId: product.id }, { limit: 8, offset: 0 }) : Promise.resolve([]),
+    costs && product.sellable && product.recipeYield && can(session, "ficha_tecnica") && hasModule(company, "producao")
+      ? getRecipe(session.companyId, product.id) : Promise.resolve([]),
   ]);
-  const mg = margin(product.priceCents, product.costCents);
+  const mg = costs && product.sellable ? margin(product.priceCents, product.costCents) : null;
 
   return (
     <>
@@ -57,9 +60,9 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
         )}
         {(costs || stock) && (
           <div className="space-y-6">
-            {costs && product.sellable && (
+            {mg && (
               <Card>
-                <h2 className="mb-2 font-semibold">Custo e margem</h2>
+                <h2 className="mb-2 font-semibold">Custo e margem salvos</h2>
                 <dl className="grid grid-cols-2 gap-2 text-sm">
                   <dt className="text-slate-500">Preço</dt>
                   <dd className="text-right">{formatMoney(product.priceCents)}</dd>
@@ -70,6 +73,12 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
                   <dt className="text-slate-500">Margem</dt>
                   <dd className="text-right">{formatPct(mg.marginPct)}</dd>
                 </dl>
+                {ingredients.length > 0 && (
+                  <p className="mt-3 text-sm text-slate-600">
+                    Ficha técnica atual · {formatMoney(recipeCost(ingredients, product.recipeYield).unitCostCents)} por {product.unit}.
+                    O lucro salvo usa o custo médio do estoque.
+                  </p>
+                )}
                 {can(session, "ficha_tecnica") && hasModule(company, "producao") && (
                   <Link href={`/produtos/${product.id}/receita`} className="mt-3 inline-block text-sm text-emerald-700 hover:underline">
                     {product.recipeYield ? "Ver ficha técnica (receita) →" : "Cadastrar ficha técnica (receita) →"}

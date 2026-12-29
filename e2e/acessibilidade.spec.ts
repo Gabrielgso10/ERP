@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openCashRegister, signup, uniqueEmail } from "./helpers";
+import { addItem, openCashRegister, signup, uniqueEmail } from "./helpers";
 
 const focusInside = (page: Page) => page.evaluate(() => !!document.activeElement?.closest("dialog[open]"));
 
@@ -35,7 +35,7 @@ test("celular: a gaveta do menu prende o foco, desativa o fundo e devolve o foco
   await expect(drawer).toBeVisible();
   await page.mouse.click(375, 400);
   await expect(drawer).toBeHidden();
-  await expect(page.getByText("Nenhum item. Busque ou clique")).toBeAttached();
+  await expect(page.getByText("Nenhum item. Digite o nome")).toBeAttached();
 
   // Navegar fecha a gaveta.
   await trigger.click();
@@ -61,10 +61,10 @@ test("celular com menos movimento: gaveta e atalho do carrinho funcionam sem ani
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Menu" })).toBeHidden();
 
-  await page.getByRole("button", { name: /Coxinha/ }).click();
+  await addItem(page, "Coxinha");
   const jumped = await page.evaluate(() => {
     const before = scrollY;
-    [...document.querySelectorAll("button")].find((b) => b.textContent === "Ver itens e pagar")!.click();
+    [...document.querySelectorAll("button")].find((b) => b.textContent === "Ir para o pagamento")!.click();
     return scrollY !== before;
   });
   expect(jumped).toBe(true);
@@ -73,7 +73,7 @@ test("celular com menos movimento: gaveta e atalho do carrinho funcionam sem ani
   await page.evaluate(() => scrollTo(0, 0));
   await page.getByLabel("Desconto (R$)").focus();
   const gap = await page.evaluate(() => {
-    const bar = [...document.querySelectorAll("button")].find((b) => b.textContent === "Ver itens e pagar")!.parentElement!;
+    const bar = [...document.querySelectorAll("button")].find((b) => b.textContent === "Ir para o pagamento")!.parentElement!;
     return bar.getBoundingClientRect().top - document.activeElement!.getBoundingClientRect().bottom;
   });
   expect(gap).toBeGreaterThanOrEqual(0);

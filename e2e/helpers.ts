@@ -70,3 +70,13 @@ export async function createMember(page: Page, person: { name: string; email: st
 
 /** Acessos de quem atende no balcão, usados nos testes que só precisam de alguém sem gestão. */
 export const COUNTER_ACCESS = ["vender", "caixa", "faturamento", "clientes", "agenda", "consulta", "producao"];
+
+/** Procura o produto ou serviço no PDV e toca no resultado. Repete a busca se a página ainda não respondia. */
+export async function addItem(page: Page, name: string) {
+  const found = page.locator("main button", { hasText: name }).first();
+  await expect(async () => {
+    await page.locator("[name=search]").fill(name);
+    await expect(found).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await found.click();
+}

@@ -72,6 +72,17 @@ Se qualquer item estiver aberto, a empresa continua em Simulação ou Homologaç
 - Cancelamento só por quem tem o acesso **Cancelar notas fiscais**, com justificativa de 15 a 255 caracteres. Cancelar a venda no ERP **não**
   cancela a nota sozinho: a tela avisa para cancelar a nota também (NFC-e tem prazo curto, em geral 30 minutos).
 - XML autorizado fica no banco (tabela `fiscal_documents`) e entra no backup diário. A lei exige guardar por 5 anos.
+  Na NFC-e, é o `nfeProc`: a nota assinada, sem alteração, mais o protocolo da SEFAZ. É o que sai no download e no
+  pacote do contador. A contingência ainda não transmitida guarda só a nota assinada.
+- O protocolo só é juntado se chave, resumo, ambiente e formato conferirem com a nota. Se não, a nota continua
+  autorizada e nada é reenviado, mas a venda, a lista de notas, o nome do arquivo e o pacote do contador (pasta
+  `xml/sem-protocolo` e coluna XML) avisam que falta o protocolo. Vale também para notas anteriores e para as autorizadas
+  por conferência manual. O XML completo é baixado no portal da SEFAZ; ainda não há como enviá-lo ao sistema.
+  Resposta 100 de outro ambiente não autoriza: a nota fica a conferir.
+- Na contingência, o XML guardado é sempre o que foi assinado e entregue ao cliente; a resposta da transmissão só
+  acrescenta o protocolo. "Transmitir pendentes" pula as notas a conferir: essas só saem uma a uma, pela tela da venda.
+- Se a SEFAZ assinar o protocolo (opcional no esquema), a assinatura não entra no `nfeProc` do banco. Ela fica no
+  arquivo da nota na pasta `autorizados` do volume fiscal, que também entra no backup.
 - Erros de comunicação aparecem como "Sem comunicação com a SEFAZ..." para o usuário tentar de novo.
 
 ### Falhas no envio e contingência off-line da NFC-e
@@ -101,7 +112,7 @@ O número de uma nota que pode ter chegado à SEFAZ nunca volta em contingência
 §2º, I). Para a nota a conferir, a venda mostra:
 
 - **Tentar de novo**: reenvia em emissão normal com a mesma chave (a nota é remontada com o mesmo número, código e
-  data, e o sistema confere a chave). 100 com chave correspondente e protocolo de 15 dígitos = autorizada. 204 exige conferência. Qualquer outra resposta não prova nada
+  data, e o sistema confere a chave). 100 com chave e ambiente correspondentes e protocolo de 15 ou 17 dígitos = autorizada. 204 exige conferência. Qualquer outra resposta não prova nada
   (a 704 de atraso é checada antes da duplicidade) e a nota continua a conferir.
 - **Emitir em contingência com outro número**: para o cliente que não pode esperar. A nota incerta vira
   **Substituída: conferir** e a venda ganha uma NFC-e em contingência com número novo.

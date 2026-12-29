@@ -4,6 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { askConfirm } from "@/components/confirm";
 import { Button, Card, Field, FormMessage, Input, cx } from "@/components/ui";
+import { FALTA_PROTOCOLO } from "@/lib/fiscal/xml-autorizado";
 import type { FormState } from "@/lib/validators";
 import {
   cancelDocumentAction,
@@ -28,6 +29,8 @@ export type PanelDoc = {
   createdAt: string;
   cancelReason: string | null;
   needsCheck: boolean;
+  /** Autorizada, mas o XML guardado não traz o protocolo. */
+  noProtocol: boolean;
   /** Resultados que a gestão pode registrar depois de consultar a chave (vazio quando não há conferência). */
   checkOptions: string[];
 };
@@ -194,6 +197,7 @@ export function FiscalPanel({
               <p className="text-xs text-slate-500">{doc.createdAt}</p>
               {doc.accessKey && <p className="font-mono text-xs break-all text-slate-600">Chave: {doc.accessKey}</p>}
               {doc.message && <p className={cx("text-xs", doc.status === "rejeitado" ? "text-red-700" : "text-slate-600")}>{doc.message}</p>}
+              {doc.noProtocol && <p className="text-xs text-amber-800">{FALTA_PROTOCOLO}</p>}
               {doc.cancelReason && <p className="text-xs text-slate-600">Motivo do cancelamento: {doc.cancelReason}</p>}
               <div className="mt-1 flex flex-wrap gap-3">
                 <Link href={`/notas/${doc.id}/xml`} prefetch={false} className="text-xs text-emerald-700 hover:underline">

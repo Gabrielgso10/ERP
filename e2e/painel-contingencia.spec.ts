@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
-import { COUNTER_ACCESS, createMember, login, logout, PASSWORD, openCashRegister, signup, uniqueEmail } from "./helpers";
+import { addItem, COUNTER_ACCESS, createMember, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
 
 test("painel móvel distingue uma contingência antiga e não a exibe em outra empresa", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -8,7 +8,7 @@ test("painel móvel distingue uma contingência antiga e não a exibe em outra e
   await signup(page, { company: "Padaria A", name: "Dono A", email, segment: "padaria" });
   await openCashRegister(page);
   await page.goto("/pdv");
-  await page.getByRole("button", { name: /^Coxinha/ }).click();
+  await addItem(page, "Coxinha");
   await page.getByRole("button", { name: "+ Pix" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await expect(page.getByText(/Venda nº .* registrada/)).toBeVisible();
@@ -55,7 +55,7 @@ test("gestão vê cancelamento pendente sem botão de reenvio nem cancelamento c
   await signup(page, { company: "Padaria teste", name: "Gestora", email, segment: "padaria" });
   await openCashRegister(page);
   await page.goto("/pdv");
-  await page.getByRole("button", { name: /^Coxinha/ }).click();
+  await addItem(page, "Coxinha");
   await page.getByRole("button", { name: "+ Pix" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await page.getByRole("link", { name: "Ver venda" }).click();

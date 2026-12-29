@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { COUNTER_ACCESS, createMember, acceptConfirm, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
+import { acceptConfirm, addItem, COUNTER_ACCESS, createMember, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
 
 const SVG = (color: string) =>
   Buffer.from(
@@ -51,7 +51,7 @@ test("logo e tema aparecem em todas as telas, na entrada e no cupom, só para a 
   }
 
   await page.goto("/pdv");
-  await page.getByRole("button", { name: /Coxinha/ }).click();
+  await addItem(page, "Coxinha");
   await page.getByRole("button", { name: "+ Pix" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await page.getByRole("link", { name: "Ver venda" }).click();

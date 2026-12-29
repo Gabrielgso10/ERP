@@ -47,7 +47,27 @@ test("arquivo do contador: escolhe o mês, confere os valores e baixa a planilha
     await page.reload();
     const zip = await download("Baixar planilha e XMLs (ZIP)");
     expect(zip.name).toMatch(/\.zip$/);
-    expect([...readZip(zip.body).keys()].some((n) => n === `xml/nfce/${"7".repeat(44)}.xml`)).toBe(true);
+    // O XML guardado não traz o protocolo: todas as telas e o pacote avisam.
+    const key = "7".repeat(44);
+    expect([...readZip(zip.body).keys()]).toContain(`xml/sem-protocolo/${key}.xml`);
+    await expect(page.getByText(/1 NFC-e está com o XML sem o protocolo da SEFAZ/)).toBeVisible();
+    const month = page.url();
+    const { rows: notes } = await db.query("select id, sale_id, (created_at at time zone 'America/Sao_Paulo')::date::text as day from fiscal_documents where company_id = $1", [company]);
+    await page.goto(`/notas?de=${notes[0].day}&ate=${notes[0].day}`);
+    await expect(page.getByText("XML sem protocolo")).toBeVisible();
+    await page.goto(`/vendas/${notes[0].sale_id}`);
+    await expect(page.getByText(/A nota continua autorizada: não emita de novo/)).toBeVisible();
+    const header = async () => (await page.request.get(`/notas/${notes[0].id}/xml`)).headers()["content-disposition"];
+    expect(await header()).toContain(`${key}-sem-protocolo.xml`);
+
+    await db.query("update fiscal_documents set xml = '<nfeProc><NFe/><protNFe/></nfeProc>' where id = $1", [notes[0].id]);
+    expect(await header()).toContain(`"${key}.xml"`);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Nota fiscal" })).toBeVisible();
+    await expect(page.getByText(/A nota continua autorizada: não emita de novo/)).toHaveCount(0);
+    await page.goto(month);
+    await expect(page.getByText(/sem o protocolo da SEFAZ/)).toHaveCount(0);
+    expect([...readZip((await download("Baixar planilha e XMLs (ZIP)")).body).keys()]).toContain(`xml/nfce/${key}.xml`);
 
     await page.getByLabel("Mês").selectOption({ index: 0 });
     await page.getByRole("button", { name: "Ver mês" }).click();

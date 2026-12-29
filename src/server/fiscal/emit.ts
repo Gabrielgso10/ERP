@@ -4,6 +4,7 @@ import { CSOSN_NAO_SUPORTADO, grupoCsosn } from "@/lib/fiscal/csosn";
 import { protocoloCancelamento, recusaCancelamento } from "@/lib/fiscal/cancelamento";
 import { isDeepStrictEqual } from "node:util";
 import { originalNfce, snapshotNfce } from "@/lib/fiscal/original";
+import { PROTOCOLO_AUTORIZACAO, xmlAutorizado } from "@/lib/fiscal/xml-autorizado";
 import { randomInt } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -298,8 +299,10 @@ function ownsSend(doc: FiscalDocument) {
   return and(eq(d.companyId, doc.companyId), eq(d.id, doc.id), eq(d.status, doc.status), eq(d.sendingUntil, doc.sendingUntil));
 }
 
-function confirmed(r: ReturnType<typeof readNfceResponse>, key: string | null) {
-  return r.cStat === "100" && !!key && r.accessKey === key && /^\d{15}$/.test(String(r.protocol));
+/** Resposta 100 de outro ambiente não prova nada sobre esta nota. */
+function confirmed(r: ReturnType<typeof readNfceResponse>, key: string | null, environment: FiscalDocument["environment"]) {
+  const sameEnvironment = !r.tpAmb || r.tpAmb === (environment === "producao" ? "1" : "2");
+  return r.cStat === "100" && !!key && r.accessKey === key && sameEnvironment && PROTOCOLO_AUTORIZACAO.test(String(r.protocol));
 }
 
 /** Reserva o envio de uma nota por 2 minutos. Devolve a nota só se ninguém mais estiver enviando. */
@@ -336,7 +339,7 @@ type SendResult = Partial<
 type Settings = NonNullable<Awaited<ReturnType<typeof getFiscalSettings>>>;
 
 /** Lê a resposta do NFeWizard: lista do lote [{ NFe, protNFe: { infProt }, xmlAssinado }]. */
-function readNfceResponse(resp: unknown): SendResult & { cStat: string; motivo: string } {
+function readNfceResponse(resp: unknown): SendResult & { cStat: string; motivo: string; tpAmb: string; prot: Json } {
   const item = (Array.isArray(resp) ? resp[0] : resp) as Json;
   const infProt = item?.protNFe?.infProt;
   const prot: Json = (Array.isArray(infProt) ? infProt[0] : infProt) ?? {};
@@ -346,12 +349,15 @@ function readNfceResponse(resp: unknown): SendResult & { cStat: string; motivo: 
   return {
     cStat,
     motivo: String(prot.xMotivo ?? ""),
+    tpAmb: String(prot.tpAmb ?? ""),
+    prot,
     // 100 = autorizada; 000 = gerada em contingência off-line (falta transmitir); sem cStat = sem resposta fiscal
     status: cStat === "100" ? "autorizado" : contingencia ? "contingencia" : cStat ? "rejeitado" : "processando",
     needsCheck: !cStat,
     accessKey: prot.chNFe ?? null,
     protocol: contingencia ? null : (prot.nProt ?? null),
-    xml: xml ?? null,
+    // Autorizada: guarda com o protocolo. Contingência fica só assinada, que é o que se transmite depois.
+    xml: xml && cStat === "100" ? xmlAutorizado(xml, prot) : (xml ?? null),
     qrCodeUrl: qrCodeFromXml(xml),
     message: prot.xMotivo ? `${cStat} - ${prot.xMotivo}` : "Sem resposta da SEFAZ",
   };
@@ -381,9 +387,9 @@ async function sendNfce(settings: Settings, payload: Json, opts: { offlineOnly?:
   if (!opts.offlineOnly) {
     try {
       const r = readNfceResponse(await client.NFCE_Autorizacao(copy(payload)));
-      if (!r.cStat || r.cStat === "204" || r.cStat === "539" || (r.cStat === "100" && !confirmed(r, chaveDeAcesso(payload)))) {
+      if (!r.cStat || r.cStat === "204" || r.cStat === "539" || (r.cStat === "100" && !confirmed(r, chaveDeAcesso(payload), settings.environment))) {
         let reason = "resposta sem código de situação";
-        if (r.cStat === "100") reason = "100 sem chave ou protocolo válido";
+        if (r.cStat === "100") reason = "100 sem chave, ambiente ou protocolo válido";
         else if (r.cStat) reason = resultadoReenvio(r.cStat, r.motivo).mensagem;
         return { status: "processando", needsCheck: true, message: uncertainNote(reason) };
       }
@@ -410,9 +416,11 @@ async function sendNfce(settings: Settings, payload: Json, opts: { offlineOnly?:
 }
 
 function pick(r: ReturnType<typeof readNfceResponse>): SendResult {
-  const rest: SendResult & { cStat?: string; motivo?: string } = { ...r };
+  const rest: SendResult & { cStat?: string; motivo?: string; tpAmb?: string; prot?: Json } = { ...r };
   delete rest.cStat;
   delete rest.motivo;
+  delete rest.tpAmb;
+  delete rest.prot;
   return rest;
 }
 
@@ -443,7 +451,7 @@ export async function retryUncertain(session: { companyId: string }, docId: stri
     const r = readNfceResponse(await client.NFCE_Autorizacao(payload));
     const res = r.cStat ? resultadoReenvio(r.cStat, r.motivo) : null;
     update =
-      res?.status === "autorizado" && confirmed(r, doc.accessKey)
+      res?.status === "autorizado" && confirmed(r, doc.accessKey, doc.environment)
         ? { ...pick(r), status: "autorizado", needsCheck: false, protocol: r.protocol ?? res.protocolo, message: res.mensagem }
         : { message: uncertainNote(r.cStat ? `${r.cStat} - autorização não confirmada para esta chave` : "resposta sem código de situação") };
   } catch {
@@ -529,6 +537,11 @@ export async function transmitContingency(session: { companyId: string }, docId?
     throw new FiscalError(friendlySendError(err, "a SEFAZ"));
   }
   for (const listed of pending) {
+    // A conferir: só reenvia se a pessoa escolher esta nota, depois de consultar a chave.
+    if (!docId && listed.needsCheck) {
+      summary.stillPending++;
+      continue;
+    }
     // Duas telas transmitindo ao mesmo tempo: só uma reserva a nota; a outra a conta como pendente.
     const doc = await reserveSend(session.companyId, listed.id, "contingencia", settings.environment);
     if (!doc) {
@@ -544,8 +557,8 @@ export async function transmitContingency(session: { companyId: string }, docId?
       validarReenvio(payload);
       const r = readNfceResponse(await client.NFCE_TransmitirContingencia(payload));
       const res = r.cStat ? resultadoReenvio(r.cStat, r.motivo) : null;
-      if (res?.status === "pendente" || (res?.status === "autorizado" && !confirmed(r, doc.accessKey))) {
-        update = { needsCheck: true, message: res.status === "pendente" ? res.mensagem : "Confira a chave e o protocolo na consulta pública. Resposta 100 incompleta ou divergente." };
+      if (res?.status === "pendente" || (res?.status === "autorizado" && !confirmed(r, doc.accessKey, doc.environment))) {
+        update = { needsCheck: true, message: res.status === "pendente" ? res.mensagem : "Confira a chave, o ambiente e o protocolo na consulta pública. Resposta 100 incompleta ou divergente." };
       } else if (!res) {
         update = { message: `${CONTINGENCY_NOTE} Última tentativa sem resposta conclusiva da SEFAZ.` };
       } else if (res.status === "autorizado") {
@@ -554,8 +567,9 @@ export async function transmitContingency(session: { companyId: string }, docId?
           needsCheck: false,
           status: "autorizado",
           protocol: r.protocol ?? res.protocolo,
-          xml: r.xml ?? doc.xml,
-          qrCodeUrl: r.qrCodeUrl ?? doc.qrCodeUrl,
+          // Vale a nota que o cliente recebeu, não a que a biblioteca assinou de novo para transmitir.
+          xml: xmlAutorizado(doc.xml, r.prot),
+          qrCodeUrl: doc.qrCodeUrl ?? r.qrCodeUrl,
           message: `Autorizada depois da contingência. ${res.mensagem}`.trim().slice(0, 1000),
         };
       } else {
@@ -797,7 +811,7 @@ export async function recordManualCheck(session: { companyId: string; userId: st
   if (!doc) throw new FiscalError("Nota não encontrada.");
   if (!manualCheckOptions(doc).includes(input.result)) throw new FiscalError("Este resultado não vale para a situação atual da nota. Atualize a página.");
   const protocol = "protocol" in input ? input.protocol.replace(/\D/g, "") : null;
-  if (protocol !== null && !/^[123]\d{14}$/.test(protocol)) throw new FiscalError("Informe o protocolo de 15 dígitos que aparece na consulta pública.");
+  if (protocol !== null && !/^[123]\d{14}(?:\d{2})?$/.test(protocol)) throw new FiscalError("Informe o protocolo de 15 ou 17 dígitos que aparece na consulta pública.");
   if (protocol && protocol === doc.protocol && input.result === "cancelada") {
     throw new FiscalError("O protocolo do cancelamento é diferente do protocolo da autorização.");
   }
