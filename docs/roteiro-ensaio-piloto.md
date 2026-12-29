@@ -64,9 +64,12 @@ exportações **comprovadamente disponíveis** na ponta do dia (conferir no sist
 presumir que o histórico inteiro é exportável). Para cada uma: exportar e conferir que
 dá para continuar no caderno/planilha só com o exportado — somas por dia e por forma de
 pagamento batem com o sistema. O que o negócio precisa para sair e não é exportável é
-**porteira aberta**: ou vira defeito com dono antes do piloto, ou o Gabriel aceita por
-escrito operar sem aquela saída. Esperado: sair do piloto não perde histórico — provado
-no ensaio, não prometido.
+**porteira aberta**: aceitar por escrito operar sem aquela saída registra o risco,
+mas **não** comprova portabilidade sem perda nem fecha o E04/critério 6. Para fechar,
+é preciso alternativa testada e reconciliação dos dados essenciais ausentes (exportar
+por outro caminho e conferir os valores); sem essa prova, E04 e o critério 6 seguem
+abertos mesmo com o aceite do risco, e a falta vira defeito com dono antes do piloto.
+Esperado: sair do piloto não perde histórico — provado no ensaio, não prometido.
 
 **E05 Periféricos que houver.** Impressora, leitor, gaveta, celular do balcão: testar o
 que o negócio realmente tem, registrar modelo e resultado. O que não houver fica

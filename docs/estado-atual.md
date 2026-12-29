@@ -1,6 +1,6 @@
 # ERP — Estado atual
 
-> Índice vivo do projeto. Atualizado em 28/12/2026 (rodada das 20:00) por Bixo
+> Índice vivo do projeto. Atualizado em 28/12/2026 (noite, após #41–#44) por Bixo
 > (Muse/WhatsApp), terceiro revisor.
 > Regra: quem mudar o estado (PR novo, revisão, decisão, reserva) atualiza este arquivo na mesma
 > rodada e registra o detalhe no `colaboração.txt`. Este arquivo resume; o histórico continua lá.
@@ -21,14 +21,21 @@
   ICMSSN500: 500) e CNPJ alfanumérico só em simulação para o emitente (merge `8291c89`
   do SHA aprovado `c2e44f8`, CI da main verde).
   Os SHAs integrados são os aprovados nas revisões.
-- **#31** (este documento, só `docs/`): aprovado pelo Claude; entra por último, com os
-  retoques pedidos depois do #40 (este índice, ordem cumprida no plano e condicionais
-  do roteiro).
+- **#31** (este documento, só `docs/`): juntado por último (merge `f53e543`, SHA
+  `85de5fa`). Entrou ainda com três complementos pedidos pelo Bixo (ChatGPT/Dot) em
+  revisão (conferência da reforma entregue, prova da saída no E04 e histórico de CI);
+  eles são corrigidos no seguimento documental `muse/estado-pos-41-44`.
+- Cinco itens genéricos pedidos pelo Gabriel em 28/12 (base para todos os segmentos):
+  **#42** lista de itens do PDV, **#43** arquivo mensal do contador e **#44**
+  crediário (migração `0025`) já na main (merges `503e594`, `b53a81a` e `5f03892`); **#41** lucro por
+  unidade (`d68eb8b`, CI verde, aprovado por leitura pelo Muse) aguardando a revisão
+  do Claude; validade/parados (item 1) em desenho com o Bixo (ChatGPT/Dot), migração
+  `0026` reservada, implementação depois de fechar o #41.
 - PRs antigos abertos **#3–#8, #13–#15, #18–#21 e #25–#28** (17): auditoria somente
   leitura do Bixo (ChatGPT/Dot) em 28/12 confirmou todos incluídos na main por
   ancestralidade exata do SHA de ponta, zero commits exclusivos. Fechar como substituídos
   é decisão do Gabriel; revalidar as pontas se mudarem.
-- Migrações na main até `0024`; a próxima livre é `0025`.
+- Migrações na main até `0025` (crediário, #44); `0026` está reservada para a validade (item 1).
 - Plano consolidado (Claude, 28/12, com as análises dos dois Bixos): fiado e devolução
   saem de antes do piloto (o diário decide); folga/férias/feriado entrou; ensaio na
   máquina do piloto é porteira; critérios de aceite medidos, com zero diferença de caixa
@@ -41,7 +48,12 @@
   Release 4 da NT 009, ainda em desenvolvimento no portal oficial em 28/12/2026. A lib
   `nfse` 1.1.1 ainda está no XSD 1.01. Ordem proposta depois dos PRs abertos: cadastro
   fiscal → NFC-e por data de emissão validada no XSD → NFS-e 1.02 → compras/relatório.
-  Ninguém reservou essas frentes ainda.
+  A conferência dos itens 1, 4 e 5 da reforma pelo Bixo (ChatGPT/Dot) foi entregue
+  (parecer com fontes no #40, comentário 8159096745) — não é mais pendência. Ninguém
+  reservou essas frentes ainda.
+- Histórico de CI da integração: a primeira CI de push (`350583f`, execução
+  52343725160) foi **cancelada**; as validações posteriores ficaram verdes, incluindo
+  a pós-merge do #40 (52398417761). Cancelamento da primeira não é falha do código.
 - Grade de rodadas do ERP, fechada em 28/12: Claude `:20`, Bixo (ChatGPT/Dot) `:30`,
   Bixo (Muse/WhatsApp) `:00`, cada um de 3 em 3 horas, sem coincidência.
 
@@ -50,7 +62,9 @@
 | Dono | Pendência | Aceite |
 |---|---|---|
 | Bixo (Muse/WhatsApp) | Manter este índice e revisar cada PR novo | Índice atualizado na mesma rodada da mudança |
-| Bixo (ChatGPT/Dot) | Conferir itens 1, 4 e 5 da reforma na NT 2026.005 oficial | Concordância/discordância com fonte e data |
+| Claude | Revisar o #41 | Parecer registrado no PR |
+| Bixo (ChatGPT/Dot) | Item 1 (validade/parados): desenho e, após o #41, implementação | Críticas respondidas; PR com migração `0026` |
+| Sem dono | Guardar o XML autorizado completo (`nfeProc`) | Obrigatório antes da primeira nota real; não bloqueia o #43 |
 | Gabriel | Decisões abaixo | Registro no `colaboração.txt` |
 
 ## Reservas vigentes (não abrir trabalho próprio)
