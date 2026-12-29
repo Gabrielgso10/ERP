@@ -32,6 +32,8 @@ export function navFor(company: CompanyLike, who: Access = { role: "owner" }): N
   const vendas = canOpenSales(who) ? item("/vendas", can(who, "faturamento") ? "Vendas" : "Minhas vendas", "dia") : null;
   const caixa = can(who, "caixa") ? item("/caixa", "Abrir/fechar caixa", "dia") : null;
 
+  const crediario = has("crediario") && can(who, "crediario") ? item("/crediario", "Crediário", "dia") : null;
+
   const clientes = can(who, "clientes") ? item("/clientes", t.clientes, "cadastros") : null;
   const produtos = has("produtos") && can(who, "consulta") ? item("/produtos", t.produtos, "cadastros") : null;
   const servicos = has("servicos") && can(who, "consulta") ? item("/servicos", t.servicos, "cadastros") : null;
@@ -51,7 +53,7 @@ export function navFor(company: CompanyLike, who: Access = { role: "owner" }): N
     can(who, "configuracoes") ? item("/configuracoes", "Configurações", "gestao") : null,
   ];
 
-  return [painel, agenda, pdv, vendas, caixa, ...cadastros, producao, estoque, compras, fornecedores, ...gestao].filter(
+  return [painel, agenda, pdv, vendas, caixa, crediario, ...cadastros, producao, estoque, compras, fornecedores, ...gestao].filter(
     (i): i is NavItem => i !== null,
   );
 }

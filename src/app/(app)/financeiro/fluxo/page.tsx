@@ -111,7 +111,7 @@ export default async function CashFlowPage({
             ) : (
               <a href={`/financeiro/fluxo?de=${from}&ate=${to}&vazios=1`} className="underline">Mostrar todos os dias</a>
             )}
-            {" · "}Contas atrasadas entram na previsão de hoje. Sangria e suprimento do caixa não contam (só mudam o dinheiro de lugar).
+            {" · "}Contas atrasadas entram na previsão de hoje. Venda no crediário entra quando a parcela é recebida. Sangria e suprimento do caixa não contam (só mudam o dinheiro de lugar).
           </p>
         </div>
         <Card className="max-w-2xl">

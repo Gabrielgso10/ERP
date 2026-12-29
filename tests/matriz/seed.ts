@@ -112,6 +112,10 @@ export async function seedCompany(tag: string) {
     .insert(schema.financeEntries)
     .values({ companyId, type: "pagar", description: `Conta ${marca}`, amountCents: 5000, dueDate: today(), createdBy: owner.id })
     .returning();
+  const [installment] = await db
+    .insert(schema.financeEntries)
+    .values({ companyId, type: "receber", description: `Crediário ${marca}`, customerId: customer.id, saleId: thirdSale.id, amountCents: 1000, dueDate: today(), createdBy: actor.id })
+    .returning();
   const [purchase] = await db.insert(schema.purchases).values({ companyId, number: 1, orderDate: today(), supplierId: supplier.id }).returning();
   const [purchaseItem] = await db
     .insert(schema.purchaseItems)
@@ -148,6 +152,7 @@ export async function seedCompany(tag: string) {
     contingencyDoc,
     uncertainDoc,
     entry,
+    installment,
     purchase,
     purchaseItem,
     production,

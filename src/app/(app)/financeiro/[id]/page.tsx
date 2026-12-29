@@ -7,6 +7,7 @@ import { Card, PageHeader } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { financeStatus, formatDate } from "@/lib/finance";
 import { paymentLabel } from "@/lib/sales";
+import { can } from "@/lib/permissions";
 import { isUuid } from "@/lib/ids";
 import { EntryForm } from "../entry-form";
 import { DeleteEntryButtons, ReopenButton, SettleForm } from "../settle-form";
@@ -53,16 +54,27 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
                   {isPay ? "Pago" : "Recebido"} em <b>{formatDate(entry.paidDate)}</b>: {formatMoney(entry.paidAmountCents ?? 0)}
                   {entry.paymentMethod && ` · ${paymentLabel(entry.paymentMethod)}`}
                 </p>
-                <ReopenButton id={entry.id} />
+                {!entry.saleId && <ReopenButton id={entry.id} />}
               </div>
             ) : (
-              <SettleForm id={entry.id} amountCents={entry.amountCents} isPay={isPay} />
+              (!entry.saleId && <SettleForm id={entry.id} amountCents={entry.amountCents} isPay={isPay} />)
             )}
           </Card>
+          {entry.saleId ? (
+            <Card className="text-sm text-slate-600">
+              Esta parcela é do crediário e acompanha a venda: recebimento, desconto e correção são feitos na tela do cliente.
+              {entry.customerId && can(session, "crediario") && (
+                <Link href={`/crediario/${entry.customerId}`} className="ml-1 font-medium text-emerald-700 underline">
+                  Abrir o crediário
+                </Link>
+              )}
+            </Card>
+          ) : (
           <Card>
             <h2 className="mb-4 font-semibold">Editar</h2>
             <EntryForm type={entry.type} entry={entry} categories={categories} customer={customer && { id: customer.id, name: customer.name }} />
           </Card>
+          )}
         </div>
         <div className="space-y-6">
           {group.length > 1 && (
@@ -83,10 +95,12 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
               </ul>
             </Card>
           )}
-          <Card>
-            <h2 className="mb-3 font-semibold">Excluir</h2>
-            <DeleteEntryButtons id={entry.id} hasNext={hasNext} />
-          </Card>
+          {!entry.saleId && (
+            <Card>
+              <h2 className="mb-3 font-semibold">Excluir</h2>
+              <DeleteEntryButtons id={entry.id} hasNext={hasNext} />
+            </Card>
+          )}
         </div>
       </div>
     </>

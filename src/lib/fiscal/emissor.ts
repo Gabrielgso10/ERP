@@ -154,7 +154,7 @@ export function montarNfce(v: Venda, d: DadosNfce): Json {
 
   const pago = v.pagamentos.reduce((s, p) => s + p.valorCentavos, 0);
   const detPag = v.pagamentos.map((p) => {
-    const dp: Json = { indPag: 0, tPag: p.forma, vPag: reais(p.valorCentavos) };
+    const dp: Json = { indPag: p.forma === "05" ? 1 : 0, tPag: p.forma, vPag: reais(p.valorCentavos) };
     // Cartão exige o grupo card; 2 = maquininha não integrada ao ERP
     if (p.forma === "03" || p.forma === "04") dp.card = { tpIntegra: "2" };
     return dp;

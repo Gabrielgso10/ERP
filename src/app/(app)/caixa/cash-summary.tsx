@@ -1,10 +1,11 @@
 import { Card } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
-import { PAYMENT_METHODS } from "@/lib/sales";
+import { PAYMENT_METHODS, SALE_METHODS } from "@/lib/sales";
 import type { CashSummary } from "@/server/cash";
 
 export function CashSummaryCards({ summary, counted }: { summary: CashSummary; counted?: number | null }) {
   const diff = counted == null ? null : counted - summary.expectedCashCents;
+  const received = PAYMENT_METHODS.filter((m) => summary.installmentsByMethod[m.value]);
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Card>
@@ -18,7 +19,7 @@ export function CashSummaryCards({ summary, counted }: { summary: CashSummary; c
             <dt>Total vendido</dt>
             <dd>{formatMoney(summary.salesTotalCents)}</dd>
           </div>
-          {PAYMENT_METHODS.map((m) => {
+          {SALE_METHODS.map((m) => {
             const v = summary.byMethod[m.value] ?? 0;
             const shown = m.value === "dinheiro" ? v - summary.changeCents : v;
             if (!v) return null;
@@ -30,6 +31,19 @@ export function CashSummaryCards({ summary, counted }: { summary: CashSummary; c
             );
           })}
         </dl>
+        {received.length > 0 && (
+          <>
+            <h3 className="mt-4 mb-1 text-sm font-semibold">Parcelas do crediário recebidas</h3>
+            <dl className="space-y-1 text-sm text-slate-600">
+              {received.map((m) => (
+                <div key={m.value} className="flex justify-between">
+                  <dt>{m.label}</dt>
+                  <dd>{formatMoney(summary.installmentsByMethod[m.value])}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
       </Card>
       <Card>
         <h2 className="mb-3 font-semibold">Dinheiro na gaveta</h2>
@@ -42,6 +56,12 @@ export function CashSummaryCards({ summary, counted }: { summary: CashSummary; c
             <dt>+ Vendas em dinheiro</dt>
             <dd>{formatMoney((summary.byMethod.dinheiro ?? 0) - summary.changeCents)}</dd>
           </div>
+          {(summary.installmentsByMethod.dinheiro ?? 0) > 0 && (
+            <div className="flex justify-between">
+              <dt>+ Parcelas em dinheiro</dt>
+              <dd>{formatMoney(summary.installmentsByMethod.dinheiro)}</dd>
+            </div>
+          )}
           <div className="flex justify-between">
             <dt>+ Suprimentos</dt>
             <dd>{formatMoney(summary.suprimentosCents)}</dd>

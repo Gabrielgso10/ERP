@@ -273,6 +273,8 @@ export const paymentMethodEnum = pgEnum("payment_method", [
   "cartao_debito",
   "cartao_credito",
   "outro",
+  // Crediário da loja: parte da venda que fica para receber em parcelas (finance_entries.sale_id).
+  "crediario",
 ]);
 /**
  * Motivo de cada movimentação de estoque. "ajuste", "perda" e "uso_interno" são os ajustes
@@ -367,6 +369,8 @@ export const sales = pgTable(
     totalCents: integer("total_cents").notNull(),
     /** Troco devolvido em dinheiro. */
     changeCents: integer("change_cents").notNull().default(0),
+    /** Parte do total que ficou no crediário: conta no faturamento, mas só vira dinheiro ao receber cada parcela. */
+    creditCents: integer("credit_cents").notNull().default(0),
     notes: text("notes"),
     canceledAt: timestamp("canceled_at", { withTimezone: true }),
     canceledBy: uuid("canceled_by").references(() => users.id, { onDelete: "set null" }),
@@ -653,6 +657,8 @@ export const financeTypeEnum = pgEnum("finance_type", ["pagar", "receber"]);
  * Em aberto enquanto `paidDate` é nulo; "atrasada" é calculado (vencimento < hoje).
  * Parcelas/recorrências compartilham `groupId` e são numeradas em `installment`/`installments`.
  * As vendas do PDV NÃO entram aqui: já são recebidas no caixa e o fluxo de caixa soma as duas fontes.
+ * A exceção é o crediário: cada parcela é uma conta a receber com `saleId`, e o fluxo tira `sales.credit_cents`
+ * do valor da venda para não somar duas vezes. Essas contas só mudam por src/server/credit.ts.
  */
 export const financeEntries = pgTable(
   "finance_entries",
@@ -677,6 +683,14 @@ export const financeEntries = pgTable(
     groupId: uuid("group_id"),
     /** Compra que gerou esta conta a pagar (entrada de mercadoria). */
     purchaseId: uuid("purchase_id").references((): AnyPgColumn => purchases.id, { onDelete: "set null" }),
+    /** Venda do PDV no crediário que gerou esta parcela. */
+    saleId: uuid("sale_id").references(() => sales.id, { onDelete: "cascade" }),
+    /** Caixa que estava aberto ao receber a parcela: o dinheiro entra no esperado da gaveta dele. */
+    cashRegisterId: uuid("cash_register_id").references(() => cashRegisters.id, { onDelete: "set null" }),
+    /** Quem recebeu a parcela do crediário. */
+    receivedBy: uuid("received_by").references(() => users.id, { onDelete: "set null" }),
+    /** Sobe a cada recebimento ou estorno da parcela: a tela manda a que mostrou, e tela desatualizada é recusada. */
+    revision: integer("revision").notNull().default(0),
     installment: smallint("installment").notNull().default(1),
     installments: smallint("installments").notNull().default(1),
     notes: text("notes"),
@@ -687,6 +701,8 @@ export const financeEntries = pgTable(
     index("finance_entries_due_idx").on(t.companyId, t.type, t.dueDate),
     index("finance_entries_paid_idx").on(t.companyId, t.paidDate),
     index("finance_entries_group_idx").on(t.groupId),
+    index("finance_entries_sale_idx").on(t.saleId).where(sql`sale_id is not null`),
+    index("finance_entries_register_idx").on(t.cashRegisterId).where(sql`cash_register_id is not null`),
   ],
 );
 
