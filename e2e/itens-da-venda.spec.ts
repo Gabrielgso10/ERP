@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { Client } from "pg";
 import { addItem, openCashRegister, signup, uniqueEmail } from "./helpers";
 
 const NAMES = [
@@ -68,7 +69,7 @@ test("PDV: só a lista da venda fica na tela, e os produtos aparecem ao procurar
   // Celular: a mesma venda, com a barra levando até o pagamento, e nada passando da largura.
   await page.setViewportSize({ width: 320, height: 640 });
   await page.getByRole("button", { name: "Ir para o pagamento" }).click();
-  await expect(page.locator("[name=discount]")).toBeInViewport();
+  await expect(page.getByRole("button", { name: "+ Dinheiro" })).toBeInViewport();
   const long = line(page, NAMES[6]);
   await long.scrollIntoViewIfNeeded();
   const nameBox = (await long.getByText(NAMES[6]).boundingBox())!;
@@ -130,4 +131,66 @@ test("PDV: peso com três casas e valor alto aparecem inteiros, e o teclado segu
   await expect(page.getByRole("button", { name: "Remover Queijo a granel" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(search).toBeFocused();
+});
+
+test("PDV: nome exato vem primeiro, os demais resultados são alcançáveis e o pagamento aparece em tela baixa", async ({ page }) => {
+  const email = uniqueEmail("cafe");
+  await signup(page, { company: "Café Teste", name: "Dona Teste", email, segment: "comercio" });
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    const { rows } = await db.query("select company_id from users where email = $1", [email]);
+    await db.query(
+      `insert into products (company_id, name, price_cents, stock_qty)
+       select $1::uuid, 'Blend de café ' || lpad(i::text, 2, '0'), 1000, 10 from generate_series(1, 30) i union all select $1::uuid, 'Café', 500, 10`,
+      [rows[0].company_id],
+    );
+  } finally {
+    await db.end();
+  }
+  await openCashRegister(page);
+  await page.goto("/pdv");
+  const search = page.getByRole("textbox", { name: "Buscar produto ou serviço" });
+  const found = page.locator("main button", { hasText: "est." });
+
+  // Teclado: "Café" é o primeiro, mas Enter na busca não escolhe sozinho entre vários.
+  await search.fill("3*cafe");
+  await expect(found).toHaveCount(24);
+  await expect(page.getByRole("status").filter({ hasText: "31 resultados, 24 à mostra" })).toHaveCount(1);
+  await search.press("Enter");
+  await expect(page.getByText(/Mais de um item encontrado/)).toBeVisible();
+  await search.press("ArrowDown");
+  await expect(found.first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Quantidade de Café", { exact: true })).toHaveValue("3");
+
+  // O último resultado: pelo teclado, passando por "Mostrar mais".
+  await search.fill("cafe");
+  const more = page.getByRole("button", { name: "Mostrar mais (7)" });
+  await search.press("ArrowDown");
+  for (let i = 0; i < 12 && !(await more.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(found).toHaveCount(31);
+  await expect(found.nth(24)).toBeFocused();
+  await found.last().click();
+  await expect(page.getByLabel("Quantidade de Blend de café 30")).toHaveValue("1");
+  // Outra busca volta a mostrar só o começo.
+  await search.fill("caf");
+  await expect(found).toHaveCount(24);
+
+  // Tela baixa (teclado do celular aberto), com a busca aberta: o pagamento fica acima da barra do total.
+  for (const [width, height] of [[320, 360], [360, 390], [360, 720]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => scrollTo(0, 0));
+    const go = page.getByRole("button", { name: "Ir para o pagamento" });
+    await go.click();
+    await expect.poll(async () => {
+      const pay = (await page.getByRole("button", { name: "+ Dinheiro" }).boundingBox())!;
+      const bar = (await go.locator("xpath=..").boundingBox())!;
+      return pay.y >= 0 && pay.y + pay.height <= bar.y;
+    }, `${width}x${height}`).toBe(true);
+  }
+  await page.getByRole("button", { name: "+ Dinheiro" }).click();
+  await expect(page.getByLabel("Valor", { exact: true })).toBeVisible();
 });

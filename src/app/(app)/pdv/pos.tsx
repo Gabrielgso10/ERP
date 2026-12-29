@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { ScanBarcode, X } from "lucide-react";
 import { Button, Card, FormMessage, Input, Select, cx } from "@/components/ui";
 import { Lookup, type LookupOption } from "@/components/combobox";
@@ -154,6 +155,9 @@ type PaymentLine = { method: PaymentMethodValue; amount: string };
 
 const qtyToNumber = (q: string) => Number(parseQuantity(q) ?? 0);
 
+/** Resultados da busca mostrados de cada vez; os demais vêm em "Mostrar mais". */
+const RESULTS_STEP = 24;
+
 /** Põe o cursor no campo com o conteúdo selecionado: digitar já substitui. */
 function focusField(el: HTMLInputElement | null | undefined) {
   el?.focus();
@@ -274,13 +278,26 @@ export function Pos({
 
   // O leitor e a busca por nome compartilham o prefixo de quantidade.
   const { qty: searchQty, term } = splitQuantity(search);
-  const results = useMemo(() => {
+  const matches = useMemo(() => {
     if (!term) return [];
     const nameTerm = normalizeText(term);
+    // O nome (ou código) digitado inteiro vem primeiro, depois o que começa com ele: "café" não some atrás dos "blend de café".
+    const rank = (c: CatalogItem) => (c.searchName === nameTerm || c.codes.includes(term) ? 0 : nameTerm && c.searchName.startsWith(nameTerm) ? 1 : 2);
     return catalog
       .filter((c) => (nameTerm && c.searchName.includes(nameTerm)) || c.codes.some((code) => code.includes(term)))
-      .slice(0, 24);
+      .map((item) => ({ item, rank: rank(item) }))
+      .sort((x, y) => x.rank - y.rank)
+      .map((x) => x.item);
   }, [catalog, term]);
+  /** Quantos resultados estão à mostra, para o termo em que se pediu mais: outro termo volta ao começo. */
+  const [expanded, setExpanded] = useState({ term: "", count: RESULTS_STEP });
+  const results = matches.slice(0, expanded.term === term ? expanded.count : RESULTS_STEP);
+  const hidden = matches.length - results.length;
+  function showMore() {
+    const first = results.length;
+    flushSync(() => setExpanded({ term, count: first + RESULTS_STEP }));
+    resultsRef.current?.querySelectorAll("button")[first]?.focus();
+  }
 
   function add(item: CatalogItem, qty = "1") {
     // A venda já foi enviada (ou o carrinho recuperado está em conferência): o que entrasse agora sumiria junto.
@@ -307,12 +324,12 @@ export function Pos({
     if (!term || submitting.current) return;
     const exact = findByCode(catalog, term, (c) => c.codes);
     if (exact) return add(exact, searchQty);
-    if (results.length === 1 && !loadingProducts) return add(results[0], searchQty);
+    if (matches.length === 1 && !loadingProducts) return add(matches[0], searchQty);
     if (loadingProducts) {
       searchWaiting.current = true;
       return;
     }
-    setError(results.length === 0 ? "Nenhum item encontrado." : "Mais de um item encontrado: clique no item desejado.");
+    setError(matches.length === 0 ? "Nenhum item encontrado." : "Mais de um item encontrado: clique no item desejado.");
   }
 
   function addScanned(code: string, qty: string) {
@@ -690,7 +707,8 @@ export function Pos({
     if (!step) return;
     e.preventDefault();
     if (e.key === "ArrowUp" && i < columns) focusField(searchRef.current);
-    else buttons[i + step]?.focus();
+    // Última linha incompleta: descer leva ao último, para "Mostrar mais" ser alcançado.
+    else (buttons[i + step] ?? (e.key === "ArrowDown" ? buttons.at(-1) : undefined))?.focus();
   }
 
   if (done) {
@@ -778,7 +796,7 @@ export function Pos({
           </span>
           <Button type="button" onClick={() => {
               const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-              document.getElementById("pdv-carrinho")?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+              document.getElementById("pdv-pagamento")?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
             }}>
             Ir para o pagamento
           </Button>
@@ -795,6 +813,8 @@ export function Pos({
           <Input
             ref={searchRef}
             name="search"
+            aria-label="Buscar produto ou serviço"
+            aria-describedby="pdv-busca-ajuda"
             autoFocus
             aria-keyshortcuts={POS_KEYS.search}
             autoComplete="off"
@@ -819,6 +839,16 @@ export function Pos({
             className="w-full py-3 pl-11 text-base"
           />
         </div>
+        <span id="pdv-busca-ajuda" className="sr-only">
+          Digite o nome ou leia o código de barras. Seta para baixo entra nos resultados e Enter coloca o item na venda.
+        </span>
+        <span role="status" className="sr-only">
+          {!term
+            ? ""
+            : matches.length === 0
+              ? loadingProducts ? "Carregando os produtos" : "Nada encontrado"
+              : `${matches.length} ${matches.length === 1 ? "resultado" : "resultados"}${hidden > 0 ? `, ${results.length} à mostra` : ""}`}
+        </span>
         {queuedCount > 0 && (
           <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
             {queuedCount === 1 ? "1 leitura espera" : `${queuedCount} leituras esperam`} a lista de produtos terminar de carregar. A venda só pode ser finalizada depois disso.
@@ -874,6 +904,15 @@ export function Pos({
                   </button>
                 );
               })}
+              {hidden > 0 && (
+                <button
+                  type="button"
+                  onClick={showMore}
+                  className="col-span-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:border-emerald-500 hover:bg-emerald-50"
+                >
+                  Mostrar mais ({hidden})
+                </button>
+              )}
             </div>
           ))}
         <CartItems
