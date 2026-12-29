@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { ScanBarcode, ShoppingBasket, X } from "lucide-react";
+import { ScanBarcode, X } from "lucide-react";
 import { Button, Card, FormMessage, Input, Select, cx } from "@/components/ui";
 import { Lookup, type LookupOption } from "@/components/combobox";
 import { Qty } from "@/components/quantity";
@@ -15,10 +15,10 @@ import { formatMoney, parseMoneyToCents, parseQuantity } from "@/lib/format";
 import {
   PAYMENT_METHODS,
   computeTotals,
-  lineTotalCents,
   validateSale,
   type PaymentMethodValue,
 } from "@/lib/sales";
+import { CartItems } from "./cart-items";
 import { POS_KEYS } from "@/lib/pos-shortcuts";
 import { findByCode, readScan, splitQuantity } from "@/lib/scanner";
 import { loadReceipt } from "../vendas/receipt-action";
@@ -142,7 +142,7 @@ type CatalogItem = {
   codes: string[];
 };
 
-type CartLine = { key: string; kind: "product" | "service"; id: string; name: string; unit: string; priceCents: number; qty: string };
+export type CartLine = { key: string; kind: "product" | "service"; id: string; name: string; unit: string; priceCents: number; qty: string };
 type PaymentLine = { method: PaymentMethodValue; amount: string };
 
 const qtyToNumber = (q: string) => Number(parseQuantity(q) ?? 0);
@@ -231,7 +231,6 @@ export function Pos({
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const cartRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const submitting = useRef(false);
   /**
@@ -650,7 +649,7 @@ export function Pos({
       return;
     }
     if (key === "search") focusField(searchRef.current);
-    else if (key === "quantity") focusField([...(cartRef.current?.querySelectorAll("input") ?? [])].at(-1));
+    else if (key === "quantity") focusField([...document.querySelectorAll<HTMLInputElement>("#pdv-itens input")].at(-1));
     else if (key === "discount") focusField(document.querySelector<HTMLInputElement>("#pdv-carrinho [name=discount]"));
     else if (key === "finish") finish();
     else payByKey(key);
@@ -748,7 +747,7 @@ export function Pos({
 
   return (
     <div className={cx("grid gap-4 lg:grid-cols-5", cart.length > 0 && "pb-20 lg:pb-0")}>
-      {/* No celular o carrinho fica abaixo do catálogo: esta barra mostra o total e leva até o pagamento. */}
+      {/* No celular os itens ficam abaixo do catálogo: esta barra mostra o total e leva até eles e o pagamento. */}
       {cart.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_16px_rgb(0_0_0/0.1)] lg:hidden">
           <span className="text-sm">
@@ -759,7 +758,7 @@ export function Pos({
           </span>
           <Button type="button" onClick={() => {
               const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-              document.getElementById("pdv-carrinho")?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+              document.getElementById("pdv-itens")?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
             }}>
             Ver itens e pagar
           </Button>
@@ -768,9 +767,10 @@ export function Pos({
       {notice && !linked && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 lg:col-span-5">{notice}</p>
       )}
-      {/* Catálogo */}
-      <div className="lg:col-span-3">
-        <div className="relative mb-4">
+      {/* Busca, itens da venda e catálogo. No computador os itens vêm logo abaixo da busca; enquanto se procura, os
+          resultados passam para cima deles. No celular o catálogo continua antes. */}
+      <div className="flex min-w-0 flex-col gap-4 lg:col-span-3">
+        <div className="relative">
           <ScanBarcode className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
           <Input
             ref={searchRef}
@@ -800,12 +800,12 @@ export function Pos({
           />
         </div>
         {queuedCount > 0 && (
-          <p role="status" className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
             {queuedCount === 1 ? "1 leitura espera" : `${queuedCount} leituras esperam`} a lista de produtos terminar de carregar. A venda só pode ser finalizada depois disso.
           </p>
         )}
         {productsFailed && (
-          <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">
             {loadingProducts ? "A lista de produtos não chegou inteira." : "Não foi possível atualizar preços e estoque da lista."}
             <Button type="button" variant="secondary" onClick={() => router.refresh()}>
               Tentar de novo
@@ -813,9 +813,13 @@ export function Pos({
           </div>
         )}
         {results.length === 0 ? (
-          <p className="text-sm text-slate-500">{loadingProducts ? "Carregando os produtos..." : "Nenhum item encontrado."}</p>
+          <p className={cx("text-sm text-slate-500", !term && "lg:order-2")}>{loadingProducts ? "Carregando os produtos..." : "Nenhum item encontrado."}</p>
         ) : (
-          <div ref={resultsRef} onKeyDown={onResultsKey} className="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,47%),1fr))] gap-2">
+          <div ref={resultsRef} onKeyDown={onResultsKey} className={cx(
+              "grid grid-cols-[repeat(auto-fill,minmax(min(9rem,47%),1fr))] gap-2",
+              term ? "lg:-m-2 lg:max-h-72 lg:overflow-y-auto lg:p-2" : "lg:order-2",
+            )}
+          >
             {results.map((item) => {
               const inCart = cart.find((l) => l.key === item.key);
               return (
@@ -856,10 +860,19 @@ export function Pos({
             })}
           </div>
         )}
+        <CartItems
+          cart={cart}
+          stockOf={stockOf}
+          locked={checkingDraft !== null}
+          onQty={(key, qty) => setCart((prev) => prev.map((x) => (x.key === key ? { ...x, qty } : x)))}
+          onRemove={(key) => setCart((prev) => prev.filter((x) => x.key !== key))}
+          onDone={() => focusField(searchRef.current)}
+          className="lg:order-1"
+        />
       </div>
 
-      {/* Carrinho e pagamento */}
-      <Card id="pdv-carrinho" className="flex flex-col gap-4 lg:col-span-2">
+      {/* Cliente, total e pagamento */}
+      <Card id="pdv-carrinho" className="flex flex-col gap-4 lg:col-span-2 lg:self-start">
         {linked && (
           <div className="flex items-start justify-between gap-2 rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
             <span>
@@ -878,56 +891,6 @@ export function Pos({
         )}
         {/* Carrinho recuperado que já tinha sido enviado: travado até saber se virou venda, para nada novo sumir junto. */}
         <fieldset disabled={checkingDraft !== null} className="contents">
-        <div ref={cartRef}>
-          <h2 className="mb-2 font-semibold">Itens</h2>
-          {cart.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
-              <ShoppingBasket className="size-6 text-slate-400" aria-hidden />
-              Nenhum item. Busque ou clique em um produto/serviço.
-            </div>
-          ) : (
-            <ul className="divide-y divide-slate-100 text-sm">
-              {cart.map((l) => {
-                const q = qtyToNumber(l.qty);
-                const stock = l.kind === "product" ? stockOf(l) : undefined;
-                return (
-                  <li key={l.key} className="flex animate-line items-center gap-2 py-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{l.name}</p>
-                      <p className="text-xs text-slate-500">
-                        {formatMoney(l.priceCents)} / {l.unit}
-                        {stock != null && q > stock && (
-                          <span className="ml-2 text-amber-700">estoque: <Qty value={stock} unit={l.unit} /></span>
-                        )}
-                      </p>
-                    </div>
-                    <input
-                      aria-label={`Quantidade de ${l.name}`}
-                      inputMode="decimal"
-                      value={l.qty}
-                      onChange={(e) => setCart((prev) => prev.map((x) => (x.key === l.key ? { ...x, qty: e.target.value } : x)))}
-                      onKeyDown={(e) => e.key === "Enter" && focusField(searchRef.current)}
-                      className={cx(
-                        "w-16 rounded-md border px-2 py-1 text-right tabular-nums outline-none focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/15",
-                        parseQuantity(l.qty) == null || q <= 0 ? "border-red-400" : "border-slate-300",
-                      )}
-                    />
-                    <span className="w-20 text-right font-medium tabular-nums">{formatMoney(lineTotalCents(parseQuantity(l.qty) ?? "0", l.priceCents))}</span>
-                    <button
-                      type="button"
-                      aria-label={`Remover ${l.name}`}
-                      onClick={() => setCart((prev) => prev.filter((x) => x.key !== l.key))}
-                      className="rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <X className="size-4" aria-hidden />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
         <div className="grid grid-cols-2 gap-2">
           <label className="col-span-2 flex flex-col gap-1 text-sm">
             <span className="font-medium text-slate-700">Cliente (opcional)</span>

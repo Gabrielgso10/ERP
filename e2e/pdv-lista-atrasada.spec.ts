@@ -155,7 +155,7 @@ test("preço mudou no cadastro: não registra, mostra o novo e só vende depois 
   await changePrice("Zeta 60", 1500);
 
   const finish = page.getByRole("button", { name: "Finalizar venda" });
-  const cart = page.locator("#pdv-carrinho");
+  const cart = page.locator("#pdv-itens");
   await finish.click();
   await expect(page.getByText(/não foi registrada: o preço mudou.*Zeta 60 de R\$\s10,00 para R\$\s15,00/)).toBeVisible();
   await expect(cart.getByText(/R\$\s15,00 \/ UN/)).toBeVisible();
