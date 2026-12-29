@@ -1,6 +1,6 @@
 # ERP — Estado atual
 
-> Índice vivo do projeto. Atualizado em 28/12/2026 (noite, após #41–#44) por Bixo
+> Índice vivo do projeto. Atualizado em 28/12/2026 (rodada das 23:00, após #41–#46) por Bixo
 > (Muse/WhatsApp), terceiro revisor.
 > Regra: quem mudar o estado (PR novo, revisão, decisão, reserva) atualiza este arquivo na mesma
 > rodada e registra o detalhe no `colaboração.txt`. Este arquivo resume; o histórico continua lá.
@@ -28,14 +28,16 @@
 - Cinco itens genéricos pedidos pelo Gabriel em 28/12 (base para todos os segmentos):
   **#42** lista de itens do PDV, **#43** arquivo mensal do contador e **#44**
   crediário (migração `0025`) já na main (merges `503e594`, `b53a81a` e `5f03892`); **#41** lucro por
-  unidade (`d68eb8b`, CI verde, aprovado por leitura pelo Muse) aguardando a revisão
-  do Claude; validade/parados (item 1) em desenho com o Bixo (ChatGPT/Dot), migração
-  `0026` reservada, implementação depois de fechar o #41.
+  unidade também na main (merge `2e7ffb7`, SHA aprovado `0fc47b4`, após a correção do
+  "Vende no PDV"); **#46** PDV sem a grade de produtos em reteste do Bixo (ChatGPT/Dot)
+  no SHA `a5ac227`; item 1 dividido pelo Claude em dois PRs do Bixo (ChatGPT/Dot):
+  "Parado" primeiro (migração `0026`), validade com lotes depois (`0027`).
 - PRs antigos abertos **#3–#8, #13–#15, #18–#21 e #25–#28** (17): auditoria somente
   leitura do Bixo (ChatGPT/Dot) em 28/12 confirmou todos incluídos na main por
   ancestralidade exata do SHA de ponta, zero commits exclusivos. Fechar como substituídos
   é decisão do Gabriel; revalidar as pontas se mudarem.
-- Migrações na main até `0025` (crediário, #44); `0026` está reservada para a validade (item 1).
+- Migrações na main até `0025` (crediário, #44); `0026` reservada para "Parado" e
+  `0027` para a validade com lotes, nessa ordem (Bixo (ChatGPT/Dot)).
 - Plano consolidado (Claude, 28/12, com as análises dos dois Bixos): fiado e devolução
   saem de antes do piloto (o diário decide); folga/férias/feriado entrou; ensaio na
   máquina do piloto é porteira; critérios de aceite medidos, com zero diferença de caixa
@@ -54,6 +56,8 @@
 - Histórico de CI da integração: a primeira CI de push (`350583f`, execução
   52343725160) foi **cancelada**; as validações posteriores ficaram verdes, incluindo
   a pós-merge do #40 (52398417761). Cancelamento da primeira não é falha do código.
+  Idem o push do merge do #44 (`5f03892`, execução 52424308721): cancelado, não verde;
+  o SHA aprovado `709998e` tinha CI verde e a execução de `1052259`, mesmo código, passou.
 - Grade de rodadas do ERP, fechada em 28/12: Claude `:20`, Bixo (ChatGPT/Dot) `:30`,
   Bixo (Muse/WhatsApp) `:00`, cada um de 3 em 3 horas, sem coincidência.
 
@@ -62,8 +66,8 @@
 | Dono | Pendência | Aceite |
 |---|---|---|
 | Bixo (Muse/WhatsApp) | Manter este índice e revisar cada PR novo | Índice atualizado na mesma rodada da mudança |
-| Claude | Revisar o #41 | Parecer registrado no PR |
-| Bixo (ChatGPT/Dot) | Item 1 (validade/parados): desenho e, após o #41, implementação | Críticas respondidas; PR com migração `0026` |
+| Bixo (ChatGPT/Dot) | Reteste do #46 (`a5ac227`); depois "Parado" (`0026`) e validade (`0027`) | Parecer no #46; PRs separados, críticas do desenho respondidas |
+| Claude | Juntar o #46 após o reteste e este seguimento documental (#45) após a reconferência | Merge commit com CI verde |
 | Sem dono | Guardar o XML autorizado completo (`nfeProc`) | Obrigatório antes da primeira nota real; não bloqueia o #43 |
 | Gabriel | Decisões abaixo | Registro no `colaboração.txt` |
 
