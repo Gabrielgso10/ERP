@@ -6,14 +6,16 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SignedXml } from "xml-crypto";
 import { DOMParser } from "@xmldom/xmldom";
 import { NFCEAutorizacaoService, NFCEWizard } from "@nfewizard/nfce";
-import { chaveDeAcesso, montarNfce, type Json } from "@/lib/fiscal/emissor";
+import { montarNfce, paraContingenciaOffline, type Json } from "@/lib/fiscal/emissor";
 import { qrCodeFromXml } from "@/lib/fiscal/venda";
 import { faltaProtocolo, nomeArquivoXml, xmlAutorizado } from "@/lib/fiscal/xml-autorizado";
 import { selfSignedPfx } from "./support/certificado";
+
+vi.mock("server-only", () => ({}));
 
 const CNPJ = "11222333000181";
 const PROTOCOLO = "135260000000001";
@@ -22,7 +24,7 @@ const dir = mkdtempSync(path.join(tmpdir(), "nfeproc-"));
 let assinado = "";
 let prot: Json;
 
-async function autorizar(assinaturaSefaz = "") {
+async function emissor(assinaturaSefaz = "") {
   const emitente = {
     cnpj: CNPJ, razaoSocial: "PADARIA TESTE LTDA", inscricaoEstadual: "123456789012", crt: 1 as const, codigoMunicipioIbge: "3550308",
     endereco: { logradouro: "RUA A", numero: "10", bairro: "CENTRO", municipio: "SAO PAULO", uf: "SP", cep: "01001000" },
@@ -42,16 +44,21 @@ async function autorizar(assinaturaSefaz = "") {
   const Service = NFCEAutorizacaoService as unknown as new (...args: unknown[]) => Json;
   const service = new Service(lib.environment, lib.utility, lib.xmlBuilder, {}, lib.saveFiles, lib.gerarConsulta);
   service.callWebService = async (soap: string) => {
+    const chave = soap.match(/Id="NFe(\d{44})"/)![1];
     const digest = soap.match(/<DigestValue>([^<]+)</)![1];
     return { data:
       `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><nfeResultMsg xmlns="${NS}/wsdl/NFeAutorizacao4">` +
       `<retEnviNFe xmlns="${NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SP_TESTE</verAplic><cStat>104</cStat><xMotivo>Lote processado</xMotivo>` +
       `<cUF>35</cUF><dhRecbto>2026-12-10T12:00:05-03:00</dhRecbto><protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SP_TESTE</verAplic>` +
-      `<chNFe>${chaveDeAcesso(payload)}</chNFe><dhRecbto>2026-12-10T12:00:05-03:00</dhRecbto><nProt>${PROTOCOLO}</nProt><digVal>${digest}</digVal>` +
+      `<chNFe>${chave}</chNFe><dhRecbto>2026-12-10T12:00:05-03:00</dhRecbto><nProt>${PROTOCOLO}</nProt><digVal>${digest}</digVal>` +
       `<cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt>${assinaturaSefaz}</protNFe></retEnviNFe></nfeResultMsg></soap:Body></soap:Envelope>` };
   };
-  const resp = await service.Exec(payload);
-  return resp.xmls[0] as Json;
+  return { service, payload };
+}
+
+async function autorizar(assinaturaSefaz?: string) {
+  const { service, payload } = await emissor(assinaturaSefaz);
+  return (await service.Exec(payload)).xmls[0] as Json;
 }
 
 beforeAll(async () => {
@@ -110,9 +117,27 @@ describe("XML autorizado da NFC-e", () => {
     ["protocolo de outro ambiente", { tpAmb: "1" }],
     ["protocolo fora do formato", { nProt: "123" }],
     ["data fora do formato", { dhRecbto: "10/12/2026" }],
+    ["dia que não existe", { dhRecbto: "2026-02-30T12:00:05-03:00" }],
+    ["hora que não existe", { dhRecbto: "2026-12-10T24:00:05-03:00" }],
+    ["fuso fora do esquema", { dhRecbto: "2026-12-10T12:00:05-03:30" }],
+    ["motivo vazio", { xMotivo: " " }],
+    ["motivo longo demais", { xMotivo: "a".repeat(256) }],
+    ["aplicativo longo demais", { verAplic: "a".repeat(21) }],
+    ["mais de cinco avisos", { cMsg: Array(6).fill("1"), xMsg: Array(6).fill("Aviso") }],
+    ["aviso sem código", { xMsg: "Aviso" }],
+    ["código sem aviso", { cMsg: "1" }],
+    ["código de aviso fora do formato", { cMsg: "A1", xMsg: "Aviso" }],
   ])("mantém só a nota assinada quando o protocolo não serve: %s", (_caso, troca) => {
     expect(xmlAutorizado(assinado, { ...prot, ...troca })).toBe(assinado);
   });
+
+  it("a contingência retransmitida pela biblioteca conserva o resumo da nota original", async () => {
+    const { contingencyPayloadFromXml } = await import("@/server/fiscal/clients");
+    const { service, payload } = await emissor();
+    const original = (await service.Exec(paraContingenciaOffline(payload, new Date("2026-12-10T15:05:00Z")))).xmls[0].xmlAssinado as string;
+    const item = (await service.ExecTransmitirContingencia(await contingencyPayloadFromXml(original))).xmls[0] as Json;
+    expect(xmlAutorizado(original, item.protNFe.infProt)).toContain(`${original}<protNFe`);
+  }, 30_000);
 
   it("mantém válida a assinatura da nota dentro do pacote, e acusa alteração", () => {
     const valida = (xml: string) => {
@@ -151,7 +176,8 @@ describe("XML autorizado da NFC-e", () => {
   });
 
   it.skipIf(semXmllint)("passa no esquema procNFe 4.00, com e sem avisos", () => {
-    for (const p of [prot, { ...prot, cMsg: "1", xMsg: "Aviso" }, { ...prot, cMsg: ["1", "2", "3"], xMsg: ["Um", "Dois", "Três"] }]) {
+    for (const p of [prot, { ...prot, cMsg: "1", xMsg: "Aviso" }, { ...prot, cMsg: ["1", "2", "3"], xMsg: ["Um", "Dois", "Três"] },
+      { ...prot, cMsg: Array(5).fill("1234"), xMsg: Array(5).fill("Aviso") }, { ...prot, nProt: "13526000000000123" }, { ...prot, dhRecbto: "2028-02-29T23:59:59-03:00" }]) {
       const r = validaXsd(xmlAutorizado(assinado, p));
       expect(r.stderr).toMatch(/ validates\s*$/);
       expect(r.status).toBe(0);

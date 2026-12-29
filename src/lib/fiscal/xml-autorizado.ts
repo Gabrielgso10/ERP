@@ -5,6 +5,20 @@ const NS = "http://www.portalfiscal.inf.br/nfe";
 const FIELDS = ["tpAmb", "verAplic", "chNFe", "dhRecbto", "nProt", "digVal", "cStat", "xMotivo"] as const;
 
 const escapeText = (v: unknown) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Protocolo no leiaute 4.00 (TProt): 15 ou 17 dígitos. */
+export const PROTOCOLO_AUTORIZACAO = /^(\d{15}|\d{17})$/;
+const ambienteDaNota = (xml: string) => xml.match(/<tpAmb>(\d)<\/tpAmb>/)?.[1];
+
+/** TString do esquema: sem espaço nas pontas e só caracteres até ÿ. */
+const validText = (v: unknown, max: number) => String(v ?? "").length <= max && /^[!-ÿ]([ -ÿ]*[!-ÿ])?$/.test(String(v ?? ""));
+
+/** TDateTimeUTC do esquema, com dia que existe no calendário. */
+function validDateTime(v: string) {
+  const m = v.match(/^(20\d\d-\d\d-\d\d)T([01]\d|2[0-3]):[0-5]\d:[0-5]\d([+-](0\d|1[01]):00|\+12:00)$/);
+  const day = m && new Date(`${m[1]}T00:00:00Z`);
+  return !!day && !Number.isNaN(day.getTime()) && day.toISOString().startsWith(m[1]);
+}
+
 const tag = (name: string, v: unknown) => `<${name}>${escapeText(v)}</${name}>`;
 
 /**
@@ -19,21 +33,28 @@ const tag = (name: string, v: unknown) => `<${name}>${escapeText(v)}</${name}>`;
 export function xmlAutorizado(assinado: string, prot: Json): string {
   const nota = assinado.replace(/^\s*<\?xml[^>]*\?>\s*/, "");
   const digest = nota.match(/<DigestValue>\s*([^<\s]+)\s*<\/DigestValue>/)?.[1];
+  const codes = [prot.cMsg ?? []].flat().map(String);
+  const alerts = [prot.xMsg ?? []].flat().map(String);
   const serve =
     String(prot.cStat) === "100" &&
-    FIELDS.every((f) => prot[f] !== undefined && prot[f] !== null && prot[f] !== "") &&
-    /^(\d{15}|\d{17})$/.test(String(prot.nProt)) &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(String(prot.dhRecbto)) &&
+    PROTOCOLO_AUTORIZACAO.test(String(prot.nProt)) &&
+    validDateTime(String(prot.dhRecbto)) &&
+    validText(prot.verAplic, 20) &&
+    validText(prot.xMotivo, 255) &&
+    // Avisos vêm em pares de código e texto, no máximo cinco. Sem inventar o que faltar.
+    alerts.length <= 5 &&
+    codes.length === alerts.length &&
+    codes.every((c) => /^\d{1,4}$/.test(c)) &&
+    alerts.every((m) => validText(m, 255)) &&
     prot.digVal === digest &&
-    nota.match(/<tpAmb>(\d)<\/tpAmb>/)?.[1] === String(prot.tpAmb) &&
+    ambienteDaNota(nota) === String(prot.tpAmb) &&
     nota.includes(`Id="NFe${prot.chNFe}"`);
   if (!serve) return assinado;
 
-  const codes = [prot.cMsg ?? []].flat();
-  const alerts = [prot.xMsg ?? []].flat().map((msg, i) => tag("cMsg", codes[i] ?? "0") + tag("xMsg", msg));
+  const pairs = alerts.map((msg, i) => tag("cMsg", codes[i]) + tag("xMsg", msg));
   return (
     `<?xml version="1.0" encoding="UTF-8"?><nfeProc versao="4.00" xmlns="${NS}">${nota}<protNFe versao="4.00">` +
-    `<infProt Id="ID${escapeText(prot.nProt)}">${FIELDS.map((f) => tag(f, prot[f])).join("")}${alerts.join("")}</infProt></protNFe></nfeProc>`
+    `<infProt Id="ID${prot.nProt}">${FIELDS.map((f) => tag(f, prot[f])).join("")}${pairs.join("")}</infProt></protNFe></nfeProc>`
   );
 }
 

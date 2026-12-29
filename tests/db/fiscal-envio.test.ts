@@ -72,6 +72,8 @@ const calls: Json[] = [];
 let autorizacao: Handler = async () => [];
 let cancelar: (p: Json) => Promise<Json> = async () => ({});
 let transmissao: Handler = async () => [];
+/** XML assinado que o emissor devolve na contingência. */
+let offlineXml: (p: Json) => string = JSON.stringify;
 
 // No ensaio da guarda, usa-se o cliente da aplicação e simula-se apenas sua fronteira com o SDK.
 const sdk = vi.hoisted(() => ({
@@ -96,13 +98,14 @@ vi.mock("@/server/fiscal/clients", () => ({
     NFCE_Autorizacao: async (p: Json) => {
       calls.push(p);
       const ide = p.NFe[0].infNFe.ide;
-      if (ide.tpEmis === 9) return answer("000", "Emitida em contingência", p, { verAplic: "contingencia" });
+      if (ide.tpEmis === 9) return [{ ...answer("000", "Emitida em contingência", p, { verAplic: "contingencia" })[0], xmlAssinado: offlineXml(p) }];
       return autorizacao(p);
     },
     NFCE_TransmitirContingencia: async (p: Json) => transmissao(p),
     NFCE_Cancelamento: (p: Json) => cancelar(p),
   })),
-  contingencyPayloadFromXml: async (xml: string) => JSON.parse(xml),
+  // A nota sintética assinada leva o conteúdo em comentário, para o teste refazer o envio.
+  contingencyPayloadFromXml: async (xml: string) => JSON.parse(xml.match(/<!--([\s\S]*)-->/)?.[1] ?? xml),
   nfseClient: async () => ({}),
 }));
 
@@ -138,6 +141,7 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
   beforeEach(() => {
     calls.length = 0;
     cancelar = async () => ({});
+    offlineXml = JSON.stringify;
     settings.environment = "homologacao";
     autorizacao = async (p) => answer("100", "Autorizado o uso da NF-e", p, { nProt: "135260000000001" });
     transmissao = async (p) => answer("100", "Autorizado o uso da NF-e", p, { nProt: "135260000000002" });
@@ -238,7 +242,7 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     const uncertain = await emit.emitForSale(a.session, a.saleId, "nfce");
     expect(emit.manualCheckOptions(uncertain)).toEqual(["autorizada", "nao_consta"]);
     await expect(emit.recordManualCheck(owner(a.session), uncertain.id, { result: "nao_consta", justification })).rejects.toThrow(/30 minutos/);
-    await expect(emit.recordManualCheck(owner(a.session), uncertain.id, { result: "autorizada", protocol: "123", justification })).rejects.toThrow(/15 dígitos/);
+    await expect(emit.recordManualCheck(owner(a.session), uncertain.id, { result: "autorizada", protocol: "123", justification })).rejects.toThrow(/15 ou 17 dígitos/);
     await expect(emit.recordManualCheck(owner(a.session), uncertain.id, { result: "autorizada", protocol: "135260000000321", justification: "curta" })).rejects.toThrow(/justificativa/);
     await expect(emit.recordManualCheck({ ...owner(a.session), companyId: randomUUID() }, uncertain.id, { result: "autorizada", protocol: "135260000000321", justification })).rejects.toThrow(/não encontrada/);
     const ok = await emit.recordManualCheck(owner(a.session), uncertain.id, { result: "autorizada", protocol: "135260000000321", justification });
@@ -720,6 +724,7 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     // Nota assinada sintética: o que importa aqui é qual XML cada caminho grava.
     const signed = (p: Json) =>
       `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${chaveDeAcesso(p)}"><ide><tpAmb>2</tpAmb></ide></infNFe><Signature><DigestValue>abc=</DigestValue></Signature></NFe>`;
+    const signedOffline = (p: Json) => signed(p).replace("</NFe>", `<!--${JSON.stringify(p)}--></NFe>`);
     const authorized = (p: Json, nProt: string): Json[] => {
       const [item] = answer("100", "Autorizado o uso da NF-e", p, { tpAmb: "2", verAplic: "SP_TESTE", dhRecbto: "2026-12-10T12:00:05-03:00", nProt, digVal: "abc=" });
       return [{ ...item, xmlAssinado: signed(p) }];
@@ -750,6 +755,7 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     it.each(["direta", "reenvio", "contingência"])("resumo divergente na %s: continua autorizada, com protocolo, e o XML fica marcado como incompleto", async (via) => {
       const { faltaProtocolo } = await import("@/lib/fiscal/xml-autorizado");
       const { session, saleId } = await newSale();
+      offlineXml = signedOffline;
       const wrong: Handler = async (p) => {
         const [item] = authorized(p, "135260000000014");
         item.protNFe.infProt.digVal = "outro=";
@@ -774,18 +780,73 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
       expect(faltaProtocolo(doc)).toBe(true);
     });
 
+    const send = async (via: string, reply: Handler) => {
+      const { session, saleId } = await newSale();
+      if (via === "direta") {
+        autorizacao = reply;
+        await emit.emitForSale(session, saleId, "nfce");
+      } else if (via === "reenvio") {
+        autorizacao = fail("timeout of 30000ms exceeded");
+        const doc = await emit.emitForSale(session, saleId, "nfce");
+        autorizacao = reply;
+        await emit.retryUncertain(session, doc.id);
+      } else {
+        const doc = await emit.emitForSale(session, saleId, "nfce", { offlineOnly: true });
+        transmissao = reply;
+        await emit.transmitContingency(session, doc.id);
+      }
+      return { session, saleId, doc: (await docs(saleId))[0] };
+    };
+    const VIAS = ["direta", "reenvio", "contingência"];
+
+    it.each(VIAS)("resposta de outro ambiente na %s não autoriza: fica a conferir", async (via) => {
+      const { doc } = await send(via, async (p) => {
+        const [item] = authorized(p, "135260000000015");
+        item.protNFe.infProt.tpAmb = "1";
+        return [item];
+      });
+      expect(doc).toMatchObject({ status: via === "contingência" ? "contingencia" : "processando", needsCheck: true, protocol: null });
+    });
+
+    it.each(VIAS)("protocolo de 17 dígitos na %s autoriza", async (via) => {
+      const { doc } = await send(via, async (p) => authorized(p, "13526000000000016"));
+      expect(doc).toMatchObject({ status: "autorizado", needsCheck: false, protocol: "13526000000000016" });
+    });
+
+    it("contingência: o XML da resposta nunca troca o que foi assinado e entregue ao cliente", async () => {
+      const { session, saleId } = await newSale();
+      const before = await emit.emitForSale(session, saleId, "nfce", { offlineOnly: true });
+      transmissao = async (p) => authorized(p, "135260000000017");
+      await emit.transmitContingency(session, before.id);
+      const [doc] = await docs(saleId);
+      expect(doc).toMatchObject({ status: "autorizado", protocol: "135260000000017", xml: before.xml });
+    });
+
+    it("transmitir todas não reenvia contingência a conferir; a escolhida pela pessoa, sim", async () => {
+      let sent = 0;
+      const { session, doc } = await send("contingência", async (p) => {
+        sent++;
+        return answer("204", "Rejeição: Duplicidade de NF-e", p);
+      });
+      expect(doc.needsCheck).toBe(true);
+      expect(await emit.transmitContingency(session)).toEqual({ authorized: 0, stillPending: 1, rejected: 0 });
+      expect(sent).toBe(1);
+      await emit.transmitContingency(session, doc.id);
+      expect(sent).toBe(2);
+    });
+
     it("na transmissão da contingência, que até lá guarda só a nota assinada", async () => {
       const { session, saleId } = await newSale();
+      offlineXml = signedOffline;
       const doc = await emit.emitForSale(session, saleId, "nfce", { offlineOnly: true });
       expect(doc.status).toBe("contingencia");
       expect(doc.xml).not.toContain("nfeProc");
-      let sent!: Json;
-      transmissao = async (p) => {
-        sent = p;
-        return authorized(p, "135260000000013");
-      };
+      transmissao = async (p) => authorized(p, "135260000000013");
       expect(await emit.transmitContingency(session, doc.id)).toMatchObject({ authorized: 1 });
-      expectProc((await docs(saleId))[0], sent, "135260000000013");
+      const [final] = await docs(saleId);
+      expect(final.status).toBe("autorizado");
+      expect(final.xml).toContain(`${doc.xml}<protNFe`);
+      expect(final.xml).toContain("<nProt>135260000000013</nProt>");
     });
   });
 
