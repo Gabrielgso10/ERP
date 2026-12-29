@@ -8,17 +8,22 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DOMParser } from "@xmldom/xmldom";
 import { SignedXml } from "xml-crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NFCEWizard } from "@nfewizard/nfce";
 import { protocoloCancelamento } from "@/lib/fiscal/cancelamento";
 import type { Json } from "@/lib/fiscal/emissor";
-import { cancelarComTroca, faltaCancelamento, xmlCancelamento, type Troca } from "@/lib/fiscal/evento-cancelamento";
+import { faltaCancelamento, xmlDoCancelamento } from "@/lib/fiscal/evento-cancelamento";
+import { cancelarComTroca, xmlCancelamento, type Troca } from "@/server/fiscal/comprovante-cancelamento";
 import { selfSignedPfx } from "./support/certificado";
+
+vi.mock("server-only", () => ({}));
 
 const CNPJ = "11222333000181";
 const CHAVE = "35261211222333000181650010000000011123456780";
 const NS = "http://www.portalfiscal.inf.br/nfe";
-const pedido = { chave: CHAVE, ambiente: 2, autorizacao: "135260000000001", protocolo: "135260000000555" };
+const pedido = {
+  lote: 1, uf: 35, ambiente: 2, cnpj: CNPJ, chave: CHAVE, autorizacao: "135260000000001", protocolo: "135260000000555", motivo: "Cliente desistiu do café & pão",
+};
 const dir = mkdtempSync(path.join(tmpdir(), "evento-"));
 const retEvento =
   `<retEvento versao="1.00"><infEvento Id="ID135260000000555"><tpAmb>2</tpAmb><verAplic>SP_TESTE</verAplic><cOrgao>35</cOrgao><cStat>135</cStat>` +
@@ -28,7 +33,7 @@ const evento = {
   idLote: 1,
   evento: [{
     cOrgao: 35, tpAmb: 2, CNPJ, chNFe: CHAVE, dhEvento: "2026-12-10T12:10:00-03:00", tpEvento: "110111", nSeqEvento: 1, verEvento: "1.00",
-    detEvento: { descEvento: "Cancelamento", nProt: pedido.autorizacao, xJust: "Cliente desistiu da compra" },
+    detEvento: { descEvento: "Cancelamento", nProt: pedido.autorizacao, xJust: pedido.motivo },
   }],
 };
 let http: Json;
@@ -95,38 +100,95 @@ describe("XML do cancelamento da NFC-e", () => {
     expect(valida(xml.replace("Cliente desistiu", "Cliente trocou"))).toBe(false);
   });
 
+  const recebido = (de: string | RegExp, para: string) => (t: Troca) => ({ ...t, recebido: t.recebido.replace(de, para) });
+  const enviado = (de: string | RegExp, para: string) => (t: Troca) => ({ ...t, enviado: t.enviado.replace(de, para) });
   it.each<[string, Partial<typeof pedido>, ((t: Troca) => Troca)?]>([
     ["outra nota", { chave: "3".repeat(44) }],
     ["outro ambiente", { ambiente: 1 }],
     ["outro protocolo do evento", { protocolo: "135260000000999" }],
     ["outra autorização", { autorizacao: "135260000000002" }],
-    ["evento recusado", {}, (t) => ({ ...t, recebido: t.recebido.replace("<cStat>135<", "<cStat>501<") })],
-    ["dois retornos", {}, (t) => ({ ...t, recebido: t.recebido.replace(retEvento, retEvento + retEvento) })],
+    ["outro lote", { lote: 2 }],
+    ["outro emitente", { cnpj: "12345678000195" }],
+    ["outra UF", { uf: 31 }],
+    ["outra justificativa", { motivo: "Outra justificativa qualquer" }],
+    ["evento recusado", {}, recebido("<cStat>135<", "<cStat>501<")],
+    ["situação certa só em comentário", {}, recebido("<cStat>135</cStat>", "<cStat>501</cStat><!-- <cStat>135</cStat> -->")],
+    ["retorno em CDATA", {}, recebido(retEvento, `<![CDATA[${retEvento}]]>`)],
+    ["dois retornos", {}, recebido(retEvento, retEvento + retEvento)],
+    ["campo repetido", {}, recebido("<nSeqEvento>1</nSeqEvento>", "<nSeqEvento>1</nSeqEvento><nSeqEvento>1</nSeqEvento>")],
+    ["campo desconhecido", {}, recebido("<nSeqEvento>", "<outro>1</outro><nSeqEvento>")],
+    ["sequência 2", {}, recebido("<nSeqEvento>1<", "<nSeqEvento>2<")],
+    ["sem data do registro", {}, recebido(/<dhRegEvento>.*<\/dhRegEvento>/, "")],
+    ["dia que não existe", {}, recebido("2026-12-10T12:10:05", "2026-02-31T12:10:05")],
+    ["fuso fora do esquema", {}, recebido("12:10:05-03:00", "12:10:05+03:00")],
+    ["sem motivo", {}, recebido(/<xMotivo>Evento[^<]*</, "<xMotivo><")],
+    ["sem versão", {}, recebido('<retEvento versao="1.00">', "<retEvento>")],
+    ["namespace do retorno", {}, recebido('<retEvento versao="1.00">', '<retEvento xmlns="urn:outra" versao="1.00">')],
+    ["namespace herdado do lote", {}, recebido(`<retEnvEvento xmlns="${NS}"`, '<retEnvEvento xmlns="urn:outra"')],
+    ["prefixo no retorno", {}, (t) => ({ ...t, recebido: t.recebido.replace(/<(\/?)(retEvento)/g, "<$1n:$2").replace("<n:retEvento", `<n:retEvento xmlns:n="${NS}"`) })],
+    ["lote não processado", {}, recebido("<cStat>128<", "<cStat>215<")],
+    ["XML quebrado", {}, recebido("</retEnvEvento>", "")],
     ["sem retorno", {}, (t) => ({ ...t, recebido: "" })],
-    ["evento sem assinatura", {}, (t) => ({ ...t, enviado: t.enviado.replace(/<Signature[\s\S]*<\/Signature>/, "") })],
+    ["evento sem assinatura", {}, enviado(/<Signature[\s\S]*<\/Signature>/, "")],
+    ["evento alterado depois de assinado", {}, enviado("2026-12-10T12:10:00", "2026-12-10T12:11:00")],
+    ["assinatura de outro conteúdo", {}, enviado(/<SignatureValue>..../, "<SignatureValue>AAAA")],
   ])("não monta quando não confere: %s", (_caso, troco, mudar = (t: Troca) => t) => {
-    expect(xmlCancelamento(mudar(troca), { ...pedido, ...troco })).toBeNull();
+    const alterada = mudar(troca);
+    if (mudar !== undefined && Object.keys(troco).length === 0) expect(alterada).not.toEqual(troca);
+    expect(xmlCancelamento(alterada, { ...pedido, ...troco })).toBeNull();
+  });
+
+  it("dois clientes ao mesmo tempo não misturam a troca", async () => {
+    const outro = Object.assign(Object.create(Object.getPrototypeOf(w)), w) as Json;
+    const respostaDe = (marca: string, ms: number) => ({ post: async (...a: unknown[]) => {
+      await new Promise((r) => setTimeout(r, ms));
+      const r = await http.post(...a);
+      return { data: r.data.replace("SP_TESTE", marca) };
+    } });
+    w.axios = respostaDe("LENTO", 60);
+    outro.axios = respostaDe("RAPIDO", 5);
+    const [a, b] = await Promise.all([cancelarComTroca(w, evento), cancelarComTroca(outro, evento)]);
+    w.axios = http;
+    expect(a.troca.recebido).toContain("LENTO");
+    expect(b.troca.recebido).toContain("RAPIDO");
+    expect(a.troca.recebido).not.toContain("RAPIDO");
   });
 
   it("não monta sem o registro da troca", () => {
     expect(xmlCancelamento(undefined, pedido)).toBeNull();
   });
 
-  it("diz quando falta o comprovante do cancelamento", () => {
-    const nota = { kind: "nfce", status: "cancelado", environment: "producao", cancelEvent: { protocolo: "1" } as unknown };
-    expect(faltaCancelamento(nota)).toBe(true);
-    expect(faltaCancelamento({ ...nota, cancelEvent: null })).toBe(true);
-    expect(faltaCancelamento({ ...nota, cancelEvent: { xml: "<procEventoNFe/>" } })).toBe(false);
-    expect(faltaCancelamento({ ...nota, status: "autorizado" })).toBe(false);
-    expect(faltaCancelamento({ ...nota, kind: "nfse" })).toBe(false);
-    expect(faltaCancelamento({ ...nota, environment: "simulacao" })).toBe(false);
+  it("só conta como guardado o comprovante completo desta nota", () => {
+    const xml = xmlCancelamento(troca, pedido);
+    const nota = { kind: "nfce", status: "cancelado", environment: "producao", accessKey: CHAVE as string | null, cancelEvent: { xml } as unknown };
+    expect(xmlDoCancelamento(nota)).toBe(xml);
+    expect(faltaCancelamento(nota)).toBe(false);
+    for (const cancelEvent of [null, { protocolo: "1" }, { xml: "" }, { xml: 1 }, { xml: { a: 1 } }, { xml: "<procEventoNFe/>" }]) {
+      expect(xmlDoCancelamento({ ...nota, cancelEvent })).toBeNull();
+      expect(faltaCancelamento({ ...nota, cancelEvent })).toBe(true);
+    }
+    expect(faltaCancelamento({ ...nota, accessKey: "3".repeat(44) })).toBe(true);
+    for (const outra of [{ status: "autorizado" }, { kind: "nfse" }, { environment: "simulacao" }]) {
+      expect(xmlDoCancelamento({ ...nota, ...outra })).toBeNull();
+      expect(faltaCancelamento({ ...nota, ...outra })).toBe(false);
+    }
   });
 
-  it.skipIf(semXmllint)("passa no esquema procEventoCancNFe 1.00", () => {
+  it.skipIf(semXmllint)("o que passa na conferência passa no esquema procEventoCancNFe 1.00", () => {
     const file = path.join(dir, "evento.xml");
     const xsd = path.resolve("node_modules/@nfewizard/shared/resources/schemas/procEventoCancNFe_v1.00.xsd");
-    writeFileSync(file, xmlCancelamento(troca, pedido)!);
-    const r = spawnSync("xmllint", ["--nonet", "--noout", "--schema", xsd, file], { encoding: "utf8" });
-    expect(r.stderr).toMatch(/ validates\s*$/);
+    const variacoes: ((t: Troca) => Troca)[] = [
+      (t) => t,
+      recebido("<xEvento>Cancelamento registrado</xEvento>", ""),
+      recebido(' Id="ID135260000000555"', ""),
+      recebido("<dhRegEvento>", "<CNPJDest></CNPJDest><emailDest>a@b.c</emailDest><dhRegEvento>"),
+    ];
+    for (const mudar of variacoes) {
+      const xml = xmlCancelamento(mudar(troca), pedido);
+      expect(xml).not.toBeNull();
+      writeFileSync(file, xml!);
+      const r = spawnSync("xmllint", ["--nonet", "--noout", "--schema", xsd, file], { encoding: "utf8" });
+      expect(r.stderr).toMatch(/ validates\s*$/);
+    }
   });
 });

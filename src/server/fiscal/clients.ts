@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import type { FiscalSettings } from "@/db/schema";
 import { AMBIENTE, type ClienteNfce, type ClienteNfse } from "@/lib/fiscal/emissor";
-import { cancelarComTroca } from "@/lib/fiscal/evento-cancelamento";
+import { cancelarComTroca } from "./comprovante-cancelamento";
 import { decrypt, decryptText } from "./crypto";
 import { workDir } from "./workdir";
 import { validarTlsNfce } from "./tls-nfce.mjs";

@@ -191,7 +191,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             needsCheck: d.needsCheck,
             noProtocol: faltaProtocolo(d),
             hasXml: d.xml !== null,
-            hasCancelXml: d.status === "cancelado" && xmlDoCancelamento(d.cancelEvent) !== null,
+            hasCancelXml: xmlDoCancelamento(d) !== null,
             noCancelXml: faltaCancelamento(d),
             checkOptions: manualCheckOptions(d),
           }))}

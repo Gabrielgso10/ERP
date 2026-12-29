@@ -71,7 +71,9 @@ test("arquivo do contador: escolhe o mês, confere os valores e baixa a planilha
     await db.query("update fiscal_documents set status = 'cancelado' where id = $1", [notes[0].id]);
     await page.reload();
     await expect(page.getByText(/O XML do cancelamento não está guardado/)).toBeVisible();
-    await db.query(`update fiscal_documents set cancel_event = '{"xml":"<procEventoNFe/>"}' where id = $1`, [notes[0].id]);
+    await db.query("update fiscal_documents set cancel_event = $2 where id = $1", [notes[0].id, JSON.stringify({
+      xml: `<?xml version="1.0" encoding="UTF-8"?><procEventoNFe versao="1.00" xmlns="http://www.portalfiscal.inf.br/nfe"><evento versao="1.00"><infEvento Id="ID110111${key}01"/></evento><retEvento versao="1.00"></retEvento></procEventoNFe>`,
+    })]);
     await page.reload();
     await expect(page.getByRole("link", { name: "Baixar XML do cancelamento" })).toBeVisible();
     await expect(page.getByText(/O XML do cancelamento não está guardado/)).toHaveCount(0);

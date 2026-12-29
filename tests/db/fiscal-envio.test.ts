@@ -358,19 +358,23 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     });
   });
 
-  it.each([true, false])("cancelamento confirmado guarda o evento e o retorno quando conferem (conferem=%s)", async (ok) => {
-    const { faltaCancelamento } = await import("@/lib/fiscal/evento-cancelamento");
+  it.each<[string, string | undefined, boolean]>([
+    ["confere", undefined, true],
+    ["data impossível no retorno", "2026-02-31T12:10:05-03:00", false],
+  ])("cancelamento confirmado, comprovante: %s", async (_caso, data, completo) => {
+    const { faltaCancelamento, xmlDoCancelamento } = await import("@/lib/fiscal/evento-cancelamento");
+    const { trocaCancelamento } = await import("../support/evento");
     const { session, saleId } = await newSale();
     const doc = await emit.emitForSale(session, saleId, "nfce");
-    const evento = `<evento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><infEvento Id="ID110111${doc.accessKey}01"><tpAmb>2</tpAmb><chNFe>${doc.accessKey}</chNFe><detEvento><nProt>${doc.protocol}</nProt></detEvento></infEvento><Signature><SignatureValue>abc=</SignatureValue></Signature></evento>`;
-    const ret = `<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><cStat>135</cStat><chNFe>${doc.accessKey}</chNFe><tpEvento>110111</tpEvento><nProt>${ok ? "135260000000555" : "135260000000999"}</nProt></infEvento></retEvento>`;
-    cancelar = async (p) => ({ ...retorno(p), troca: { enviado: `<envEvento>${evento}</envEvento>`, recebido: `<retEnvEvento>${ret}</retEnvEvento>` } });
+    const send = vi.fn(async (p: Json) => ({ ...retorno(p), troca: trocaCancelamento(p as never, "135260000000555", data) }));
+    cancelar = send;
     const result = await emit.cancelDocument(session, doc.id, motivo);
+    // Sem comprovante, o cancelamento vale do mesmo jeito e não é pedido de novo.
     expect(result).toMatchObject({ status: "cancelado", needsCheck: false, cancelEvent: { protocolo: "135260000000555" } });
-    const xml = (result.cancelEvent as { xml?: string }).xml;
-    if (ok) expect(xml).toContain(`${evento}${ret}</procEventoNFe>`);
-    else expect(xml).toBeUndefined();
-    expect(faltaCancelamento(result)).toBe(!ok);
+    expect(faltaCancelamento(result)).toBe(!completo);
+    expect(xmlDoCancelamento(result) !== null).toBe(completo);
+    await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/indisponível/);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("bloqueia ambiente trocado, substituição e NFS-e antes de chamar o cliente", async () => {

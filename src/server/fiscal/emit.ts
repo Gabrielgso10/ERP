@@ -4,7 +4,7 @@ import { CSOSN_NAO_SUPORTADO, grupoCsosn } from "@/lib/fiscal/csosn";
 import { protocoloCancelamento, recusaCancelamento } from "@/lib/fiscal/cancelamento";
 import { isDeepStrictEqual } from "node:util";
 import { originalNfce, snapshotNfce } from "@/lib/fiscal/original";
-import { xmlCancelamento } from "@/lib/fiscal/evento-cancelamento";
+import { xmlCancelamento } from "./comprovante-cancelamento";
 import { PROTOCOLO_AUTORIZACAO, xmlAutorizado } from "@/lib/fiscal/xml-autorizado";
 import { randomInt } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
@@ -711,7 +711,9 @@ export async function cancelDocument(
       throw err;
     });
     protocol = protocoloCancelamento(result, request);
-    if (protocol) eventXml = xmlCancelamento(result?.troca, { chave: key, ambiente: request.ambiente, autorizacao: doc.protocol, protocolo: protocol });
+    if (protocol) eventXml = xmlCancelamento(result?.troca, {
+      lote: request.lote, uf, ambiente: request.ambiente, cnpj: issuer, chave: key, autorizacao: doc.protocol, protocolo: protocol, motivo: xJust,
+    });
     const refused = protocol ? null : recusaCancelamento(result, request);
     if (refused) {
       // Recusa explícita e identificada: a nota segue autorizada e a gestão pode agir de novo.

@@ -27,7 +27,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     "Content-Disposition": `attachment; filename="${name}"`,
   });
   if (new URL(req.url).searchParams.get("evento") === "cancelamento") {
-    const event = doc.status === "cancelado" ? xmlDoCancelamento(doc.cancelEvent) : null;
+    const event = xmlDoCancelamento(doc);
     if (!event) return new Response("Não encontrado", { status: 404 });
     return new Response(event, { headers: xmlHeaders(`${doc.accessKey ?? base}-cancelamento.xml`) });
   }

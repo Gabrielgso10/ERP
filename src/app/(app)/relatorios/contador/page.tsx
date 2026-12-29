@@ -16,7 +16,7 @@ export default async function AccountantPage({ searchParams }: { searchParams: P
   const { goods, services, totalCents, count } = data.totals;
   const options = monthOptions();
   if (!options.some((o) => o.value === period.month)) options.push({ value: period.month, label: monthLabel(period.month) });
-  const xmls = data.docs.filter((d) => d.xmlPath).length;
+  const xmls = data.docs.filter((d) => d.xmlPath).length + [...data.docs, ...data.lateCancels].filter((d) => d.cancelPath).length;
   const cards = [
     { label: "Faturamento", value: totalCents, hint: `${count} ${count === 1 ? "venda" : "vendas"}` },
     { label: "Mercadorias", value: goods.totalCents, hint: `${formatMoney(goods.withNoteCents)} com nota` },

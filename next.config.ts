@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Bibliotecas fiscais (SOAP, assinatura XML, libxml nativa): ficam fora do bundle e rodam no Node.
   // Na imagem Docker vão com o node_modules de produção completo (ver Dockerfile).
-  serverExternalPackages: ["@nfewizard/nfce", "@nfewizard/nfse", "@nfewizard/shared", "libxmljs2", "node-forge"],
+  serverExternalPackages: ["@nfewizard/nfce", "@nfewizard/nfse", "@nfewizard/shared", "libxmljs2", "node-forge", "xml-crypto"],
   experimental: {
     // Upload do certificado A1 (.pfx) por server action.
     serverActions: { bodySizeLimit: "3mb" },

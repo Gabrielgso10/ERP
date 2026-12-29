@@ -22,6 +22,7 @@ const s = schema.sales;
 const it = schema.saleItems;
 const d = schema.fiscalDocuments;
 
+const cancelFile = (key: string) => `xml/canceladas/${key}-cancelamento.xml`;
 /** Situações em que a nota existe para o fisco e o XML vai no pacote. */
 const XML_FOLDER: Record<string, string> = { autorizado: "", contingencia: "contingencia", cancelado: "canceladas" };
 const KIND_LABEL = { nfce: "NFC-e", nfse: "NFS-e" } as const;
@@ -37,7 +38,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
   const inMonth = and(eq(s.companyId, companyId), gte(s.createdAt, start), lt(s.createdAt, end));
   const e = schema.financeEntries;
 
-  const [[company], settings, sales, items, payments, saleDocs, monthDocs, payTotals, receivables] = await Promise.all([
+  const [[company], settings, sales, items, payments, saleDocs, monthDocs, lateDocs, payTotals, receivables] = await Promise.all([
     db.select().from(schema.companies).where(eq(schema.companies.id, companyId)).limit(1),
     getFiscalSettings(companyId),
     db
@@ -78,12 +79,24 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
         id: d.id, kind: d.kind, environment: d.environment, status: d.status, series: d.series, number: d.number, totalCents: d.totalCents,
         accessKey: d.accessKey, protocol: d.protocol, needsCheck: d.needsCheck, createdAt: d.createdAt, saleNumber: s.number,
         xmlStart: sql<string | null>`left(${d.xml}, 200)`,
-        hasCancelXml: sql<boolean>`coalesce(${d.cancelEvent}->>'xml', '') <> ''`,
+        cancelEvent: sql<unknown>`case when ${d.status} = 'cancelado' then ${d.cancelEvent} end`,
       })
       .from(d)
       .innerJoin(s, eq(s.id, d.saleId))
       .where(and(eq(d.companyId, companyId), gte(d.createdAt, start), lt(d.createdAt, end)))
       .orderBy(asc(d.kind), asc(d.series), asc(d.number), asc(d.createdAt)),
+    db
+      .select({
+        id: d.id, kind: d.kind, environment: d.environment, status: d.status, series: d.series, number: d.number, totalCents: d.totalCents,
+        accessKey: d.accessKey, protocol: d.protocol, createdAt: d.createdAt, canceledAt: d.canceledAt, saleNumber: s.number, cancelEvent: d.cancelEvent,
+      })
+      .from(d)
+      .innerJoin(s, eq(s.id, d.saleId))
+      .where(and(
+        eq(d.companyId, companyId), eq(d.kind, "nfce"), eq(d.environment, "producao"), eq(d.status, "cancelado"),
+        lt(d.createdAt, start), gte(d.canceledAt, start), lt(d.canceledAt, end),
+      ))
+      .orderBy(asc(d.series), asc(d.number)),
     revenueByPayment(companyId, period.from, period.to),
     opts.receivables
       ? db
@@ -168,12 +181,15 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
       const hasXml = x.xmlStart !== null;
       // Não vai junto com as completas: quem importa a pasta precisa saber que falta algo.
       const noProtocol = faltaProtocolo({ ...x, xml: x.xmlStart });
-      const noCancel = faltaCancelamento({ ...x, cancelEvent: x.hasCancelXml ? { xml: "guardado" } : null });
+      const noCancel = faltaCancelamento(x);
       const folder = XML_FOLDER[x.status];
       const file = `${x.accessKey ?? `${x.kind}-${x.series}-${x.number}`}.xml`;
-      const cancelPath = x.status === "cancelado" && x.hasCancelXml ? `xml/canceladas/${file.replace(/\.xml$/, "-cancelamento.xml")}` : null;
+      const cancelPath = xmlDoCancelamento(x) ? cancelFile(x.accessKey!) : null;
       return { ...x, hasXml, noProtocol, noCancel, cancelPath, xmlPath: hasXml && folder !== undefined ? `xml/${noProtocol ? "sem-protocolo" : folder || x.kind}/${file}` : null };
     });
+
+  // Emitida antes e cancelada neste mês: o contador precisa do evento agora, mas a venda não é deste mês.
+  const lateCancels = lateDocs.map((x) => ({ ...x, noCancel: faltaCancelamento(x), cancelPath: xmlDoCancelamento(x) ? cancelFile(x.accessKey!) : null }));
 
   const without = goods.withoutNoteCents + serviceTotals.withoutNoteCents;
   const contingency = docs.filter((x) => x.status === "contingencia").length;
@@ -181,7 +197,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
   const canceledWithNote = canceled.filter((x) => x.nfce || x.nfse).length;
   const missingXml = docs.filter((x) => XML_FOLDER[x.status] !== undefined && !x.hasXml).length;
   const noProtocol = docs.filter((x) => x.hasXml && x.noProtocol).length;
-  const noCancel = docs.filter((x) => x.noCancel).length;
+  const noCancel = [...docs, ...lateCancels].filter((x) => x.noCancel).length;
   const tests = monthDocs.length - docs.length;
   const noNcm = [...products.values()].filter((x) => !x.ncm).length;
   const cnpj = company.cnpj || settings?.cnpj || null;
@@ -194,6 +210,8 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
     mismatched > 0 && `${plural(mismatched, "venda tem", "vendas têm")} nota com valor diferente do registrado na venda. O arquivo usa o valor da venda.`,
     missingXml > 0 && `${plural(missingXml, "nota está sem o XML guardado e ficou", "notas estão sem o XML guardado e ficaram")} fora do pacote.`,
     noProtocol > 0 && `${plural(noProtocol, "NFC-e está com o XML", "NFC-e estão com o XML")} sem o protocolo da SEFAZ, na pasta sem-protocolo. Baixe o XML completo no portal da SEFAZ antes de enviar.`,
+    lateCancels.length > 0 &&
+      `${plural(lateCancels.length, "NFC-e de mês anterior foi cancelada", "NFC-e de meses anteriores foram canceladas")} neste mês. Avise o contador: o faturamento do mês da venda pode mudar. Veja a aba Notas fiscais.`,
     noCancel > 0 && `${plural(noCancel, "NFC-e cancelada está", "NFC-e canceladas estão")} sem o XML do cancelamento. Baixe o evento no portal da SEFAZ antes de enviar.`,
     noNcm > 0 && `${plural(noNcm, "produto sem NCM vendido", "produtos sem NCM vendidos")} no mês. Veja a aba Produtos.`,
     tests > 0 && `${plural(tests, "nota de teste", "notas de teste")} (simulação ou homologação) sem valor fiscal, fora deste arquivo.`,
@@ -218,6 +236,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
     services: byValue(services.values()),
     payments: payTotals,
     docs,
+    lateCancels,
     receivables: receivables?.map((r) => ({ category: r.category, totalCents: Number(r.total) })) ?? null,
     warnings,
   };
@@ -333,6 +352,11 @@ function workbook(data: AccountantData): Sheet[] {
           x.needsCheck ? "A conferir na SEFAZ" : FISCAL_STATUS_LABELS[x.status], x.accessKey ?? "", x.protocol ?? "",
           !x.hasXml ? "Não guardado" : x.noProtocol ? (x.noCancel ? "Falta o protocolo e o cancelamento" : "Falta o protocolo") : x.noCancel ? "Falta o cancelamento" : x.status === "contingencia" ? "A transmitir" : "Guardado", x.xmlPath ?? "",
         ]),
+        ...data.lateCancels.map((x) => [
+          KIND_LABEL[x.kind], x.series, cell.int(x.number), cell.dateTime(x.createdAt), cell.int(x.saleNumber), cell.money(x.totalCents),
+          `Mês anterior, cancelada em ${formatDate(todayISO(x.canceledAt!))}`, x.accessKey ?? "", x.protocol ?? "",
+          x.noCancel ? "Falta o cancelamento" : "Só o cancelamento", x.cancelPath ?? "",
+        ]),
       ],
     },
     {
@@ -357,16 +381,16 @@ export async function buildAccountantFile(companyId: string, data: AccountantDat
   const base = `contador-${data.company.slug}-${month}`;
   const book = await buildXlsx(workbook(data));
   const paths = new Map(data.docs.flatMap((x) => (x.xmlPath ? [[x.id, x.xmlPath] as const] : [])));
-  const cancelPaths = new Map(data.docs.flatMap((x) => (x.cancelPath ? [[x.id, x.cancelPath] as const] : [])));
+  const cancelPaths = new Map([...data.docs, ...data.lateCancels].flatMap((x) => (x.cancelPath ? [[x.id, x.cancelPath] as const] : [])));
   if (paths.size + cancelPaths.size === 0) return { name: `${base}.xlsx`, type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", body: book };
   const xmls = await db
-    .select({ id: d.id, xml: d.xml, cancelEvent: d.cancelEvent })
+    .select()
     .from(d)
     .where(and(eq(d.companyId, companyId), inArray(d.id, [...new Set([...paths.keys(), ...cancelPaths.keys()])])));
   const entries = xmls
     .flatMap((x) => [
       { name: paths.get(x.id), data: x.xml ?? "" },
-      { name: cancelPaths.get(x.id), data: xmlDoCancelamento(x.cancelEvent) ?? "" },
+      { name: cancelPaths.get(x.id), data: xmlDoCancelamento(x)! },
     ])
     .filter((x): x is { name: string; data: string } => x.name !== undefined)
     .sort((a, b) => a.name.localeCompare(b.name));

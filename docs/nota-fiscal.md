@@ -83,6 +83,8 @@ Se qualquer item estiver aberto, a empresa continua em Simulação ou Homologaç
   acrescenta o protocolo. "Transmitir pendentes" pula as notas a conferir: essas só saem uma a uma, pela tela da venda.
 - No cancelamento confirmado, o banco guarda também o `procEventoNFe` (em `cancel_event`): o evento assinado e o registro
   da SEFAZ, sem alteração. Sai no download da venda e no pacote do contador (`xml/canceladas/<chave>-cancelamento.xml`).
+  Antes de guardar, o sistema confere campo a campo com o esquema 1.00, com o pedido e com a assinatura do evento.
+  Nota de um mês cancelada no outro: o evento entra no pacote do mês do cancelamento, com aviso, sem mexer no faturamento.
   Cancelamento conferido à mão, anterior a este registro ou com retorno que não confere fica sem ele, e as telas avisam.
 - Se a SEFAZ assinar o protocolo (opcional no esquema), a assinatura não entra no `nfeProc` do banco. Ela fica no
   arquivo da nota na pasta `autorizados` do volume fiscal, que também entra no backup.
