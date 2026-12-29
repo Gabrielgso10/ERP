@@ -17,7 +17,7 @@ import { isUuid } from "@/lib/ids";
 
 export const metadata = { title: "PDV" };
 
-/** Produtos que vêm junto com a tela: o que a grade mostra antes de qualquer busca. */
+/** Produtos que vêm junto com a tela: já dá para procurar neles enquanto o restante chega. */
 const FIRST = 24;
 
 /** Entrega depois do conteúdo da tela: sem essa espera, a lista grande iria na frente e seguraria o PDV. */

@@ -1,13 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { createMember, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
+import { addItem, createMember, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
 
 async function startCart(page: Page, tag: string) {
   const email = uniqueEmail(tag);
   await signup(page, { company: `Padaria ${tag}`, name: "Dono", email, segment: "padaria" });
   await openCashRegister(page);
   await page.goto("/pdv");
-  await page.getByRole("button", { name: /^Pão francês/ }).first().click();
+  await addItem(page, "Pão francês");
   await page.getByLabel("Quantidade de Pão francês").fill("3");
   await page.getByRole("button", { name: "+ Dinheiro" }).click();
   return email;
@@ -60,7 +60,7 @@ test("carrinho enviado e registrado antes do F5 não volta para ser cobrado de n
   // Enquanto confere, o carrinho recuperado fica travado: nada novo entra para sumir depois.
   await expect(page.getByText(/Conferindo se a venda deste carrinho já foi registrada/)).toBeVisible();
   await expect(page.getByLabel("Quantidade de Pão francês")).toBeDisabled();
-  await page.getByRole("button", { name: /^Pão francês/ }).first().click();
+  await addItem(page, "Pão francês");
   await expect(page.getByText(/Aguarde a conferência da venda anterior/)).toBeVisible();
   await expect(page.getByLabel("Quantidade de Pão francês")).toHaveValue("3");
   await expect(page.getByText(/A venda nº 1, que tinha ficado sem resposta, foi registrada/)).toBeVisible({ timeout: 15_000 });
@@ -106,7 +106,7 @@ test("aba duplicada com o mesmo carrinho: finalizar nas duas grava uma venda só
 
   // Compra igual de propósito depois disso é outra venda.
   await page.getByRole("button", { name: "Nova venda" }).click();
-  await page.getByRole("button", { name: /^Pão francês/ }).first().click();
+  await addItem(page, "Pão francês");
   await page.getByRole("button", { name: "+ Dinheiro" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await expect(page.getByText("Venda nº 2 registrada")).toBeVisible();

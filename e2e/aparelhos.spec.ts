@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openCashRegister, signup, uniqueEmail } from "./helpers";
+import { addItem, openCashRegister, signup, uniqueEmail } from "./helpers";
 
 /** Leitor em modo teclado: digita tudo de uma vez e aperta Enter, onde quer que o foco esteja. */
 async function scan(page: Page, code: string, end = "Enter") {
@@ -180,7 +180,7 @@ test("térmica direta: conecta, testa, imprime sozinha e abre a gaveta só no di
 
   await page.goto("/pdv"); // página nova: reconhece sozinha
   const drawer = "\x1bp\x00";
-  await page.getByRole("button", { name: /^Coxinha/ }).click();
+  await addItem(page, "Coxinha");
   await page.keyboard.press("F6");
   await page.keyboard.press("F10");
   await expect(page.getByRole("button", { name: "Imprimir de novo" })).toBeVisible();
@@ -194,7 +194,7 @@ test("térmica direta: conecta, testa, imprime sozinha e abre a gaveta só no di
   await page.keyboard.press("F10");
   await expect.poll(async () => (await printed(page)).length).toBe(2);
   await page.keyboard.press("F2");
-  await page.getByRole("button", { name: /^Coxinha/ }).click();
+  await addItem(page, "Coxinha");
   await page.keyboard.press("F7");
   await page.keyboard.press("F10");
   await expect.poll(async () => (await printed(page)).length).toBe(3);
@@ -205,7 +205,7 @@ test("térmica direta: conecta, testa, imprime sozinha e abre a gaveta só no di
   // Impressora com problema: a venda fica registrada e a mensagem explica.
   await page.evaluate(() => ((window as unknown as { failPrinter: boolean }).failPrinter = true));
   await page.keyboard.press("F2");
-  await page.getByRole("button", { name: /^Coxinha/ }).click();
+  await addItem(page, "Coxinha");
   await page.keyboard.press("F7");
   await page.keyboard.press("F10");
   await expect(page.getByText(/Venda nº 3 registrada/)).toBeVisible();
@@ -224,7 +224,7 @@ test("impressora instalada: só o cupom vai para o papel, na largura escolhida",
   await page.selectOption("[name=paper]", "58");
   await page.getByLabel("Imprimir o cupom sozinho ao concluir a venda").check();
   await page.goto("/pdv");
-  await page.getByRole("button", { name: /^Coxinha/ }).click();
+  await addItem(page, "Coxinha");
   await page.getByRole("button", { name: "+ Pix" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await expect(page.getByText(/Venda nº 1 registrada/)).toBeVisible();
@@ -263,7 +263,7 @@ test("venda repetida pela rede não imprime nem abre a gaveta de novo", async ({
       await route.fetch();
       await route.abort("connectionreset");
     });
-    await page.getByRole("button", { name: /^Coxinha/ }).click();
+    await addItem(page, "Coxinha");
     await page.getByRole("button", { name: "+ Dinheiro" }).click();
     await page.getByRole("button", { name: "Finalizar venda" }).click();
     await expect(page.getByText(/Sem resposta do servidor/)).toBeVisible();
@@ -280,7 +280,7 @@ test("venda repetida pela rede não imprime nem abre a gaveta de novo", async ({
 
     // A próxima compra, legítima, volta a ter impressão automática (se ligada) e gaveta no dinheiro.
     await page.getByRole("button", { name: "Nova venda" }).click();
-    await page.getByRole("button", { name: /^Coxinha/ }).click();
+    await addItem(page, "Coxinha");
     await page.getByRole("button", { name: "+ Dinheiro" }).click();
     await page.getByRole("button", { name: "Finalizar venda" }).click();
     await expect(page.getByText(/Venda nº \d+ registrada/)).toBeVisible();

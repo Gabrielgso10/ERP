@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { acceptConfirm, openCashRegister, signup, uniqueEmail } from "./helpers";
+import { acceptConfirm, addItem, openCashRegister, signup, uniqueEmail } from "./helpers";
 
 // Achados do teste no Windows: motivo apagado na recusa e sinal de menos separado do valor.
 test("cancelamento recusado mantém o motivo digitado", async ({ page }) => {
   await signup(page, { company: "Padaria Motivo", name: "Dono", email: uniqueEmail("motivo"), segment: "padaria" });
   await openCashRegister(page);
   await page.goto("/pdv");
-  await page.getByRole("button", { name: /^Pão francês/ }).first().click();
+  await addItem(page, "Pão francês");
   await page.getByRole("button", { name: "+ Dinheiro" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await page.getByRole("link", { name: "Ver venda" }).click();
