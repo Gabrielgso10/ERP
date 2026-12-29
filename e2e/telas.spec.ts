@@ -35,7 +35,7 @@ async function fits(page: Page, path: string, width: number) {
 
 const SCREENS = [
   "/painel", "/pdv", "/vendas", "/caixa", "/agenda", "/agenda/novo", "/agenda/folgas", "/agenda/folgas/nova", "/servicos", "/profissionais", "/producao", "/produtos", "/produtos/novo", "/clientes", "/estoque", "/estoque/movimentacoes",
-  "/estoque/inventario", "/compras", "/compras/nova", "/compras/importar", "/fornecedores", "/financeiro", "/financeiro/nova", "/relatorios",
+  "/estoque/inventario", "/compras", "/compras/nova", "/compras/importar", "/fornecedores", "/financeiro", "/financeiro/nova", "/relatorios", "/relatorios/contador",
   "/notas", "/equipe", "/equipe/novo", "/equipe/funcoes", "/equipe/funcoes/nova", "/configuracoes", "/configuracoes/fiscal", "/aparelhos", "/conta",
 ];
 

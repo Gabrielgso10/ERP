@@ -14,6 +14,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Permission } from "@/lib/permissions";
+import { todayISO } from "@/lib/format";
+import { readZip, sheetRows } from "../support/zip";
 import type { Seeded } from "./seed";
 
 export type Grupo = Permission | readonly Permission[];
@@ -700,6 +702,7 @@ export const PAGINAS: Record<string, Pagina> = {
   "src/app/(app)/profissionais/[id]/page.tsx": { regra: { exige: ["agenda"] }, params: (a) => ({ id: a.professional.id }) },
   "src/app/(app)/profissionais/novo/page.tsx": { regra: { exige: ["agenda"] }, semDado: "formulário vazio" },
   "src/app/(app)/profissionais/page.tsx": { regra: { exige: ["agenda"] } },
+  "src/app/(app)/relatorios/contador/page.tsx": { regra: { exige: ["relatorios", "notas"] }, semDado: "só totais do mês, sem nome de cliente ou produto" },
   "src/app/(app)/relatorios/page.tsx": { regra: { exige: ["relatorios"] }, busca: { por: "produto" } },
   "src/app/(app)/servicos/[id]/page.tsx": { regra: { exige: ["consulta"] }, params: (a) => ({ id: a.service.id }) },
   "src/app/(app)/servicos/novo/page.tsx": { regra: { exige: ["servicos"] }, semDado: "formulário vazio" },
@@ -749,6 +752,15 @@ export const ROTAS: Record<string, Rota> = {
     regra: { exige: ["relatorios"] },
     url: () => `http://erp.test/relatorios/exportar?por=produto`,
     espera: (r, a) => r.status === 200 && (r.type ?? "").startsWith("text/csv") && r.body.includes(a.product.name),
+    recusa: [403],
+  },
+  "src/app/(app)/relatorios/contador/baixar/route.ts#GET": {
+    // Leva os XMLs das notas da empresa toda: exige também a lista de notas.
+    regra: { exige: ["relatorios", "notas"] },
+    url: () => `http://erp.test/relatorios/contador/baixar?mes=${todayISO().slice(0, 7)}`,
+    // As notas da semente não são de produção: sai a planilha sozinha.
+    espera: (r, a) =>
+      r.status === 200 && (r.type ?? "").includes("spreadsheetml") && sheetRows(readZip(r.bytes), "Produtos").flat().includes(a.product.name),
     recusa: [403],
   },
   "src/app/api/health/route.ts#GET": {

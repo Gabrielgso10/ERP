@@ -45,6 +45,10 @@ Versão **1.0** em revisão. Use simulação para testes. A emissão fiscal real
   diário (vendas + recebidos − pagos, com previsão do que está em aberto e despesas por categoria)
 - **Relatórios de faturamento** (conforme o acesso): por dia, produto, serviço, profissional e forma de pagamento,
   com atalhos de período, comparação com o período anterior e **exportação CSV** (abre no Excel)
+- **Arquivo para o contador** (Relatórios e Lista de notas): escolhe o mês e baixa uma planilha do Excel com receita de
+  mercadorias e de serviços, com e sem nota, por dia, por venda, por produto (NCM, CFOP e CSOSN), notas e canceladas.
+  Havendo notas de produção no mês, sai um ZIP com a planilha e os XMLs. A venda conta inteira no dia em que foi feita.
+  O XML da NFC-e é o assinado, guardado na emissão, sem o recibo de autorização (o protocolo vai na planilha)
 - **Compras e fornecedores** (conforme o acesso): cadastro de fornecedores, pedido de compra (com frete e desconto
   rateados no custo) e **entrada de mercadoria**, que soma no estoque, recalcula o **custo médio** e gera as
   **contas a pagar** (à vista ou parcelado a cada N dias, ex.: boleto 28/56). Estornar a compra tira do estoque
