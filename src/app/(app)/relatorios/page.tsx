@@ -1,7 +1,8 @@
 import { getCurrentCompany, requirePermission } from "@/server/auth";
 import { revenueSummary } from "@/server/reports";
 import { buildReport, REPORT_VIEWS, type ColumnKind, type ReportView } from "@/server/report-tables";
-import { Card, EmptyState, PageHeader, cx } from "@/components/ui";
+import { can } from "@/lib/permissions";
+import { ButtonLink, Card, EmptyState, PageHeader, cx } from "@/components/ui";
 import { BarList, PeriodFilter, Tabs } from "@/components/period-filter";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import { addDaysISO, eachDay, formatDate, percentChange, resolvePeriod } from "@/lib/finance";
@@ -67,9 +68,12 @@ export default async function ReportsPage({
       <PageHeader
         title="Relatórios de faturamento"
         actions={
-          <a href={csvHref} className="btn-secondary">
-            Baixar planilha (CSV)
-          </a>
+          <>
+            <a href={csvHref} className="btn-secondary">
+              Baixar planilha (CSV)
+            </a>
+            {can(session, "notas") && <ButtonLink href="/relatorios/contador">Arquivo para o contador</ButtonLink>}
+          </>
         }
       />
       <PeriodFilter basePath="/relatorios" from={from} to={to} preset={preset} keep={{ por: view }} />

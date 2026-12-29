@@ -80,6 +80,14 @@ describe("utilitários do emissor (portados do protótipo)", () => {
 });
 
 describe("divisão da venda mista", () => {
+  it("o centavo do desempate não depende da ordem dos itens: fica com a mercadoria", () => {
+    const item = (kind: "product" | "service") => ({ ...SALE.items[0], kind, totalCents: 1000 });
+    for (const items of [[item("product"), item("service")], [item("service"), item("product")]]) {
+      const t = splitSaleTotals({ items, discountCents: 1 });
+      expect([t.product.discount, t.service.discount]).toEqual([1, 0]);
+    }
+  });
+
   it("desconto rateado entre produtos e serviços sem perder centavo", () => {
     const t = splitSaleTotals(SALE);
     expect(t.product.discount + t.service.discount).toBe(300);

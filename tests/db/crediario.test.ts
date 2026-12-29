@@ -20,6 +20,8 @@ describe.skipIf(!process.env.DATABASE_URL)("crediário", async () => {
   const { getCashSummary, registerCashMovement } = await import("@/server/cash");
   const { cashFlow } = await import("@/server/finance");
   const { revenueByPayment, revenueSummary } = await import("@/server/reports");
+  const { loadAccountantMonth } = await import("@/server/accountant");
+  const { resolveMonth } = await import("@/lib/accountant");
   const { deleteCustomer } = await import("@/app/(app)/clientes/actions");
   const finance = await import("@/app/(app)/financeiro/actions");
   const { addMonths } = await import("@/lib/finance");
@@ -96,6 +98,17 @@ describe.skipIf(!process.env.DATABASE_URL)("crediário", async () => {
     expect(await revenueSummary(companyId, today, today)).toMatchObject({ count: 1, totalCents: 10000 });
     const byPayment = await revenueByPayment(companyId, today, today);
     expect(Object.fromEntries(byPayment.map((r) => [r.method, r.totalCents]))).toEqual({ dinheiro: 1000, crediario: 9000 });
+  });
+
+  it("arquivo do contador: a venda conta uma vez e a parcela recebida sai em quadro separado", async () => {
+    await sell();
+    const [p1, p2] = await entries();
+    await receive(p1.id, 3000);
+    await receive(p2.id, 0, { rest: "desconto" });
+    const data = await loadAccountantMonth(companyId, resolveMonth(today.slice(0, 7))!, { receivables: true });
+    expect(data.totals).toMatchObject({ count: 1, totalCents: 10000 });
+    expect(Object.fromEntries(data.payments.map((r) => [r.method, r.totalCents]))).toEqual({ dinheiro: 1000, crediario: 9000 });
+    expect(data.receivables).toEqual([{ category: "Crediário", totalCents: 3000 }]);
   });
 
   it("recusa sem cliente, sem acesso, sem parcelas, com data passada e cliente de outra empresa, sem gravar nada", async () => {
