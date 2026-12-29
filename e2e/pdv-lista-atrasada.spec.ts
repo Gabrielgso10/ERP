@@ -2,7 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { openCashRegister, signup, uniqueEmail } from "./helpers";
+import { addItem, openCashRegister, signup, uniqueEmail } from "./helpers";
 
 /**
  * Servidor no meio do caminho que segura o final do PDV (os produtos além dos primeiros) até o teste mandar:
@@ -82,7 +82,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   // o bastante entre um toque e outro para não somar dois (a quantidade inicial é conferida abaixo).
   const qty = page.getByLabel("Quantidade de Coxinha");
   await expect(async () => {
-    if (!(await qty.isVisible())) await page.getByRole("button", { name: /^Coxinha/ }).click({ timeout: 1000 });
+    if (!(await qty.isVisible())) await addItem(page, "Coxinha");
     await expect(qty).toBeVisible({ timeout: 2000 });
   }).toPass();
   await expect(qty).toHaveValue("1");

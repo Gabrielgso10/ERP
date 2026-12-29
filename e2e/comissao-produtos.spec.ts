@@ -1,6 +1,6 @@
 import { Client } from "pg";
 import { expect, test } from "@playwright/test";
-import { acceptConfirm, openCashRegister, signup, uniqueEmail } from "./helpers";
+import { acceptConfirm, addItem, openCashRegister, signup, uniqueEmail } from "./helpers";
 
 test("comissão de produtos é opcional, descontada e exclui cancelamentos", async ({ page }) => {
   const email = uniqueEmail("comissao");
@@ -21,8 +21,8 @@ test("comissão de produtos é opcional, descontada e exclui cancelamentos", asy
   await openCashRegister(page);
   await page.goto("/pdv");
   await page.selectOption('[name="professionalId"]', { label: "Profissional exemplo" });
-  await page.getByRole("button", { name: /^Escova/ }).click();
-  await page.getByRole("button", { name: /^Esmalte/ }).click();
+  await addItem(page, "Escova");
+  await addItem(page, "Esmalte");
   await page.fill('[name="discount"]', "5,99");
   await page.getByRole("button", { name: "+ Pix" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
@@ -49,7 +49,7 @@ test("comissão de produtos é opcional, descontada e exclui cancelamentos", asy
   await page.goto("/pdv");
   await page.selectOption('[name="professionalId"]', { label: "Profissional exemplo" });
   for (const item of ["Manicure", "Pedicure", "Esmalte"]) {
-    await page.getByRole("button", { name: new RegExp("^" + item) }).click();
+    await addItem(page, item);
   }
   await page.fill('[name="discount"]', "0,01");
   await page.getByRole("button", { name: "+ Pix" }).click();

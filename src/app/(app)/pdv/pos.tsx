@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { ScanBarcode, X } from "lucide-react";
 import { Button, Card, FormMessage, Input, Select, cx } from "@/components/ui";
 import { Lookup, type LookupOption } from "@/components/combobox";
@@ -154,13 +155,8 @@ type PaymentLine = { method: PaymentMethodValue; amount: string };
 
 const qtyToNumber = (q: string) => Number(parseQuantity(q) ?? 0);
 
-/** Largura em que os itens da venda aparecem antes da grade de produtos (o mesmo corte do `lg:`). */
-const WIDE = "(min-width: 64rem)";
-function onWideChange(notify: () => void) {
-  const media = window.matchMedia(WIDE);
-  media.addEventListener("change", notify);
-  return () => media.removeEventListener("change", notify);
-}
+/** Resultados da busca mostrados de cada vez; os demais vêm em "Mostrar mais". */
+const RESULTS_STEP = 24;
 
 /** Põe o cursor no campo com o conteúdo selecionado: digitar já substitui. */
 function focusField(el: HTMLInputElement | null | undefined) {
@@ -251,7 +247,6 @@ export function Pos({
   const searchRef = useRef<HTMLInputElement>(null);
 
   const resultsRef = useRef<HTMLDivElement>(null);
-  const wide = useSyncExternalStore(onWideChange, () => window.matchMedia(WIDE).matches, () => true);
   const submitting = useRef(false);
   /**
    * Tentativa que ficou sem resposta (a rede caiu): a venda pode ou não ter sido gravada. Enquanto ela não
@@ -283,13 +278,26 @@ export function Pos({
 
   // O leitor e a busca por nome compartilham o prefixo de quantidade.
   const { qty: searchQty, term } = splitQuantity(search);
-  const results = useMemo(() => {
-    if (!term) return catalog.slice(0, 24);
+  const matches = useMemo(() => {
+    if (!term) return [];
     const nameTerm = normalizeText(term);
+    // O nome (ou código) digitado inteiro vem primeiro, depois o que começa com ele: "café" não some atrás dos "blend de café".
+    const rank = (c: CatalogItem) => (c.searchName === nameTerm || c.codes.includes(term) ? 0 : nameTerm && c.searchName.startsWith(nameTerm) ? 1 : 2);
     return catalog
       .filter((c) => (nameTerm && c.searchName.includes(nameTerm)) || c.codes.some((code) => code.includes(term)))
-      .slice(0, 24);
+      .map((item) => ({ item, rank: rank(item) }))
+      .sort((x, y) => x.rank - y.rank)
+      .map((x) => x.item);
   }, [catalog, term]);
+  /** Quantos resultados estão à mostra, para o termo em que se pediu mais: outro termo volta ao começo. */
+  const [expanded, setExpanded] = useState({ term: "", count: RESULTS_STEP });
+  const results = matches.slice(0, expanded.term === term ? expanded.count : RESULTS_STEP);
+  const hidden = matches.length - results.length;
+  function showMore() {
+    const first = results.length;
+    flushSync(() => setExpanded({ term, count: first + RESULTS_STEP }));
+    resultsRef.current?.querySelectorAll("button")[first]?.focus();
+  }
 
   function add(item: CatalogItem, qty = "1") {
     // A venda já foi enviada (ou o carrinho recuperado está em conferência): o que entrasse agora sumiria junto.
@@ -316,12 +324,12 @@ export function Pos({
     if (!term || submitting.current) return;
     const exact = findByCode(catalog, term, (c) => c.codes);
     if (exact) return add(exact, searchQty);
-    if (results.length === 1 && !loadingProducts) return add(results[0], searchQty);
+    if (matches.length === 1 && !loadingProducts) return add(matches[0], searchQty);
     if (loadingProducts) {
       searchWaiting.current = true;
       return;
     }
-    setError(results.length === 0 ? "Nenhum item encontrado." : "Mais de um item encontrado: clique no item desejado.");
+    setError(matches.length === 0 ? "Nenhum item encontrado." : "Mais de um item encontrado: clique no item desejado.");
   }
 
   function addScanned(code: string, qty: string) {
@@ -689,7 +697,7 @@ export function Pos({
     return () => window.removeEventListener("keydown", listener);
   }, []);
 
-  /** Setas andam pela grade de produtos; subir da primeira linha volta para a busca. */
+  /** Setas andam pelos produtos encontrados; subir da primeira linha volta para a busca. */
   function onResultsKey(e: ReactKeyboardEvent) {
     const buttons = [...(resultsRef.current?.querySelectorAll("button") ?? [])];
     const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -699,7 +707,8 @@ export function Pos({
     if (!step) return;
     e.preventDefault();
     if (e.key === "ArrowUp" && i < columns) focusField(searchRef.current);
-    else buttons[i + step]?.focus();
+    // Última linha incompleta: descer leva ao último, para "Mostrar mais" ser alcançado.
+    else (buttons[i + step] ?? (e.key === "ArrowDown" ? buttons.at(-1) : undefined))?.focus();
   }
 
   if (done) {
@@ -772,60 +781,11 @@ export function Pos({
     );
   }
 
-  const resultsView = results.length === 0 ? (
-      <p className={cx("text-sm text-slate-500", term ? "order-1" : "order-1 lg:order-3")}>{loadingProducts ? "Carregando os produtos..." : "Nenhum item encontrado."}</p>
-    ) : (
-      <div ref={resultsRef} onKeyDown={onResultsKey} className={cx(
-          "grid grid-cols-[repeat(auto-fill,minmax(min(9rem,47%),1fr))] gap-2",
-          term ? "order-1 lg:-m-2 lg:max-h-72 lg:overflow-y-auto lg:p-2" : "order-1 lg:order-3",
-        )}
-      >
-        {results.map((item) => {
-          const inCart = cart.find((l) => l.key === item.key);
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => add(item, searchQty)}
-              className={cx(
-                "relative flex min-h-20 flex-col justify-between rounded-lg border bg-white p-3 text-left text-sm shadow-sm hover:border-emerald-400 hover:shadow-md active:scale-[0.97]",
-                inCart ? "border-emerald-500 ring-1 ring-emerald-500" : "border-slate-200",
-              )}
-            >
-              {inCart && (
-                <span
-                  key={inCart.qty}
-                  aria-hidden
-                  className="absolute -top-2 -right-1.5 grid h-6 min-w-6 animate-pop place-items-center rounded-full bg-honey px-1.5 text-xs font-bold text-emerald-950 tabular-nums"
-                >
-                  {inCart.qty}
-                </span>
-              )}
-              <span className="line-clamp-2 font-medium text-slate-900">{item.name}</span>
-              <span className="mt-1 flex w-full flex-wrap items-center justify-between gap-x-1">
-                <span className="font-semibold text-emerald-700 tabular-nums">
-                  {formatMoney(item.priceCents)}
-                  {item.unit !== "UN" && <span className="text-xs text-slate-500">/{item.unit}</span>}
-                </span>
-                {item.kind === "service" ? (
-                  <span className="rounded-full bg-amber-50 px-2 text-xs text-amber-800">serviço</span>
-                ) : (
-                  <span className={cx("text-xs whitespace-nowrap", (item.stockQty ?? 0) <= 0 ? "text-red-600" : "text-slate-500")}>
-                    est. <Qty value={item.stockQty ?? 0} unit={item.unit} />
-                  </span>
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    );
-
   const stockOf = (l: CartLine) => products.find((p) => p.id === l.id)?.stockQty;
 
   return (
     <div className={cx("grid gap-4 lg:grid-cols-5", cart.length > 0 && "pb-20 lg:pb-0")}>
-      {/* No celular os itens ficam abaixo do catálogo: esta barra mostra o total e leva até eles e o pagamento. */}
+      {/* No celular o pagamento fica abaixo dos itens: esta barra mostra o total e leva até ele. */}
       {cart.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_16px_rgb(0_0_0/0.1)] lg:hidden">
           <span className="text-sm">
@@ -836,25 +796,25 @@ export function Pos({
           </span>
           <Button type="button" onClick={() => {
               const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-              document.getElementById("pdv-itens")?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+              document.getElementById("pdv-pagamento")?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
             }}>
-            Ver itens e pagar
+            Ir para o pagamento
           </Button>
         </div>
       )}
       {notice && !linked && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 lg:col-span-5">{notice}</p>
       )}
-      {/* Busca, itens da venda e catálogo. No computador os itens vêm logo abaixo da busca; enquanto se procura, os
-          resultados passam para cima deles. No celular o catálogo continua antes. A posição no
-          documento acompanha a da tela, para o Tab seguir a mesma ordem; o "order" só evita o salto antes de a página
-          ficar interativa. */}
-      <div className="flex min-w-0 flex-col gap-4 lg:col-span-3">
+      {/* Busca e itens da venda. Os produtos só aparecem enquanto se procura, entre a busca e a lista. No computador
+          a coluna tem a altura da janela: com resultados na tela, quem encolhe é a lista, e a página não rola. */}
+      <div className="flex min-w-0 flex-col gap-4 lg:col-span-3 lg:h-[max(26rem,calc(100dvh-8rem))]">
         <div className="relative">
           <ScanBarcode className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
           <Input
             ref={searchRef}
             name="search"
+            aria-label="Buscar produto ou serviço"
+            aria-describedby="pdv-busca-ajuda"
             autoFocus
             aria-keyshortcuts={POS_KEYS.search}
             autoComplete="off"
@@ -879,6 +839,16 @@ export function Pos({
             className="w-full py-3 pl-11 text-base"
           />
         </div>
+        <span id="pdv-busca-ajuda" className="sr-only">
+          Digite o nome ou leia o código de barras. Seta para baixo entra nos resultados e Enter coloca o item na venda.
+        </span>
+        <span role="status" className="sr-only">
+          {!term
+            ? ""
+            : matches.length === 0
+              ? loadingProducts ? "Carregando os produtos" : "Nada encontrado"
+              : `${matches.length} ${matches.length === 1 ? "resultado" : "resultados"}${hidden > 0 ? `, ${results.length} à mostra` : ""}`}
+        </span>
         {queuedCount > 0 && (
           <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
             {queuedCount === 1 ? "1 leitura espera" : `${queuedCount} leituras esperam`} a lista de produtos terminar de carregar. A venda só pode ser finalizada depois disso.
@@ -892,7 +862,59 @@ export function Pos({
             </Button>
           </div>
         )}
-        {(!wide || term) && resultsView}
+        {term && (results.length === 0 ? (
+            <p className="text-sm text-slate-500">{loadingProducts ? "Carregando os produtos..." : "Nenhum item encontrado."}</p>
+          ) : (
+            <div ref={resultsRef} onKeyDown={onResultsKey} className="-m-2 grid max-h-72 shrink-0 grid-cols-[repeat(auto-fill,minmax(min(9rem,47%),1fr))] gap-2 overflow-y-auto p-2">
+              {results.map((item) => {
+                const inCart = cart.find((l) => l.key === item.key);
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => add(item, searchQty)}
+                    className={cx(
+                      "relative flex min-h-20 flex-col justify-between rounded-lg border bg-white p-3 text-left text-sm shadow-sm hover:border-emerald-400 hover:shadow-md active:scale-[0.97]",
+                      inCart ? "border-emerald-500 ring-1 ring-emerald-500" : "border-slate-200",
+                    )}
+                  >
+                    {inCart && (
+                      <span
+                        key={inCart.qty}
+                        aria-hidden
+                        className="absolute -top-2 -right-1.5 grid h-6 min-w-6 animate-pop place-items-center rounded-full bg-honey px-1.5 text-xs font-bold text-emerald-950 tabular-nums"
+                      >
+                        {inCart.qty}
+                      </span>
+                    )}
+                    <span className="line-clamp-2 font-medium text-slate-900">{item.name}</span>
+                    <span className="mt-1 flex w-full flex-wrap items-center justify-between gap-x-1">
+                      <span className="font-semibold text-emerald-700 tabular-nums">
+                        {formatMoney(item.priceCents)}
+                        {item.unit !== "UN" && <span className="text-xs text-slate-500">/{item.unit}</span>}
+                      </span>
+                      {item.kind === "service" ? (
+                        <span className="rounded-full bg-amber-50 px-2 text-xs text-amber-800">serviço</span>
+                      ) : (
+                        <span className={cx("text-xs whitespace-nowrap", (item.stockQty ?? 0) <= 0 ? "text-red-600" : "text-slate-500")}>
+                          est. <Qty value={item.stockQty ?? 0} unit={item.unit} />
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+              {hidden > 0 && (
+                <button
+                  type="button"
+                  onClick={showMore}
+                  className="col-span-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:border-emerald-500 hover:bg-emerald-50"
+                >
+                  Mostrar mais ({hidden})
+                </button>
+              )}
+            </div>
+          ))}
         <CartItems
           cart={cart}
           stockOf={stockOf}
@@ -900,9 +922,7 @@ export function Pos({
           onQty={(key, qty) => setCart((prev) => prev.map((x) => (x.key === key ? { ...x, qty } : x)))}
           onRemove={(key) => setCart((prev) => prev.filter((x) => x.key !== key))}
           onDone={() => focusField(searchRef.current)}
-          className="order-2"
         />
-        {wide && !term && resultsView}
       </div>
 
       {/* Cliente, total e pagamento */}

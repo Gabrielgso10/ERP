@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { COUNTER_ACCESS, createMember, login, logout, openCashRegister, PASSWORD, selfSignedPfx, signup, uniqueEmail } from "./helpers";
+import { addItem, COUNTER_ACCESS, createMember, login, logout, openCashRegister, PASSWORD, selfSignedPfx, signup, uniqueEmail } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -33,8 +33,8 @@ test("padaria: cadastro, caixa, venda, nota em simulação e cupom", async ({ pa
   // Venda no PDV.
   await openCashRegister(page);
   await page.goto("/pdv");
-  await page.getByRole("button", { name: /Coxinha/ }).click();
-  await page.getByRole("button", { name: /Sonho/ }).click();
+  await addItem(page, "Coxinha");
+  await addItem(page, "Sonho");
   await page.getByRole("button", { name: "+ Pix" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await expect(page.getByText(/Venda nº \d+ registrada/)).toBeVisible();
@@ -88,7 +88,7 @@ test("homologação com certificado: carrega o emissor real e registra a respost
   await expect(page.getByText("Configuração fiscal salva.")).toBeVisible();
 
   await page.goto("/pdv");
-  await page.getByRole("button", { name: /Coxinha/ }).click();
+  await addItem(page, "Coxinha");
   await page.getByRole("button", { name: "+ Dinheiro" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await page.getByRole("link", { name: "Ver venda" }).click();

@@ -185,6 +185,8 @@ function ComboboxBase<T extends ComboOption>({
           // Sem isto, tocar na lista tiraria o foco do campo e fecharia antes do clique.
           onPointerDown={(e) => e.preventDefault()}
           onMouseDown={(e) => e.preventDefault()}
+          // Dentro de um <label>, o navegador repassa o clique ao campo, e a lista reabria logo depois da escolha.
+          onClick={(e) => e.preventDefault()}
           className="fixed inset-auto z-50 m-0 overflow-y-auto overscroll-contain rounded-md border border-slate-300 bg-white p-1 text-sm text-slate-900 shadow-xl"
         >
           {options.map((o, i) => (

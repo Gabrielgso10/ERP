@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createMember, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
+import { addItem, createMember, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
 
 // Achado do planejamento: a conexão cai depois de a venda ser gravada; o PDV mostrava erro, esvaziava o
 // carrinho e a venda refeita entrava em dobro (estoque baixado duas vezes).
@@ -29,7 +29,7 @@ async function startSale(page: Page, tag: string) {
 
 async function fillCart(page: Page) {
   await page.goto("/pdv");
-  await page.getByRole("button", { name: /^Pão francês/ }).first().click();
+  await addItem(page, "Pão francês");
   await page.getByRole("button", { name: "+ Dinheiro" }).click();
 }
 
@@ -132,7 +132,7 @@ test("conferência sem conexão: o PDV continua bloqueado até ter o desfecho", 
   await page.reload();
   await expect(page.getByText(/Sem conexão para conferir a venda anterior/)).toBeVisible({ timeout: 15_000 });
   // O carrinho recuperado (já enviado) fica travado, e finalizar continua recusado até ter o desfecho.
-  await page.getByRole("button", { name: /^Pão francês/ }).first().click();
+  await addItem(page, "Pão francês");
   await expect(page.getByText(/Aguarde a conferência da venda anterior/)).toBeVisible();
   await expect(page.getByRole("button", { name: "+ Dinheiro" })).toBeDisabled();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
@@ -188,7 +188,7 @@ test("duas compras iguais de propósito gravam duas vendas", async ({ page }) =>
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await expect(page.getByText("Venda nº 1 registrada")).toBeVisible();
   await page.getByRole("button", { name: "Nova venda" }).click();
-  await page.getByRole("button", { name: /^Pão francês/ }).first().click();
+  await addItem(page, "Pão francês");
   await page.getByRole("button", { name: "+ Dinheiro" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await expect(page.getByText("Venda nº 2 registrada")).toBeVisible();

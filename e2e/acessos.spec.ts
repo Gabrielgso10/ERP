@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptConfirm, createMember, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
+import { acceptConfirm, addItem, createMember, login, logout, openCashRegister, PASSWORD, signup, uniqueEmail } from "./helpers";
 
 const owner = uniqueEmail("adm");
 const cashier = uniqueEmail("caixa");
@@ -59,7 +59,7 @@ test("administrador cria caixa e estoquista e faz uma venda", async ({ page }) =
 
   await openCashRegister(page);
   await page.goto("/pdv");
-  await page.getByRole("button", { name: /^Coxinha/ }).click();
+  await addItem(page, "Coxinha");
   await page.getByRole("button", { name: "+ Pix" }).click();
   await page.getByRole("button", { name: "Finalizar venda" }).click();
   await expect(page.getByText(/Venda nº 1 registrada/)).toBeVisible();

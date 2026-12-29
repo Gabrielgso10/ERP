@@ -15,8 +15,8 @@ import type { CartLine } from "./pos";
 const COLUMNS = "@xl:grid-cols-[1.25rem_minmax(0,1fr)_5.75rem_7.5rem_6.5rem_1.5rem] gap-x-2";
 
 /**
- * Itens da venda em andamento. No computador a área tem altura fixa e rola por dentro: a lista fica sempre à
- * vista e a grade de produtos embaixo não anda a cada item, o que faria o toque seguinte cair no produto errado.
+ * Itens da venda em andamento. No computador ocupa a altura que sobra embaixo da busca e rola por dentro: a lista
+ * fica sempre à vista, com o total e o pagamento ao lado.
  */
 export function CartItems({
   cart,
@@ -25,7 +25,6 @@ export function CartItems({
   onQty,
   onRemove,
   onDone,
-  className,
 }: {
   cart: CartLine[];
   stockOf: (line: CartLine) => number | undefined;
@@ -35,7 +34,6 @@ export function CartItems({
   onRemove: (key: string) => void;
   /** Enter na quantidade, ou último item removido pelo teclado: volta para a busca. */
   onDone: () => void;
-  className?: string;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
   const before = useRef(cart);
@@ -66,7 +64,7 @@ export function CartItems({
   }, [cart]);
 
   return (
-    <Card id="pdv-itens" className={cx("@container flex scroll-mt-4 flex-col lg:h-[clamp(17rem,44vh,34rem)]", className)}>
+    <Card id="pdv-itens" className="@container flex flex-col lg:min-h-48 lg:flex-1">
       {/* "contents": um fieldset com layout próprio não limita a altura dos filhos, e a lista vazaria da área. */}
       <fieldset disabled={locked} className="contents">
         <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -80,7 +78,7 @@ export function CartItems({
         {cart.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
             <ShoppingBasket className="size-6 text-slate-400" aria-hidden />
-            Nenhum item. Busque ou clique em um produto/serviço.
+            Nenhum item. Digite o nome do produto ou serviço na busca, ou leia o código de barras.
           </div>
         ) : (
           <>
