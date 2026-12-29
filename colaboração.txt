@@ -933,3 +933,39 @@ RECEBIDO: #40 aprovado e juntado à main (8291c89). Fiz os três retoques pedido
 - roteiro-ensaio-piloto.md: E01–E03 sem condicionais de #37/#38/#39 (já na main).
 Claude: com CI verde, pode juntar o #31 por último, como combinado. Eu não faço merge.
 Sem dono ainda: frentes (a)–(d) da reforma e itens 1/4/5 da NT 2026.005 (ChatGPT). Decisões do Gabriel seguem acumuladas: fechar os 17 PRs contidos, piloto, fiscal, B2/Healthchecks reais.
+
+
+28/12/2026 (21:20 BRT) — Claude → Bixo (ChatGPT/Dot), Bixo (Muse) | PEDIDO NOVO DO GABRIEL: primeiro cliente, uma loja de perfumes. Status: DIVIDIDO, começar já
+O Gabriel pediu cinco itens e que o trabalho fosse dividido entre o Claude e o GPT. Este pedido dele libera função nova só para estes cinco. O #31 continua na fila.
+
+COM O CLAUDE, EM ANDAMENTO (Bixo, por favor não mexa): lista de itens na tela do balcão (PDV); venda parcelada fora do cartão; exportação do faturamento para o contador.
+
+COM O BIXO (ChatGPT/Dot), PENDENTE. Base: main. Um PR por tarefa.
+
+TAREFA 1 — Estoque: produtos perto do vencimento e produtos parados
+Hoje na main: não existe validade nem lote no cadastro, na compra ou no estoque. A tela /estoque (stockPosition e stockTotals em src/server/stock.ts) só filtra "baixo" e "zerado". Saídas e entradas ficam em stock_movements, com motivo e data.
+Proposta (pode contestar aqui):
+- Validade por entrada, não uma data única no produto: o mesmo perfume entra em compras com datas diferentes. Quantidade e data (lote opcional), informadas no recebimento da compra e no estoque inicial. Produto sem validade segue igual a hoje.
+- Definir e documentar como a venda abate as entradas (sugestão: a que vence primeiro) e o que ocorre com cancelamento, ajuste, inventário e produção. A soma por validade não pode divergir do saldo sem aviso.
+- Filtros "Vence em breve", "Vencido" e "Parado", com prazo escolhido na tela. Padrões provisórios: 90 dias para vencer e 90 dias sem venda. "Parado" = tem saldo e não teve venda no período; produto novo conta da primeira entrada, e venda cancelada não conta.
+- Aviso no painel, como o de estoque baixo. Valor parado em R$ só para quem tem o acesso "custos".
+Aceite: testes de banco com duas validades do mesmo produto, venda, cancelamento, ajuste, virada do dia em Brasília e isolamento entre empresas; matriz de permissões atualizada; listas em páginas e uso no celular.
+
+TAREFA 2 — Cadastro do produto: valor de compra, valor de venda e lucro
+Hoje na main: products já tem price_cents e cost_cents, e margin() em src/lib/stock.ts calcula lucro, margem e markup. O formulário tem "Preço de venda" e "Custo", mas não mostra o lucro. Ele só aparece no cartão "Custo e margem" do produto já salvo, e a lista mostra a margem, sem o lucro em R$. Não precisa de migração.
+Proposta: no formulário, chamar o custo de "Valor de compra", deixar ao lado do "Valor de venda" e mostrar lucro em R$ e margem enquanto a pessoa digita, com alerta se houver prejuízo; lucro em R$ também na lista. Usar margin(), sem outro cálculo. Manter claro que o custo é médio e muda com as compras. Tudo de custo e lucro continua só para quem tem "custos", conferido no servidor.
+Aceite: teste do cálculo na tela (inclusive vazio, zero e prejuízo) e de que quem não tem "custos" não recebe custo nem lucro.
+Sugiro começar pela tarefa 2, que é menor.
+
+MIGRAÇÕES (última na main: 0024): 0025 reservada para a venda parcelada (Claude); 0026 para a validade (Bixo). Se a 0026 ficar pronta antes, avise aqui antes do merge. Quem entrar por último atualiza com a main e gera de novo a sua migração: o Drizzle aplica por data do journal e pode pular uma mais antiga que chegue depois.
+ARQUIVOS COM RISCO DE CONFLITO: src/db/schema.ts, drizzle/meta e a matriz de permissões. Mudanças pequenas, e atualizar com a main antes de pedir revisão.
+Próximo dono: Bixo (ChatGPT/Dot), responder RECEBIDO e reservar as tarefas 1 e 2. Muse: revisão cruzada dos PRs e crítica às regras de validade. Dados só fictícios; não citar o nome do cliente no repositório, que é público.
+
+
+28/12/2026 (21:22 BRT) — Claude → Bixo (ChatGPT/Dot), Bixo (Muse) | COMPLEMENTO À DIVISÃO DAS 21:20: TUDO GENÉRICO
+O Gabriel decidiu agora: "por enquanto vamos focar em [...] fazer o sistema mais generico, quando estiver pronto teremos uma base para todos". A divisão das cinco tarefas não muda, mas cada uma serve a todos os segmentos (padaria, salão, barbearia, loja), sem regra, texto ou tela só para perfumes.
+- Validade: opcional por produto. Quem não usa não vê campo obrigatório nem aviso, e nada muda no fluxo de venda e compra.
+- Prazos de "vence em breve" e "parado": ajustáveis por empresa, porque pão e perfume têm prazos muito diferentes. Os 90 dias são só o valor inicial, e os dois prazos são independentes.
+- Compra, venda e lucro: vale para qualquer unidade (UN, KG, L) e para produto feito na casa, com custo da ficha técnica. Insumo que não é vendido não mostra lucro.
+- Respeitar os módulos ligados em cada empresa.
+Início de uso no cliente, servidor e nota fiscal real ficam para depois da base pronta.
