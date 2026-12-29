@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import type { FiscalSettings } from "@/db/schema";
 import { AMBIENTE, type ClienteNfce, type ClienteNfse } from "@/lib/fiscal/emissor";
+import { cancelarComTroca } from "./comprovante-cancelamento";
 import { decrypt, decryptText } from "./crypto";
 import { workDir } from "./workdir";
 import { validarTlsNfce } from "./tls-nfce.mjs";
@@ -62,7 +63,12 @@ export async function nfceClient(s: FiscalSettings): Promise<ClienteNfce> {
     config: { dfe, nfe: { ambiente, versaoDF: "4.00", idCSC: s.cscId, tokenCSC: decryptText(s.cscEnc)! }, lib },
   } as never);
   validarTlsNfce(w.getEnvironment().getHttpAgent());
-  return w as unknown as ClienteNfce;
+  const emissor = w as unknown as ClienteNfce;
+  return {
+    NFCE_Autorizacao: (dados) => emissor.NFCE_Autorizacao(dados),
+    NFCE_TransmitirContingencia: (dados) => emissor.NFCE_TransmitirContingencia(dados),
+    NFCE_Cancelamento: (evento) => cancelarComTroca(emissor, evento),
+  };
 }
 
 export async function nfseClient(s: FiscalSettings): Promise<ClienteNfse> {

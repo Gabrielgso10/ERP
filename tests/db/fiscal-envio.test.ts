@@ -358,6 +358,25 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     });
   });
 
+  it.each<[string, string | undefined, boolean]>([
+    ["confere", undefined, true],
+    ["data impossível no retorno", "2026-02-31T12:10:05-03:00", false],
+  ])("cancelamento confirmado, comprovante: %s", async (_caso, data, completo) => {
+    const { faltaCancelamento, xmlDoCancelamento } = await import("@/server/fiscal/comprovante-cancelamento");
+    const { trocaCancelamento } = await import("../support/evento");
+    const { session, saleId } = await newSale();
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const send = vi.fn(async (p: Json) => ({ ...retorno(p), troca: trocaCancelamento(p as never, "135260000000555", data) }));
+    cancelar = send;
+    const result = await emit.cancelDocument(session, doc.id, motivo);
+    // Sem comprovante, o cancelamento vale do mesmo jeito e não é pedido de novo.
+    expect(result).toMatchObject({ status: "cancelado", needsCheck: false, cancelEvent: { protocolo: "135260000000555" } });
+    expect(faltaCancelamento(result)).toBe(!completo);
+    expect(xmlDoCancelamento(result) !== null).toBe(completo);
+    await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/indisponível/);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("bloqueia ambiente trocado, substituição e NFS-e antes de chamar o cliente", async () => {
     const { session, saleId } = await newSale();
     const doc = await emit.emitForSale(session, saleId, "nfce");

@@ -1,6 +1,7 @@
 /** Arquivo mensal do contador: valores por atividade, com e sem nota, e o que entra no pacote. */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
+import { cancelamentoGravado } from "../support/evento";
 import { readZip, sheetRows } from "../support/zip";
 
 vi.mock("server-only", () => ({}));
@@ -18,6 +19,12 @@ describe.skipIf(!hasDb)("arquivo do contador", async () => {
   const month = resolveMonth("2026-11", "2026-12-20")!;
   let registerId = "";
   let number = 0;
+
+  // Chave com UF válida: o comprovante do cancelamento é conferido com o esquema.
+  const key = (n: string) => "35" + n.repeat(42);
+  const AUT = "135260000000001";
+  const events = new Map<string, ReturnType<typeof cancelamentoGravado>>();
+  const event = (n: string) => events.get(n) ?? events.set(n, cancelamentoGravado(key(n), AUT)).get(n)!;
 
   type Item = { id?: string; kind: "product" | "service"; productId?: string; serviceId?: string; description: string; totalCents: number };
   async function sale(createdAt: string, items: Item[], totalCents: number, extra: Partial<typeof schema.sales.$inferInsert> = {}) {
@@ -67,7 +74,15 @@ describe.skipIf(!hasDb)("arquivo do contador", async () => {
     await doc(b.id, { number: 2, totalCents: 12278, status: "contingencia", accessKey: "2".repeat(44), xml: "<NFe>dois</NFe>" });
     await doc(b.id, { number: 1, kind: "nfse", environment: "homologacao", xml: "<NFSe>teste</NFSe>" });
     await doc(canceled.id, { number: 3, totalCents: 10000, accessKey: "3".repeat(44), xml: "<NFe>tres</NFe>" });
-    await doc(canceled.id, { number: 4, status: "cancelado", accessKey: "4".repeat(44), xml: "<nfeProc>quatro</nfeProc>" });
+    await doc(canceled.id, { number: 4, status: "cancelado", accessKey: key("4"), xml: "<nfeProc>quatro</nfeProc>", protocol: AUT, cancelEvent: event("4") });
+    await doc(canceled.id, { number: 5, status: "cancelado", accessKey: "5".repeat(44), xml: "<nfeProc>cinco</nfeProc>", cancelEvent: { xml: 1 } });
+    // Emitidas em outubro, canceladas em novembro: só o evento entra no pacote de novembro.
+    const october = await sale("2026-10-31T15:00:00Z", [{ ...p, totalCents: 10000 }], 10000);
+    const late = { kind: "nfce" as const, status: "cancelado" as const, createdAt: new Date("2026-10-31T15:00:00Z"), canceledAt: new Date("2026-11-01T12:00:00Z") };
+    await doc(october.id, { ...late, number: 6, accessKey: key("6"), xml: "<nfeProc>seis</nfeProc>", protocol: AUT, cancelEvent: event("6") });
+    await doc(october.id, { ...late, number: 7, accessKey: "7".repeat(44), xml: "<nfeProc>sete</nfeProc>" });
+    await doc(october.id, { ...late, number: 8, accessKey: key("8"), environment: "homologacao", protocol: AUT, cancelEvent: event("8") });
+    await doc(october.id, { ...late, number: 9, accessKey: key("9"), canceledAt: new Date("2026-12-01T12:00:00Z"), protocol: AUT, cancelEvent: event("9") });
     await db.insert(schema.financeEntries).values([
       { companyId, type: "receber", description: "Parcela 1", category: "Venda a prazo (fiado)", amountCents: 4000, dueDate: "2026-11-05", paidDate: "2026-11-06", paidAmountCents: 4100 },
       { companyId, type: "receber", description: "Aberta", amountCents: 9999, dueDate: "2026-11-05" },
@@ -110,6 +125,8 @@ describe.skipIf(!hasDb)("arquivo do contador", async () => {
     expect(text).toMatch(/1 nota de teste/);
     expect(text).toMatch(/1 produto sem NCM/);
     expect(text).toMatch(/1 NFC-e está com o XML sem o protocolo da SEFAZ.*sem-protocolo/);
+    expect(text).toMatch(/2 NFC-e de meses anteriores foram canceladas neste mês/);
+    expect(text).toMatch(/2 NFC-e canceladas estão sem o XML do cancelamento/);
   });
 
   it("monta o pacote com a planilha e só os XMLs de notas de verdade", async () => {
@@ -119,18 +136,25 @@ describe.skipIf(!hasDb)("arquivo do contador", async () => {
     const files = readZip(file.body);
     expect([...files.keys()].sort()).toEqual([
       "faturamento-2026-11.xlsx",
-      `xml/canceladas/${"4".repeat(44)}.xml`,
+      `xml/canceladas/${key("4")}.xml`,
+      `xml/canceladas/${key("4")}-cancelamento.xml`,
+      `xml/canceladas/${"5".repeat(44)}.xml`,
+      `xml/canceladas/${key("6")}-cancelamento.xml`,
       `xml/contingencia/${"2".repeat(44)}.xml`,
       `xml/nfce/${"1".repeat(44)}.xml`,
       `xml/sem-protocolo/${"3".repeat(44)}.xml`,
     ].sort());
     expect(files.get(`xml/nfce/${"1".repeat(44)}.xml`)!.toString()).toBe("<nfeProc>um</nfeProc>");
+    expect(files.get(`xml/canceladas/${key("4")}-cancelamento.xml`)!.toString()).toBe(event("4").xml);
     const book = readZip(files.get("faturamento-2026-11.xlsx")!);
     const sum = (sheet: string) => sheetRows(book, sheet).at(-1);
     expect(sum("Por dia")).toEqual(["Total", "3", "252.78", "47.23", "300.01"]);
     expect(sheetRows(book, "Vendas")).toHaveLength(5);
     const notes = sheetRows(book, "Notas fiscais");
-    expect(notes).toHaveLength(5);
+    expect(notes).toHaveLength(8);
+    expect(notes.filter((r) => r.some((c) => /Mês anterior, cancelada em 01\/11\/2026/.test(c)))).toHaveLength(2);
+    expect(notes.filter((r) => r.includes("Falta o cancelamento"))).toHaveLength(2);
+    expect(notes.find((r) => r.includes("Falta o cancelamento"))).toContain("5".repeat(44));
     expect(notes.filter((r) => r.includes("Falta o protocolo"))).toHaveLength(1);
     expect(notes.find((r) => r.includes("Falta o protocolo"))).toContain("3".repeat(44));
     expect(sheetRows(book, "Resumo").flat()).toContain("11.222.333/0001-81");

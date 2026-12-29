@@ -4,6 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { askConfirm } from "@/components/confirm";
 import { Button, Card, Field, FormMessage, Input, cx } from "@/components/ui";
+import { FALTA_CANCELAMENTO } from "@/lib/fiscal/evento-cancelamento";
 import { FALTA_PROTOCOLO } from "@/lib/fiscal/xml-autorizado";
 import type { FormState } from "@/lib/validators";
 import {
@@ -31,6 +32,10 @@ export type PanelDoc = {
   needsCheck: boolean;
   /** Autorizada, mas o XML guardado não traz o protocolo. */
   noProtocol: boolean;
+  hasXml: boolean;
+  hasCancelXml: boolean;
+  /** Cancelada, mas sem o XML do cancelamento guardado. */
+  noCancelXml: boolean;
   /** Resultados que a gestão pode registrar depois de consultar a chave (vazio quando não há conferência). */
   checkOptions: string[];
 };
@@ -198,11 +203,17 @@ export function FiscalPanel({
               {doc.accessKey && <p className="font-mono text-xs break-all text-slate-600">Chave: {doc.accessKey}</p>}
               {doc.message && <p className={cx("text-xs", doc.status === "rejeitado" ? "text-red-700" : "text-slate-600")}>{doc.message}</p>}
               {doc.noProtocol && <p className="text-xs text-amber-800">{FALTA_PROTOCOLO}</p>}
+              {doc.noCancelXml && <p className="text-xs text-amber-800">{FALTA_CANCELAMENTO}</p>}
               {doc.cancelReason && <p className="text-xs text-slate-600">Motivo do cancelamento: {doc.cancelReason}</p>}
               <div className="mt-1 flex flex-wrap gap-3">
                 <Link href={`/notas/${doc.id}/xml`} prefetch={false} className="text-xs text-emerald-700 hover:underline">
-                  Baixar {["autorizado", "cancelado", "contingencia"].includes(doc.status) ? "XML" : "dados (JSON)"}
+                  Baixar {doc.hasXml ? "XML" : "dados (JSON)"}
                 </Link>
+                {doc.hasCancelXml && (
+                  <Link href={`/notas/${doc.id}/xml?evento=cancelamento`} prefetch={false} className="text-xs text-emerald-700 hover:underline">
+                    Baixar XML do cancelamento
+                  </Link>
+                )}
                 {canCancel && !doc.needsCheck && ((doc.kind === "nfce" && doc.status === "autorizado") || doc.status === "simulado") && <CancelDoc doc={doc} saleId={saleId} />}
                 {canOperate && doc.needsCheck && doc.status === "processando" && (
                   <>
