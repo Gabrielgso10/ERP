@@ -81,6 +81,9 @@ Se qualquer item estiver aberto, a empresa continua em Simulação ou Homologaç
   Resposta 100 de outro ambiente não autoriza: a nota fica a conferir.
 - Na contingência, o XML guardado é sempre o que foi assinado e entregue ao cliente; a resposta da transmissão só
   acrescenta o protocolo. "Transmitir pendentes" pula as notas a conferir: essas só saem uma a uma, pela tela da venda.
+- No cancelamento confirmado, o banco guarda também o `procEventoNFe` (em `cancel_event`): o evento assinado e o registro
+  da SEFAZ, sem alteração. Sai no download da venda e no pacote do contador (`xml/canceladas/<chave>-cancelamento.xml`).
+  Cancelamento conferido à mão, anterior a este registro ou com retorno que não confere fica sem ele, e as telas avisam.
 - Se a SEFAZ assinar o protocolo (opcional no esquema), a assinatura não entra no `nfeProc` do banco. Ela fica no
   arquivo da nota na pasta `autorizados` do volume fiscal, que também entra no backup.
 - Erros de comunicação aparecem como "Sem comunicação com a SEFAZ..." para o usuário tentar de novo.

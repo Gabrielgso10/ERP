@@ -65,6 +65,19 @@ test("arquivo do contador: escolhe o mês, confere os valores e baixa a planilha
     await page.reload();
     await expect(page.getByRole("heading", { name: "Nota fiscal" })).toBeVisible();
     await expect(page.getByText(/A nota continua autorizada: não emita de novo/)).toHaveCount(0);
+    // Cancelada: o comprovante do cancelamento é um arquivo à parte.
+    const event = () => page.request.get(`/notas/${notes[0].id}/xml?evento=cancelamento`);
+    expect((await event()).status()).toBe(404);
+    await db.query("update fiscal_documents set status = 'cancelado' where id = $1", [notes[0].id]);
+    await page.reload();
+    await expect(page.getByText(/O XML do cancelamento não está guardado/)).toBeVisible();
+    await db.query(`update fiscal_documents set cancel_event = '{"xml":"<procEventoNFe/>"}' where id = $1`, [notes[0].id]);
+    await page.reload();
+    await expect(page.getByRole("link", { name: "Baixar XML do cancelamento" })).toBeVisible();
+    await expect(page.getByText(/O XML do cancelamento não está guardado/)).toHaveCount(0);
+    expect((await event()).headers()["content-disposition"]).toContain(`${key}-cancelamento.xml`);
+    await db.query("update fiscal_documents set status = 'autorizado', cancel_event = null where id = $1", [notes[0].id]);
+
     await page.goto(month);
     await expect(page.getByText(/sem o protocolo da SEFAZ/)).toHaveCount(0);
     expect([...readZip((await download("Baixar planilha e XMLs (ZIP)")).body).keys()]).toContain(`xml/nfce/${key}.xml`);

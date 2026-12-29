@@ -3,6 +3,7 @@ import { and, asc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm
 import { db, schema } from "@/db";
 import { fileSlug, monthLabel, splitActivities, type AccountantMonth } from "@/lib/accountant";
 import { FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
+import { faltaCancelamento, xmlDoCancelamento } from "@/lib/fiscal/evento-cancelamento";
 import { faltaProtocolo } from "@/lib/fiscal/xml-autorizado";
 import { formatDate, sumBy } from "@/lib/finance";
 import { dayRange, formatDateTime, formatDocument, formatMoney, todayISO } from "@/lib/format";
@@ -77,6 +78,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
         id: d.id, kind: d.kind, environment: d.environment, status: d.status, series: d.series, number: d.number, totalCents: d.totalCents,
         accessKey: d.accessKey, protocol: d.protocol, needsCheck: d.needsCheck, createdAt: d.createdAt, saleNumber: s.number,
         xmlStart: sql<string | null>`left(${d.xml}, 200)`,
+        hasCancelXml: sql<boolean>`coalesce(${d.cancelEvent}->>'xml', '') <> ''`,
       })
       .from(d)
       .innerJoin(s, eq(s.id, d.saleId))
@@ -166,9 +168,11 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
       const hasXml = x.xmlStart !== null;
       // Não vai junto com as completas: quem importa a pasta precisa saber que falta algo.
       const noProtocol = faltaProtocolo({ ...x, xml: x.xmlStart });
+      const noCancel = faltaCancelamento({ ...x, cancelEvent: x.hasCancelXml ? { xml: "guardado" } : null });
       const folder = XML_FOLDER[x.status];
       const file = `${x.accessKey ?? `${x.kind}-${x.series}-${x.number}`}.xml`;
-      return { ...x, hasXml, noProtocol, xmlPath: hasXml && folder !== undefined ? `xml/${noProtocol ? "sem-protocolo" : folder || x.kind}/${file}` : null };
+      const cancelPath = x.status === "cancelado" && x.hasCancelXml ? `xml/canceladas/${file.replace(/\.xml$/, "-cancelamento.xml")}` : null;
+      return { ...x, hasXml, noProtocol, noCancel, cancelPath, xmlPath: hasXml && folder !== undefined ? `xml/${noProtocol ? "sem-protocolo" : folder || x.kind}/${file}` : null };
     });
 
   const without = goods.withoutNoteCents + serviceTotals.withoutNoteCents;
@@ -177,6 +181,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
   const canceledWithNote = canceled.filter((x) => x.nfce || x.nfse).length;
   const missingXml = docs.filter((x) => XML_FOLDER[x.status] !== undefined && !x.hasXml).length;
   const noProtocol = docs.filter((x) => x.hasXml && x.noProtocol).length;
+  const noCancel = docs.filter((x) => x.noCancel).length;
   const tests = monthDocs.length - docs.length;
   const noNcm = [...products.values()].filter((x) => !x.ncm).length;
   const cnpj = company.cnpj || settings?.cnpj || null;
@@ -189,6 +194,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
     mismatched > 0 && `${plural(mismatched, "venda tem", "vendas têm")} nota com valor diferente do registrado na venda. O arquivo usa o valor da venda.`,
     missingXml > 0 && `${plural(missingXml, "nota está sem o XML guardado e ficou", "notas estão sem o XML guardado e ficaram")} fora do pacote.`,
     noProtocol > 0 && `${plural(noProtocol, "NFC-e está com o XML", "NFC-e estão com o XML")} sem o protocolo da SEFAZ, na pasta sem-protocolo. Baixe o XML completo no portal da SEFAZ antes de enviar.`,
+    noCancel > 0 && `${plural(noCancel, "NFC-e cancelada está", "NFC-e canceladas estão")} sem o XML do cancelamento. Baixe o evento no portal da SEFAZ antes de enviar.`,
     noNcm > 0 && `${plural(noNcm, "produto sem NCM vendido", "produtos sem NCM vendidos")} no mês. Veja a aba Produtos.`,
     tests > 0 && `${plural(tests, "nota de teste", "notas de teste")} (simulação ou homologação) sem valor fiscal, fora deste arquivo.`,
     !cnpj && "A empresa está sem CNPJ no cadastro.",
@@ -325,7 +331,7 @@ function workbook(data: AccountantData): Sheet[] {
         ...data.docs.map((x) => [
           KIND_LABEL[x.kind], x.series, cell.int(x.number), cell.dateTime(x.createdAt), cell.int(x.saleNumber), cell.money(x.totalCents),
           x.needsCheck ? "A conferir na SEFAZ" : FISCAL_STATUS_LABELS[x.status], x.accessKey ?? "", x.protocol ?? "",
-          !x.hasXml ? "Não guardado" : x.noProtocol ? "Falta o protocolo" : x.status === "contingencia" ? "A transmitir" : "Guardado", x.xmlPath ?? "",
+          !x.hasXml ? "Não guardado" : x.noProtocol ? (x.noCancel ? "Falta o protocolo e o cancelamento" : "Falta o protocolo") : x.noCancel ? "Falta o cancelamento" : x.status === "contingencia" ? "A transmitir" : "Guardado", x.xmlPath ?? "",
         ]),
       ],
     },
@@ -351,11 +357,18 @@ export async function buildAccountantFile(companyId: string, data: AccountantDat
   const base = `contador-${data.company.slug}-${month}`;
   const book = await buildXlsx(workbook(data));
   const paths = new Map(data.docs.flatMap((x) => (x.xmlPath ? [[x.id, x.xmlPath] as const] : [])));
-  if (paths.size === 0) return { name: `${base}.xlsx`, type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", body: book };
+  const cancelPaths = new Map(data.docs.flatMap((x) => (x.cancelPath ? [[x.id, x.cancelPath] as const] : [])));
+  if (paths.size + cancelPaths.size === 0) return { name: `${base}.xlsx`, type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", body: book };
   const xmls = await db
-    .select({ id: d.id, xml: d.xml })
+    .select({ id: d.id, xml: d.xml, cancelEvent: d.cancelEvent })
     .from(d)
-    .where(and(eq(d.companyId, companyId), inArray(d.id, [...paths.keys()])));
-  const entries = xmls.map((x) => ({ name: paths.get(x.id)!, data: x.xml ?? "" })).sort((a, b) => a.name.localeCompare(b.name));
+    .where(and(eq(d.companyId, companyId), inArray(d.id, [...new Set([...paths.keys(), ...cancelPaths.keys()])])));
+  const entries = xmls
+    .flatMap((x) => [
+      { name: paths.get(x.id), data: x.xml ?? "" },
+      { name: cancelPaths.get(x.id), data: xmlDoCancelamento(x.cancelEvent) ?? "" },
+    ])
+    .filter((x): x is { name: string; data: string } => x.name !== undefined)
+    .sort((a, b) => a.name.localeCompare(b.name));
   return { name: `${base}.zip`, type: "application/zip", body: await buildZip([{ name: `faturamento-${month}.xlsx`, data: book }, ...entries]) };
 }

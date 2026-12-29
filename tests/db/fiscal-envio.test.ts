@@ -358,6 +358,21 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     });
   });
 
+  it.each([true, false])("cancelamento confirmado guarda o evento e o retorno quando conferem (conferem=%s)", async (ok) => {
+    const { faltaCancelamento } = await import("@/lib/fiscal/evento-cancelamento");
+    const { session, saleId } = await newSale();
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const evento = `<evento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><infEvento Id="ID110111${doc.accessKey}01"><tpAmb>2</tpAmb><chNFe>${doc.accessKey}</chNFe><detEvento><nProt>${doc.protocol}</nProt></detEvento></infEvento><Signature><SignatureValue>abc=</SignatureValue></Signature></evento>`;
+    const ret = `<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><cStat>135</cStat><chNFe>${doc.accessKey}</chNFe><tpEvento>110111</tpEvento><nProt>${ok ? "135260000000555" : "135260000000999"}</nProt></infEvento></retEvento>`;
+    cancelar = async (p) => ({ ...retorno(p), troca: { enviado: `<envEvento>${evento}</envEvento>`, recebido: `<retEnvEvento>${ret}</retEnvEvento>` } });
+    const result = await emit.cancelDocument(session, doc.id, motivo);
+    expect(result).toMatchObject({ status: "cancelado", needsCheck: false, cancelEvent: { protocolo: "135260000000555" } });
+    const xml = (result.cancelEvent as { xml?: string }).xml;
+    if (ok) expect(xml).toContain(`${evento}${ret}</procEventoNFe>`);
+    else expect(xml).toBeUndefined();
+    expect(faltaCancelamento(result)).toBe(!ok);
+  });
+
   it("bloqueia ambiente trocado, substituição e NFS-e antes de chamar o cliente", async () => {
     const { session, saleId } = await newSale();
     const doc = await emit.emitForSale(session, saleId, "nfce");
