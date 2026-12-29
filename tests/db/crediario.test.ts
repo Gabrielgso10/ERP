@@ -66,8 +66,11 @@ describe.skipIf(!process.env.DATABASE_URL)("crediário", async () => {
       options,
     );
   const entries = () => db.select().from(t.financeEntries).where(eq(t.financeEntries.companyId, companyId)).orderBy(asc(t.financeEntries.dueDate), asc(t.financeEntries.amountCents));
-  const receive = (id: string, amountCents: number, over: Partial<Parameters<typeof receiveInstallment>[1]> = {}, who = owner) =>
-    receiveInstallment(who, { id, amountCents, method: "dinheiro", rest: "aberto", ...over });
+  /** Tela atualizada: manda a versão que a parcela tem agora. */
+  const current = async (id: string) => (await db.select({ r: t.financeEntries.revision }).from(t.financeEntries).where(eq(t.financeEntries.id, id)))[0].r;
+  const receive = async (id: string, amountCents: number, over: Partial<Parameters<typeof receiveInstallment>[1]> = {}, who = owner) =>
+    receiveInstallment(who, { id, revision: await current(id), amountCents, method: "dinheiro", rest: "aberto", ...over });
+  const undo = async (id: string, who = owner) => undoReceipt(who, { id, revision: await current(id) });
   const expected = async () => (await getCashSummary(companyId, cashId)).expectedCashCents;
 
   it("grava as parcelas no nome do cliente e só a entrada vai para a gaveta", async () => {
@@ -142,9 +145,49 @@ describe.skipIf(!process.env.DATABASE_URL)("crediário", async () => {
     expect(await creditSummary(companyId, customerId)).toMatchObject({ openCents: 8000 });
     const plan = (await getSale(companyId, sale.id))!.installments;
     expect(plan.map((i) => [i.installment, i.amountCents, i.openCents])).toEqual([[1, 3000, 2000], [2, 3000, 3000], [3, 3000, 3000]]);
-    expect(await undoReceipt(owner, p.id)).toMatchObject({ ok: true });
+    expect(await undo(p.id)).toMatchObject({ ok: true });
     expect((await entries()).map((r) => [r.amountCents, r.paidDate])).toEqual([[3000, null], [3000, null], [3000, null]]);
     expect(await expected()).toBe(11000);
+  });
+
+  it.each([["mesmo valor", 3000], ["valor diferente", 2000]])("tela antiga não desfaz o recebimento feito depois: %s", async (_name, again) => {
+    await sell();
+    const [p] = await entries();
+    await receive(p.id, 3000);
+    const seen = { id: p.id, revision: await current(p.id) };
+    expect(await undoReceipt(owner, seen)).toMatchObject({ ok: true });
+    // A resposta atrasada do mesmo estorno não faz nada; receber de novo de propósito continua valendo.
+    expect(await undoReceipt(owner, seen)).toMatchObject({ ok: false, message: expect.stringMatching(/já foi desfeito/) });
+    expect(await receive(p.id, again)).toMatchObject({ ok: true });
+
+    const before = [await entries(), await expected(), await creditSummary(companyId, customerId)];
+    expect(await undoReceipt(owner, seen)).toMatchObject({ ok: false, message: expect.stringMatching(/mudou depois/) });
+    expect([await entries(), await expected(), await creditSummary(companyId, customerId)]).toEqual(before);
+    expect(await undo(p.id)).toMatchObject({ ok: true });
+    expect(await expected()).toBe(11000);
+  });
+
+  it("tela antiga não recebe parcela que já foi recebida e reaberta", async () => {
+    await sell();
+    const [p] = await entries();
+    await receive(p.id, 3000);
+    await undo(p.id);
+    const before = await entries();
+    expect(await receive(p.id, 3000, { revision: 0 })).toMatchObject({ ok: false, message: expect.stringMatching(/mudou depois/) });
+    expect(await entries()).toEqual(before);
+    expect(await expected()).toBe(11000);
+    expect(await receive(p.id, 3000)).toMatchObject({ ok: true });
+  });
+
+  it("estorno antigo e novo recebimento ao mesmo tempo: o novo nunca se perde", async () => {
+    await sell();
+    const [p] = await entries();
+    await receive(p.id, 3000);
+    const seen = { id: p.id, revision: await current(p.id) };
+    await undo(p.id);
+    const [paid, old] = await Promise.all([receive(p.id, 2500, { rest: "desconto" }), undoReceipt(owner, seen)]);
+    expect([paid.ok, old.ok]).toEqual([true, false]);
+    expect(await expected()).toBe(13500);
   });
 
   it("juros, desconto e encerrar sem receber", async () => {
@@ -166,11 +209,11 @@ describe.skipIf(!process.env.DATABASE_URL)("crediário", async () => {
     const [p] = await entries();
     const seller = await person("staff", ["vender", "crediario"]);
     await receive(p.id, 3000);
-    expect(await undoReceipt(seller, p.id)).toMatchObject({ ok: false, message: expect.stringMatching(/Só quem recebeu/) });
+    expect(await undo(p.id, seller)).toMatchObject({ ok: false, message: expect.stringMatching(/Só quem recebeu/) });
     await registerCashMovement({ companyId, userId: null, type: "sangria", amountCents: 12000, notes: null });
-    expect(await undoReceipt(owner, p.id)).toMatchObject({ ok: false, message: expect.stringMatching(/gaveta/) });
+    expect(await undo(p.id)).toMatchObject({ ok: false, message: expect.stringMatching(/gaveta/) });
     await db.update(t.cashRegisters).set({ status: "closed" }).where(eq(t.cashRegisters.id, cashId));
-    expect(await undoReceipt(owner, p.id)).toMatchObject({ ok: false, message: expect.stringMatching(/fechado/) });
+    expect(await undo(p.id)).toMatchObject({ ok: false, message: expect.stringMatching(/fechado/) });
   });
 
   it("cancelar a venda apaga as parcelas; com parcela recebida, recusa", async () => {
@@ -182,7 +225,7 @@ describe.skipIf(!process.env.DATABASE_URL)("crediário", async () => {
     await receive(p.id, 3000);
     await expect(cancelSale(owner, b.id, "desistiu")).rejects.toThrow(/parcela do crediário recebida/);
     expect(await entries()).toHaveLength(3);
-    await undoReceipt(owner, p.id);
+    await undo(p.id);
     await cancelSale(owner, b.id, "desistiu");
     expect(await entries()).toEqual([]);
   });
@@ -227,6 +270,6 @@ describe.skipIf(!process.env.DATABASE_URL)("crediário", async () => {
     expect(await listInstallments(companyId, { situation: "abertas", q: String(sale.number) }, page)).toHaveLength(3);
     expect(await listInstallments(companyId, { situation: "abertas", q: "an" }, page)).toHaveLength(3);
     expect(await listInstallments(randomUUID(), { situation: "abertas" }, page)).toEqual([]);
-    expect(await receiveInstallment({ ...owner, companyId: randomUUID() } as never, { id: p.id, amountCents: 3000, method: "pix", rest: "aberto" })).toMatchObject({ ok: false });
+    expect(await receiveInstallment({ ...owner, companyId: randomUUID() } as never, { id: p.id, revision: 0, amountCents: 3000, method: "pix", rest: "aberto" })).toMatchObject({ ok: false });
   });
 });

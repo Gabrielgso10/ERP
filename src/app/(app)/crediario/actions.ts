@@ -23,26 +23,29 @@ const receiveSchema = z.object({
   rest: z.enum(["aberto", "desconto"]).default("aberto"),
 });
 
-export async function receiveInstallmentAction(id: string, _prev: FormState, form: FormData): Promise<FormState> {
+const validRevision = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+
+/** `revision` é a da parcela na tela: se ela mudou desde então, o servidor recusa. */
+export async function receiveInstallmentAction(id: string, revision: number, _prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
   if (!can(session, "crediario")) return { message: NO_ACCESS };
   const values = formToObject(form);
-  if (!isUuid(id)) return { message: "Parcela não encontrada.", values };
+  if (!isUuid(id) || !validRevision(revision)) return { message: "Parcela não encontrada.", values };
   const parsed = receiveSchema.safeParse(values);
   if (!parsed.success) return { errors: { method: "Escolha a forma" }, values };
   const amountCents = parseMoneyToCents(values.amount);
   if (amountCents == null || amountCents < 0) return { errors: { amount: "Informe o valor recebido" }, values };
-  const result = await receiveInstallment(session, { id, amountCents, ...parsed.data });
+  const result = await receiveInstallment(session, { id, revision, amountCents, ...parsed.data });
   if (!result.ok) return { message: result.message, values };
   refresh();
   return result;
 }
 
-export async function undoReceiptAction(id: string): Promise<FormState> {
+export async function undoReceiptAction(id: string, revision: number): Promise<FormState> {
   const session = await requireSession();
   if (!can(session, "crediario")) return { message: NO_ACCESS };
-  if (!isUuid(id)) return { message: "Parcela não encontrada." };
-  const result = await undoReceipt(session, id);
+  if (!isUuid(id) || !validRevision(revision)) return { message: "Parcela não encontrada." };
+  const result = await undoReceipt(session, { id, revision });
   if (result.ok) refresh();
   return result;
 }

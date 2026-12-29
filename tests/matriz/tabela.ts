@@ -372,7 +372,7 @@ export const ACOES: Record<string, Acao> = {
     regra: { exige: ["crediario"] },
     muda: true,
     escopo: true,
-    chamar: (m, a) => m.receiveInstallmentAction(a.installment.id as never, {} as never, fd({ amount: "10,00", method: "dinheiro" }) as never),
+    chamar: (m, a) => m.receiveInstallmentAction(a.installment.id as never, 0 as never, {} as never, fd({ amount: "10,00", method: "dinheiro" }) as never),
   },
   [`${A}/crediario/actions.ts#undoReceiptAction`]: {
     regra: { exige: ["crediario"] },
@@ -386,7 +386,7 @@ export const ACOES: Record<string, Acao> = {
         .set({ paidDate: today(), paidAmountCents: 1000, paymentMethod: "pix", cashRegisterId: a.cash.id, receivedBy: ator })
         .where(eq(schema.financeEntries.id, a.installment.id));
     },
-    chamar: (m, a) => m.undoReceiptAction(a.installment.id as never),
+    chamar: (m, a) => m.undoReceiptAction(a.installment.id as never, 0 as never),
   },
   [`${A}/pdv/actions.ts#customerCreditAction`]: {
     recusaSilenciosa: "vazio",

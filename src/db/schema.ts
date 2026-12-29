@@ -689,6 +689,8 @@ export const financeEntries = pgTable(
     cashRegisterId: uuid("cash_register_id").references(() => cashRegisters.id, { onDelete: "set null" }),
     /** Quem recebeu a parcela do crediário. */
     receivedBy: uuid("received_by").references(() => users.id, { onDelete: "set null" }),
+    /** Sobe a cada recebimento ou estorno da parcela: a tela manda a que mostrou, e tela desatualizada é recusada. */
+    revision: integer("revision").notNull().default(0),
     installment: smallint("installment").notNull().default(1),
     installments: smallint("installments").notNull().default(1),
     notes: text("notes"),

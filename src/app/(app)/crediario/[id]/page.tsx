@@ -95,7 +95,7 @@ export default async function CustomerCreditPage({ params, searchParams }: { par
                       Parcela {e.installment}/{e.installments} · {sale(e.saleId, saleNumber)}
                     </span>
                   </span>
-                  <ReceiveForm id={e.id} amountCents={e.amountCents} label={`parcela ${e.installment}/${e.installments} da venda ${saleNumber}`} />
+                  <ReceiveForm key={e.revision} id={e.id} revision={e.revision} amountCents={e.amountCents} label={`parcela ${e.installment}/${e.installments} da venda ${saleNumber}`} />
                 </li>
               ))}
             </ul>
@@ -119,7 +119,13 @@ export default async function CustomerCreditPage({ params, searchParams }: { par
                     </span>
                   </span>
                   {(e.receivedBy === session.userId || can(session, "conferir_caixa")) && (
-                    <UndoReceiptButton id={e.id} label={`parcela ${e.installment}/${e.installments} da venda ${saleNumber}`} />
+                    <UndoReceiptButton
+                      key={e.revision}
+                      id={e.id}
+                      revision={e.revision}
+                      received={`${formatMoney(e.paidAmountCents ?? 0)}${e.paymentMethod ? `, ${paymentLabel(e.paymentMethod)}` : ""}`}
+                      label={`parcela ${e.installment}/${e.installments} da venda ${saleNumber}`}
+                    />
                   )}
                 </li>
               ))}

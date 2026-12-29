@@ -7,12 +7,12 @@ import { centsToInput, formatMoney, parseMoneyToCents } from "@/lib/format";
 import { PAYMENT_METHODS } from "@/lib/sales";
 import { receiveInstallmentAction, undoReceiptAction } from "./actions";
 
-export function ReceiveForm({ id, amountCents, label }: { id: string; amountCents: number; label: string }) {
+export function ReceiveForm({ id, revision, amountCents, label }: { id: string; revision: number; amountCents: number; label: string }) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(centsToInput(amountCents));
   const [method, setMethod] = useState("dinheiro");
   const [rest, setRest] = useState("aberto");
-  const [state, action, pending] = useActionState(receiveInstallmentAction.bind(null, id), {});
+  const [state, action, pending] = useActionState(receiveInstallmentAction.bind(null, id, revision), {});
   const cents = parseMoneyToCents(amount);
   const diff = cents == null ? 0 : cents - amountCents;
 
@@ -59,7 +59,7 @@ export function ReceiveForm({ id, amountCents, label }: { id: string; amountCent
   );
 }
 
-export function UndoReceiptButton({ id, label }: { id: string; label: string }) {
+export function UndoReceiptButton({ id, revision, received, label }: { id: string; revision: number; received: string; label: string }) {
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string>();
   return (
@@ -70,9 +70,9 @@ export function UndoReceiptButton({ id, label }: { id: string; label: string }) 
         disabled={pending}
         aria-label={`Desfazer recebimento de ${label}`}
         onClick={async () => {
-          if (!(await askConfirm({ message: `Desfazer o recebimento de ${label}? A parcela volta a ficar em aberto.`, confirmLabel: "Desfazer" }))) return;
+          if (!(await askConfirm({ message: `Desfazer o recebimento de ${label} (${received})? A parcela volta a ficar em aberto.`, confirmLabel: "Desfazer" }))) return;
           start(async () => {
-            const r = await undoReceiptAction(id);
+            const r = await undoReceiptAction(id, revision);
             setMessage(r.ok ? undefined : r.message);
           });
         }}

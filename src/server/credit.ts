@@ -23,6 +23,9 @@ type Method = (typeof PAYMENT_METHODS)[number]["value"];
 type Actor = Access & { companyId: string; userId: string };
 export type CreditResult = { ok: true; message: string } | { ok: false; message: string };
 
+/** Outra tela ou pessoa mexeu na parcela: agir agora valeria para um recebimento diferente do que foi mostrado. */
+const STALE = "Esta parcela mudou depois que esta tela foi aberta. Atualize a página e confira antes de continuar.";
+
 export async function insertInstallments(
   tx: Tx,
   input: { companyId: string; userId: string; saleId: string; saleNumber: number; customerId: string; amountCents: number; credit: CreditTerms },
@@ -66,7 +69,7 @@ export async function removeInstallments(tx: Tx, companyId: string, saleId: stri
  */
 export async function receiveInstallment(
   who: Actor,
-  input: { id: string; amountCents: number; method: Method; rest: "aberto" | "desconto" },
+  input: { id: string; revision: number; amountCents: number; method: Method; rest: "aberto" | "desconto" },
 ): Promise<CreditResult> {
   return db.transaction(async (tx) => {
     const nothing = input.amountCents === 0;
@@ -78,7 +81,8 @@ export async function receiveInstallment(
       .where(and(eq(f.companyId, who.companyId), eq(f.id, input.id), isNotNull(f.saleId)))
       .for("update");
     if (!entry) return { ok: false, message: "Parcela não encontrada." };
-    if (entry.paidDate) return { ok: false, message: "Esta parcela já foi recebida." };
+    if (entry.paidDate) return { ok: false, message: "Esta parcela já foi recebida. Atualize a página para ver." };
+    if (entry.revision !== input.revision) return { ok: false, message: STALE };
     if (nothing && input.rest === "aberto") return { ok: false, message: "Informe o valor recebido." };
     if (nothing && !can(who, "cancelar_vendas")) {
       return { ok: false, message: "Só quem pode cancelar vendas encerra uma parcela sem receber nada." };
@@ -95,6 +99,7 @@ export async function receiveInstallment(
         paymentMethod: nothing ? null : input.method,
         cashRegisterId: nothing ? null : (register?.id ?? null),
         receivedBy: who.userId,
+        revision: entry.revision + 1,
       })
       .where(eq(f.id, entry.id));
     if (split) {
@@ -122,7 +127,7 @@ export async function receiveInstallment(
  * Desfaz um recebimento lançado errado. Quem recebeu desfaz o próprio com o caixa ainda aberto; `conferir_caixa`
  * desfaz o dos outros. Dinheiro de caixa já fechado não volta: a gaveta daquele dia já foi conferida.
  */
-export async function undoReceipt(who: Actor, id: string): Promise<CreditResult> {
+export async function undoReceipt(who: Actor, { id, revision }: { id: string; revision: number }): Promise<CreditResult> {
   return db.transaction(async (tx) => {
     const register = await lockOpenRegister(tx, who.companyId);
     const [entry] = await tx
@@ -131,7 +136,8 @@ export async function undoReceipt(who: Actor, id: string): Promise<CreditResult>
       .where(and(eq(f.companyId, who.companyId), eq(f.id, id), isNotNull(f.saleId)))
       .for("update");
     if (!entry) return { ok: false, message: "Parcela não encontrada." };
-    if (!entry.paidDate) return { ok: false, message: "Esta parcela está em aberto." };
+    if (!entry.paidDate) return { ok: false, message: "Este recebimento já foi desfeito. Atualize a página para ver." };
+    if (entry.revision !== revision) return { ok: false, message: STALE };
     const manager = can(who, "conferir_caixa");
     if (!manager && entry.receivedBy !== who.userId) {
       return { ok: false, message: "Só quem recebeu ou quem pode corrigir o caixa dos outros desfaz." };
@@ -169,6 +175,7 @@ export async function undoReceipt(who: Actor, id: string): Promise<CreditResult>
         paymentMethod: null,
         cashRegisterId: null,
         receivedBy: null,
+        revision: entry.revision + 1,
       })
       .where(eq(f.id, entry.id));
     return { ok: true, message: "Recebimento desfeito. A parcela voltou a ficar em aberto." };

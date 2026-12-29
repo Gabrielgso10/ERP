@@ -1,5 +1,5 @@
 {
-  "id": "27a8a36b-8b78-4b56-a9ca-02f347b5a9c3",
+  "id": "9ad10ec7-22f6-47fd-96b0-23ac5e656d1d",
   "prevId": "0748f385-02ef-4530-9b7c-3de95bba5c70",
   "version": "7",
   "dialect": "postgresql",
@@ -1405,6 +1405,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "installment": {
           "name": "installment",

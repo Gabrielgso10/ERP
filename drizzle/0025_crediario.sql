@@ -2,6 +2,7 @@ ALTER TYPE "public"."payment_method" ADD VALUE 'crediario';--> statement-breakpo
 ALTER TABLE "finance_entries" ADD COLUMN "sale_id" uuid;--> statement-breakpoint
 ALTER TABLE "finance_entries" ADD COLUMN "cash_register_id" uuid;--> statement-breakpoint
 ALTER TABLE "finance_entries" ADD COLUMN "received_by" uuid;--> statement-breakpoint
+ALTER TABLE "finance_entries" ADD COLUMN "revision" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "sales" ADD COLUMN "credit_cents" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "finance_entries" ADD CONSTRAINT "finance_entries_sale_id_sales_id_fk" FOREIGN KEY ("sale_id") REFERENCES "public"."sales"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "finance_entries" ADD CONSTRAINT "finance_entries_cash_register_id_cash_registers_id_fk" FOREIGN KEY ("cash_register_id") REFERENCES "public"."cash_registers"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
