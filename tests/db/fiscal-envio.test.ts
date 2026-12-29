@@ -719,7 +719,7 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
   describe("XML autorizado completo (nfeProc) no banco", () => {
     // Nota assinada sintética: o que importa aqui é qual XML cada caminho grava.
     const signed = (p: Json) =>
-      `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${chaveDeAcesso(p)}"/><Signature><DigestValue>abc=</DigestValue></Signature></NFe>`;
+      `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${chaveDeAcesso(p)}"><ide><tpAmb>2</tpAmb></ide></infNFe><Signature><DigestValue>abc=</DigestValue></Signature></NFe>`;
     const authorized = (p: Json, nProt: string): Json[] => {
       const [item] = answer("100", "Autorizado o uso da NF-e", p, { tpAmb: "2", verAplic: "SP_TESTE", dhRecbto: "2026-12-10T12:00:05-03:00", nProt, digVal: "abc=" });
       return [{ ...item, xmlAssinado: signed(p) }];
@@ -745,6 +745,33 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
       autorizacao = async (p) => authorized(p, "135260000000012");
       await emit.retryUncertain(session, doc.id);
       expectProc((await docs(saleId))[0], calls.at(-1)!, "135260000000012");
+    });
+
+    it.each(["direta", "reenvio", "contingência"])("resumo divergente na %s: continua autorizada, com protocolo, e o XML fica marcado como incompleto", async (via) => {
+      const { faltaProtocolo } = await import("@/lib/fiscal/xml-autorizado");
+      const { session, saleId } = await newSale();
+      const wrong: Handler = async (p) => {
+        const [item] = authorized(p, "135260000000014");
+        item.protNFe.infProt.digVal = "outro=";
+        return [item];
+      };
+      if (via === "direta") {
+        autorizacao = wrong;
+        await emit.emitForSale(session, saleId, "nfce");
+      } else if (via === "reenvio") {
+        autorizacao = fail("timeout of 30000ms exceeded");
+        const doc = await emit.emitForSale(session, saleId, "nfce");
+        autorizacao = wrong;
+        await emit.retryUncertain(session, doc.id);
+      } else {
+        const doc = await emit.emitForSale(session, saleId, "nfce", { offlineOnly: true });
+        transmissao = wrong;
+        await emit.transmitContingency(session, doc.id);
+      }
+      const [doc] = await docs(saleId);
+      expect(doc).toMatchObject({ status: "autorizado", needsCheck: false, protocol: "135260000000014" });
+      expect(doc.xml).toMatch(/^<NFe /);
+      expect(faltaProtocolo(doc)).toBe(true);
     });
 
     it("na transmissão da contingência, que até lá guarda só a nota assinada", async () => {

@@ -3,6 +3,7 @@ import { db, schema } from "@/db";
 import { getActiveSession } from "@/server/auth";
 import { canReachSale } from "@/server/sales";
 import { originalNfce } from "@/lib/fiscal/original";
+import { nomeArquivoXml } from "@/lib/fiscal/xml-autorizado";
 import { isUuid } from "@/lib/ids";
 
 /** Download do XML autorizado (ou do JSON montado, em simulação/rejeição). */
@@ -24,7 +25,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       headers: {
         "Cache-Control": "private, no-store",
         "Content-Type": "application/xml; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${doc.accessKey ?? base}.xml"`,
+        "Content-Disposition": `attachment; filename="${nomeArquivoXml(doc, doc.accessKey ?? base)}"`,
       },
     });
   }

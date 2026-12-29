@@ -7,10 +7,12 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SignedXml } from "xml-crypto";
+import { DOMParser } from "@xmldom/xmldom";
 import { NFCEAutorizacaoService, NFCEWizard } from "@nfewizard/nfce";
 import { chaveDeAcesso, montarNfce, type Json } from "@/lib/fiscal/emissor";
 import { qrCodeFromXml } from "@/lib/fiscal/venda";
-import { xmlAutorizado } from "@/lib/fiscal/xml-autorizado";
+import { faltaProtocolo, nomeArquivoXml, xmlAutorizado } from "@/lib/fiscal/xml-autorizado";
 import { selfSignedPfx } from "./support/certificado";
 
 const CNPJ = "11222333000181";
@@ -20,7 +22,7 @@ const dir = mkdtempSync(path.join(tmpdir(), "nfeproc-"));
 let assinado = "";
 let prot: Json;
 
-async function autorizar(extra = "") {
+async function autorizar(assinaturaSefaz = "") {
   const emitente = {
     cnpj: CNPJ, razaoSocial: "PADARIA TESTE LTDA", inscricaoEstadual: "123456789012", crt: 1 as const, codigoMunicipioIbge: "3550308",
     endereco: { logradouro: "RUA A", numero: "10", bairro: "CENTRO", municipio: "SAO PAULO", uf: "SP", cep: "01001000" },
@@ -46,7 +48,7 @@ async function autorizar(extra = "") {
       `<retEnviNFe xmlns="${NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SP_TESTE</verAplic><cStat>104</cStat><xMotivo>Lote processado</xMotivo>` +
       `<cUF>35</cUF><dhRecbto>2026-12-10T12:00:05-03:00</dhRecbto><protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SP_TESTE</verAplic>` +
       `<chNFe>${chaveDeAcesso(payload)}</chNFe><dhRecbto>2026-12-10T12:00:05-03:00</dhRecbto><nProt>${PROTOCOLO}</nProt><digVal>${digest}</digVal>` +
-      `<cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo>${extra}</infProt></protNFe></retEnviNFe></nfeResultMsg></soap:Body></soap:Envelope>` };
+      `<cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt>${assinaturaSefaz}</protNFe></retEnviNFe></nfeResultMsg></soap:Body></soap:Envelope>` };
   };
   const resp = await service.Exec(payload);
   return resp.xmls[0] as Json;
@@ -85,6 +87,14 @@ describe("XML autorizado da NFC-e", () => {
     expect(campos(xmlAutorizado(assinado, prot))).toEqual(campos(gravado));
   });
 
+  it("se a SEFAZ assinar o protocolo, a assinatura fica no arquivo da biblioteca, separado por chave", async () => {
+    const item = await autorizar('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><Reference URI="#ID1"/></SignedInfo><SignatureValue>c2ludGV0aWNh</SignatureValue></Signature>');
+    const file = readdirSync(dir).find((f) => f.endsWith(".xml") && f.includes(prot.chNFe))!;
+    const gravado = readFileSync(path.join(dir, file), "utf8");
+    expect(gravado.slice(gravado.indexOf("<protNFe"))).toMatch(/<Reference URI="#ID1"\/>[\s\S]*<SignatureValue>c2ludGV0aWNh</);
+    expect(xmlAutorizado(item.xmlAssinado, item.protNFe.infProt)).toContain("<nfeProc ");
+  }, 30_000);
+
   it("leva os avisos da SEFAZ em pares e escapa o texto", () => {
     const xml = xmlAutorizado(assinado, { ...prot, xMotivo: "Autorizado & <ok>", cMsg: ["1", "2"], xMsg: ["Um", "Dois"] });
     expect(xml).toContain("<xMotivo>Autorizado &amp; &lt;ok&gt;</xMotivo><cMsg>1</cMsg><xMsg>Um</xMsg><cMsg>2</cMsg><xMsg>Dois</xMsg></infProt>");
@@ -97,12 +107,51 @@ describe("XML autorizado da NFC-e", () => {
     ["sem protocolo", { nProt: undefined }],
     ["sem data", { dhRecbto: undefined }],
     ["não autorizada", { cStat: "204" }],
+    ["protocolo de outro ambiente", { tpAmb: "1" }],
+    ["protocolo fora do formato", { nProt: "123" }],
+    ["data fora do formato", { dhRecbto: "10/12/2026" }],
   ])("mantém só a nota assinada quando o protocolo não serve: %s", (_caso, troca) => {
     expect(xmlAutorizado(assinado, { ...prot, ...troca })).toBe(assinado);
   });
 
+  it("mantém válida a assinatura da nota dentro do pacote, e acusa alteração", () => {
+    const valida = (xml: string) => {
+      const doc = new DOMParser().parseFromString(xml, "text/xml");
+      const signature = doc.getElementsByTagNameNS("http://www.w3.org/2000/09/xmldsig#", "Signature")[0];
+      const cert = doc.getElementsByTagNameNS("http://www.w3.org/2000/09/xmldsig#", "X509Certificate")[0].textContent!;
+      const check = new SignedXml({ publicCert: `-----BEGIN CERTIFICATE-----\n${cert.replace(/\s/g, "").match(/.{1,64}/g)!.join("\n")}\n-----END CERTIFICATE-----` });
+      check.loadSignature(signature as unknown as Node);
+      try {
+        return check.checkSignature(xml);
+      } catch {
+        return false;
+      }
+    };
+    const xml = xmlAutorizado(assinado, prot);
+    expect(valida(assinado)).toBe(true);
+    expect(valida(xml)).toBe(true);
+    expect(valida(xml.replace("<nNF>1</nNF>", "<nNF>2</nNF>"))).toBe(false);
+  });
+
+  it("diz quando falta o protocolo, inclusive em nota antiga ou conferida à mão", () => {
+    const nota = { kind: "nfce", status: "autorizado", environment: "producao", xml: assinado as string | null };
+    expect(faltaProtocolo(nota)).toBe(true);
+    expect(faltaProtocolo({ ...nota, status: "cancelado" })).toBe(true);
+    expect(faltaProtocolo({ ...nota, xml: null })).toBe(true);
+    expect(faltaProtocolo({ ...nota, xml: xmlAutorizado(assinado, prot) })).toBe(false);
+    expect(faltaProtocolo({ ...nota, status: "contingencia" })).toBe(false);
+    expect(faltaProtocolo({ ...nota, kind: "nfse" })).toBe(false);
+    expect(faltaProtocolo({ ...nota, status: "cancelado", environment: "simulacao" })).toBe(false);
+  });
+
+  it("o nome do arquivo baixado avisa que falta o protocolo", () => {
+    const nota = { kind: "nfce", status: "autorizado", environment: "producao", xml: assinado };
+    expect(nomeArquivoXml(nota, "123")).toBe("123-sem-protocolo.xml");
+    expect(nomeArquivoXml({ ...nota, xml: xmlAutorizado(assinado, prot) }, "123")).toBe("123.xml");
+  });
+
   it.skipIf(semXmllint)("passa no esquema procNFe 4.00, com e sem avisos", () => {
-    for (const p of [prot, { ...prot, cMsg: "1", xMsg: "Aviso" }]) {
+    for (const p of [prot, { ...prot, cMsg: "1", xMsg: "Aviso" }, { ...prot, cMsg: ["1", "2", "3"], xMsg: ["Um", "Dois", "Três"] }]) {
       const r = validaXsd(xmlAutorizado(assinado, p));
       expect(r.stderr).toMatch(/ validates\s*$/);
       expect(r.status).toBe(0);

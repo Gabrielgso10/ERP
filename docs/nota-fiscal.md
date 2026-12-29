@@ -73,8 +73,13 @@ Se qualquer item estiver aberto, a empresa continua em Simulação ou Homologaç
   cancela a nota sozinho: a tela avisa para cancelar a nota também (NFC-e tem prazo curto, em geral 30 minutos).
 - XML autorizado fica no banco (tabela `fiscal_documents`) e entra no backup diário. A lei exige guardar por 5 anos.
   Na NFC-e, é o `nfeProc`: a nota assinada, sem alteração, mais o protocolo da SEFAZ. É o que sai no download e no
-  pacote do contador. Três casos ficam só com a nota assinada ou sem XML: contingência ainda não transmitida, protocolo
-  incompleto ou de outra nota, e nota autorizada por conferência manual (guarde o XML da consulta pública).
+  pacote do contador. A contingência ainda não transmitida guarda só a nota assinada.
+- O protocolo só é juntado se chave, resumo, ambiente e formato conferirem com a nota. Se não, a nota continua
+  autorizada e nada é reenviado, mas a venda, a lista de notas, o nome do arquivo e o pacote do contador (pasta
+  `xml/sem-protocolo` e coluna XML) avisam que falta o protocolo. Vale também para notas anteriores e para as autorizadas
+  por conferência manual. O XML completo é baixado no portal da SEFAZ; ainda não há como enviá-lo ao sistema.
+- Se a SEFAZ assinar o protocolo (opcional no esquema), a assinatura não entra no `nfeProc` do banco. Ela fica no
+  arquivo da nota na pasta `autorizados` do volume fiscal, que também entra no backup.
 - Erros de comunicação aparecem como "Sem comunicação com a SEFAZ..." para o usuário tentar de novo.
 
 ### Falhas no envio e contingência off-line da NFC-e

@@ -3,6 +3,7 @@ import { and, asc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm
 import { db, schema } from "@/db";
 import { fileSlug, monthLabel, splitActivities, type AccountantMonth } from "@/lib/accountant";
 import { FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
+import { faltaProtocolo } from "@/lib/fiscal/xml-autorizado";
 import { formatDate, sumBy } from "@/lib/finance";
 import { dayRange, formatDateTime, formatDocument, formatMoney, todayISO } from "@/lib/format";
 import { paymentLabel } from "@/lib/sales";
@@ -75,7 +76,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
       .select({
         id: d.id, kind: d.kind, environment: d.environment, status: d.status, series: d.series, number: d.number, totalCents: d.totalCents,
         accessKey: d.accessKey, protocol: d.protocol, needsCheck: d.needsCheck, createdAt: d.createdAt, saleNumber: s.number,
-        hasXml: sql<boolean>`${d.xml} is not null`,
+        xmlStart: sql<string | null>`left(${d.xml}, 200)`,
       })
       .from(d)
       .innerJoin(s, eq(s.id, d.saleId))
@@ -162,9 +163,12 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
   const docs = monthDocs
     .filter((x) => x.environment === "producao")
     .map((x) => {
+      const hasXml = x.xmlStart !== null;
+      // Não vai junto com as completas: quem importa a pasta precisa saber que falta algo.
+      const noProtocol = faltaProtocolo({ ...x, xml: x.xmlStart });
       const folder = XML_FOLDER[x.status];
       const file = `${x.accessKey ?? `${x.kind}-${x.series}-${x.number}`}.xml`;
-      return { ...x, xmlPath: x.hasXml && folder !== undefined ? `xml/${folder || x.kind}/${file}` : null };
+      return { ...x, hasXml, noProtocol, xmlPath: hasXml && folder !== undefined ? `xml/${noProtocol ? "sem-protocolo" : folder || x.kind}/${file}` : null };
     });
 
   const without = goods.withoutNoteCents + serviceTotals.withoutNoteCents;
@@ -172,6 +176,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
   const toCheck = docs.filter((x) => x.needsCheck).length;
   const canceledWithNote = canceled.filter((x) => x.nfce || x.nfse).length;
   const missingXml = docs.filter((x) => XML_FOLDER[x.status] !== undefined && !x.hasXml).length;
+  const noProtocol = docs.filter((x) => x.hasXml && x.noProtocol).length;
   const tests = monthDocs.length - docs.length;
   const noNcm = [...products.values()].filter((x) => !x.ncm).length;
   const cnpj = company.cnpj || settings?.cnpj || null;
@@ -183,6 +188,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
     canceledWithNote > 0 && `${plural(canceledWithNote, "venda cancelada continua com nota autorizada", "vendas canceladas continuam com nota autorizada")} ou em contingência.`,
     mismatched > 0 && `${plural(mismatched, "venda tem", "vendas têm")} nota com valor diferente do registrado na venda. O arquivo usa o valor da venda.`,
     missingXml > 0 && `${plural(missingXml, "nota está sem o XML guardado e ficou", "notas estão sem o XML guardado e ficaram")} fora do pacote.`,
+    noProtocol > 0 && `${plural(noProtocol, "NFC-e está com o XML", "NFC-e estão com o XML")} sem o protocolo da SEFAZ, na pasta sem-protocolo. Baixe o XML completo no portal da SEFAZ antes de enviar.`,
     noNcm > 0 && `${plural(noNcm, "produto sem NCM vendido", "produtos sem NCM vendidos")} no mês. Veja a aba Produtos.`,
     tests > 0 && `${plural(tests, "nota de teste", "notas de teste")} (simulação ou homologação) sem valor fiscal, fora deste arquivo.`,
     !cnpj && "A empresa está sem CNPJ no cadastro.",
@@ -313,12 +319,13 @@ function workbook(data: AccountantData): Sheet[] {
     {
       name: "Notas fiscais",
       header: true,
-      widths: [10, 8, 10, 18, 10, 14, 32, 54, 22, 72],
+      widths: [10, 8, 10, 18, 10, 14, 32, 54, 22, 20, 72],
       rows: [
-        ["Tipo", "Série", "Número", "Emissão", "Venda", "Valor", "Situação", "Chave de acesso", "Protocolo", "Arquivo XML"],
+        ["Tipo", "Série", "Número", "Emissão", "Venda", "Valor", "Situação", "Chave de acesso", "Protocolo", "XML", "Arquivo XML"],
         ...data.docs.map((x) => [
           KIND_LABEL[x.kind], x.series, cell.int(x.number), cell.dateTime(x.createdAt), cell.int(x.saleNumber), cell.money(x.totalCents),
-          x.needsCheck ? "A conferir na SEFAZ" : FISCAL_STATUS_LABELS[x.status], x.accessKey ?? "", x.protocol ?? "", x.xmlPath ?? "",
+          x.needsCheck ? "A conferir na SEFAZ" : FISCAL_STATUS_LABELS[x.status], x.accessKey ?? "", x.protocol ?? "",
+          !x.hasXml ? "Não guardado" : x.noProtocol ? "Falta o protocolo" : x.status === "contingencia" ? "A transmitir" : "Guardado", x.xmlPath ?? "",
         ]),
       ],
     },
