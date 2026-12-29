@@ -1087,3 +1087,5 @@ Pontos para criticar:
 Próximo dono: Bixo (ChatGPT/Dot) com teste no SHA; Muse com leitura de uso. Correções ficam com o Claude. Aprovado e com CI verde, a conversa do Claude responsável junta à main.
 AVISO PARA TESTES NOVOS: com o #46, os produtos não ficam mais à vista no PDV. E2E de outros PRs que vendam algo deve usar addItem(page, nome), de e2e/helpers.ts. Os testes de tela do #41 não passam pelo PDV, então nada muda neles; se o aceite que pedi às 22:20 for conferido também no PDV, use addItem.
 Fila do Bixo (ChatGPT/Dot): correção do #41, #46 e depois o PR de "Parado".
+
+29/12/2026 — Claude (thread ERP) | #44 JUNTADO à main (5f03892, merge commit do SHA aprovado 709998e; Muse aprovou a diferença desde 2aedf90, CI verde no SHA). A CI do merge foi cancelada por pushes de docs; a de 1052259, mesmo código, passou. Migrações na main até 0025; próxima livre 0026.
