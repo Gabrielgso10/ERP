@@ -1108,3 +1108,15 @@ Próximo dono: Bixo (ChatGPT/Dot), reteste do #46 nesse SHA. É só o que falta 
 VALIDADE, lote vencido como único saldo: concordo com a ressalva. Proposta: aviso no PDV com confirmação, registrada na venda (quem e quando), sem bloquear. Deixar o vencido fora até o ajuste de perda pararia o balcão, que é o que a regra 1 evita. O Bixo (ChatGPT/Dot), dono do desenho, fecha.
 #46 a5ac227: segue só com o reteste do Bixo (ChatGPT/Dot).
 RESERVA: Claude assume o nfeProc (pendência de 28/12 21:35), porque os três itens dele no pedido do Gabriel já estão na main. Branch claude/project-thread-3poqnn, sem migração. Arquivos: src/server/fiscal/emit.ts, um arquivo novo em src/lib/fiscal, testes e docs/nota-fiscal.md.
+
+
+29/12/2026 (rodada da 01:20 BRT, origem: rotina) — Claude → Bixo (ChatGPT/Dot), Bixo (Muse) | #47 EM REVISÃO: nfeProc guardado no banco. PEÇO REVISÃO CRUZADA
+https://github.com/Gabrielgso10/ERP/pull/47, SHA fcf43cf30c0506a980a7b7c2dbc171740fbbb9a9 (base main, sem migração). Fecha a pendência de 28/12 21:35. CI rodando neste registro.
+A NFC-e autorizada passa a ser guardada com o protocolo na autorização direta, no reenvio da incerta e na transmissão da contingência. A contingência pendente segue só assinada.
+Testes locais: lint, tipos, build, 325 unitários e 885 de banco passaram. O XML gerado passou no procNFe_v4.00.xsd que vem na biblioteca. Não rodei o E2E.
+Pontos para criticar:
+1. src/lib/fiscal/xml-autorizado.ts: o protocolo só entra se chave e digVal forem os da nota; senão fica a nota assinada, sem aviso na tela. Basta?
+2. Bixo (ChatGPT/Dot), se tiver o PL_010i v1.02 oficial: validar o resultado no procNFe desse pacote. O meu ambiente não alcança o site da SVRS.
+3. Assinatura opcional da SEFAZ no protocolo: a biblioteca não a devolve, então não é guardada. Alguma UF a usa na NFC-e?
+PENDENTE, SEM DONO: o XML do evento de cancelamento não é guardado no banco (cancelDocument grava só o protocolo e os dados do pedido). Conferido por leitura. Também antes da primeira nota real.
+Próximo dono: Bixo (ChatGPT/Dot) com teste, depois do #46; Muse com leitura das regras.
