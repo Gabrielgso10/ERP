@@ -4,6 +4,7 @@ import { CSOSN_NAO_SUPORTADO, grupoCsosn } from "@/lib/fiscal/csosn";
 import { protocoloCancelamento, recusaCancelamento } from "@/lib/fiscal/cancelamento";
 import { isDeepStrictEqual } from "node:util";
 import { originalNfce, snapshotNfce } from "@/lib/fiscal/original";
+import { xmlAutorizado } from "@/lib/fiscal/xml-autorizado";
 import { randomInt } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -351,7 +352,8 @@ function readNfceResponse(resp: unknown): SendResult & { cStat: string; motivo: 
     needsCheck: !cStat,
     accessKey: prot.chNFe ?? null,
     protocol: contingencia ? null : (prot.nProt ?? null),
-    xml: xml ?? null,
+    // Autorizada: guarda com o protocolo. Contingência fica só assinada, que é o que se transmite depois.
+    xml: xml && cStat === "100" ? xmlAutorizado(xml, prot) : (xml ?? null),
     qrCodeUrl: qrCodeFromXml(xml),
     message: prot.xMotivo ? `${cStat} - ${prot.xMotivo}` : "Sem resposta da SEFAZ",
   };

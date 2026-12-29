@@ -72,6 +72,9 @@ Se qualquer item estiver aberto, a empresa continua em Simulação ou Homologaç
 - Cancelamento só por quem tem o acesso **Cancelar notas fiscais**, com justificativa de 15 a 255 caracteres. Cancelar a venda no ERP **não**
   cancela a nota sozinho: a tela avisa para cancelar a nota também (NFC-e tem prazo curto, em geral 30 minutos).
 - XML autorizado fica no banco (tabela `fiscal_documents`) e entra no backup diário. A lei exige guardar por 5 anos.
+  Na NFC-e, é o `nfeProc`: a nota assinada, sem alteração, mais o protocolo da SEFAZ. É o que sai no download e no
+  pacote do contador. Três casos ficam só com a nota assinada ou sem XML: contingência ainda não transmitida, protocolo
+  incompleto ou de outra nota, e nota autorizada por conferência manual (guarde o XML da consulta pública).
 - Erros de comunicação aparecem como "Sem comunicação com a SEFAZ..." para o usuário tentar de novo.
 
 ### Falhas no envio e contingência off-line da NFC-e

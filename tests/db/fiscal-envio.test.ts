@@ -716,6 +716,52 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     expect(final).toMatchObject({ status: "contingencia", needsCheck: true, protocol: null });
   });
 
+  describe("XML autorizado completo (nfeProc) no banco", () => {
+    // Nota assinada sintética: o que importa aqui é qual XML cada caminho grava.
+    const signed = (p: Json) =>
+      `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${chaveDeAcesso(p)}"/><Signature><DigestValue>abc=</DigestValue></Signature></NFe>`;
+    const authorized = (p: Json, nProt: string): Json[] => {
+      const [item] = answer("100", "Autorizado o uso da NF-e", p, { tpAmb: "2", verAplic: "SP_TESTE", dhRecbto: "2026-12-10T12:00:05-03:00", nProt, digVal: "abc=" });
+      return [{ ...item, xmlAssinado: signed(p) }];
+    };
+    const expectProc = (doc: { xml: string | null; status: string }, p: Json, nProt: string) => {
+      expect(doc.status).toBe("autorizado");
+      expect(doc.xml).toContain(`<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">${signed(p)}<protNFe`);
+      expect(doc.xml).toContain(`<nProt>${nProt}</nProt>`);
+    };
+
+    it("na autorização direta", async () => {
+      const { session, saleId } = await newSale();
+      autorizacao = async (p) => authorized(p, "135260000000011");
+      await emit.emitForSale(session, saleId, "nfce");
+      expectProc((await docs(saleId))[0], calls[0], "135260000000011");
+    });
+
+    it("no reenvio da nota incerta", async () => {
+      const { session, saleId } = await newSale();
+      autorizacao = fail("timeout of 30000ms exceeded");
+      const doc = await emit.emitForSale(session, saleId, "nfce");
+      expect(doc.xml).toBeNull();
+      autorizacao = async (p) => authorized(p, "135260000000012");
+      await emit.retryUncertain(session, doc.id);
+      expectProc((await docs(saleId))[0], calls.at(-1)!, "135260000000012");
+    });
+
+    it("na transmissão da contingência, que até lá guarda só a nota assinada", async () => {
+      const { session, saleId } = await newSale();
+      const doc = await emit.emitForSale(session, saleId, "nfce", { offlineOnly: true });
+      expect(doc.status).toBe("contingencia");
+      expect(doc.xml).not.toContain("nfeProc");
+      let sent!: Json;
+      transmissao = async (p) => {
+        sent = p;
+        return authorized(p, "135260000000013");
+      };
+      expect(await emit.transmitContingency(session, doc.id)).toMatchObject({ authorized: 1 });
+      expectProc((await docs(saleId))[0], sent, "135260000000013");
+    });
+  });
+
   it("não transmite nota de outro ambiente", async () => {
     const { session, saleId } = await newSale();
     autorizacao = fail("ETIMEDOUT");
