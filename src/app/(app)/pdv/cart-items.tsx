@@ -10,9 +10,9 @@ import type { CartLine } from "./pos";
 
 /**
  * Colunas da lista larga; o cabeçalho e as linhas usam a mesma medida para ficarem alinhados. Na área estreita
- * (celular) o nome ocupa a linha de cima inteira, e preço, quantidade e total ficam embaixo.
+ * (celular) nome e preço ficam em cima, e quantidade e total embaixo: assim peso com três casas e valor alto cabem.
  */
-const COLUMNS = "@xl:grid-cols-[1.25rem_minmax(0,1fr)_6.5rem_6rem_5.5rem_1.5rem]";
+const COLUMNS = "@xl:grid-cols-[1.25rem_minmax(0,1fr)_5.75rem_7.5rem_6.5rem_1.5rem] gap-x-2";
 
 /**
  * Itens da venda em andamento. No computador a área tem altura fixa e rola por dentro: a lista fica sempre à
@@ -33,12 +33,23 @@ export function CartItems({
   locked: boolean;
   onQty: (key: string, qty: string) => void;
   onRemove: (key: string) => void;
-  /** Enter na quantidade: volta para a busca. */
+  /** Enter na quantidade, ou último item removido pelo teclado: volta para a busca. */
   onDone: () => void;
   className?: string;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
   const before = useRef(cart);
+
+  /** Posição removida pelo teclado: o foco vai para a linha que ocupou o lugar, ou para a busca se não sobrou nenhuma. */
+  const refocus = useRef<number | null>(null);
+  useEffect(() => {
+    if (refocus.current == null) return;
+    const i = Math.min(refocus.current, cart.length - 1);
+    refocus.current = null;
+    const next = listRef.current?.children[i]?.querySelector("button");
+    if (next) next.focus();
+    else onDone();
+  }, [cart, onDone]);
 
   // O item que acabou de entrar (ou de mudar) fica à vista. Rola só a lista, nunca a página.
   useEffect(() => {
@@ -73,7 +84,7 @@ export function CartItems({
           </div>
         ) : (
           <>
-            <div aria-hidden className={cx("hidden gap-x-3 border-b border-slate-200 pb-2 text-xs font-medium text-slate-500 @xl:grid", COLUMNS)}>
+            <div aria-hidden className={cx("hidden border-b border-slate-200 pb-2 text-xs font-medium text-slate-500 @xl:grid", COLUMNS)}>
               <span>Nº</span>
               <span>Item</span>
               <span className="text-right">Preço</span>
@@ -89,7 +100,7 @@ export function CartItems({
                 return (
                   <li
                     key={l.key}
-                    className={cx("grid animate-line grid-cols-[minmax(0,1fr)_6rem_5.5rem] items-center gap-x-3 gap-y-1 py-2", COLUMNS)}
+                    className={cx("grid animate-line grid-cols-[7.5rem_minmax(0,1fr)_1.5rem] items-center gap-y-1 py-2", COLUMNS)}
                   >
                     <span aria-hidden className="hidden text-slate-400 tabular-nums @xl:block">
                       {i + 1}
@@ -104,7 +115,7 @@ export function CartItems({
                         </p>
                       )}
                     </div>
-                    <span className="row-start-2 text-xs text-slate-500 tabular-nums @xl:row-start-auto @xl:text-right @xl:text-sm">
+                    <span className="col-span-3 row-start-2 text-xs text-slate-500 tabular-nums @xl:col-span-1 @xl:row-start-auto @xl:text-right @xl:text-sm">
                       {formatMoney(l.priceCents)} / {l.unit}
                     </span>
                     <QtyInput
@@ -114,15 +125,19 @@ export function CartItems({
                       value={l.qty}
                       onChange={(e) => onQty(l.key, e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && onDone()}
-                      className="row-start-2 tabular-nums [&_input]:text-right [&_input[aria-invalid=true]]:border-red-400 @xl:row-start-auto"
+                      className="row-start-3 tabular-nums [&_input]:pr-12 [&_input]:pl-2 [&_input]:text-right [&_input[aria-invalid=true]]:border-red-400 @xl:row-start-auto"
                     />
-                    <span className="row-start-2 text-right font-semibold tabular-nums @xl:row-start-auto">
+                    <span className="col-span-2 row-start-3 text-right font-semibold tabular-nums @xl:col-span-1 @xl:row-start-auto">
                       {formatMoney(lineTotalCents(parsed ?? "0", l.priceCents))}
                     </span>
                     <button
                       type="button"
                       aria-label={`Remover ${l.name}`}
-                      onClick={() => onRemove(l.key)}
+                      onClick={(e) => {
+                        // Pelo teclado (sem clique de verdade), o foco não pode se perder com a linha que some.
+                        if (e.detail === 0) refocus.current = i;
+                        onRemove(l.key);
+                      }}
                       className="col-start-3 row-start-1 grid place-items-center justify-self-end rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 @xl:col-start-auto @xl:row-start-auto"
                     >
                       <X className="size-4" aria-hidden />

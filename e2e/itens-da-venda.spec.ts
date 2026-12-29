@@ -75,3 +75,53 @@ test("PDV: os itens da venda ficam sempre à vista e a grade não anda a cada it
   expect(nameBox.y + nameBox.height).toBeLessThanOrEqual(qtyBox.y);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+/** Conteúdo cortado ou vazando em cada célula e campo da lista (vazio = tudo à vista). */
+const clipped = (page: Page) =>
+  page.locator("#pdv-itens li").evaluateAll((rows) =>
+    rows.flatMap((li) => [...li.querySelectorAll<HTMLElement>(":scope > *, input")])
+      .filter((el) => el.offsetParent && el.scrollWidth > el.clientWidth && getComputedStyle(el).display !== "inline")
+      .map((el) => `${el.tagName} ${el.getAttribute("aria-label") ?? el.textContent}: ${el.scrollWidth - el.clientWidth}px`));
+
+test("PDV: peso com três casas e valor alto aparecem inteiros, e o teclado segue a ordem da tela", async ({ page }) => {
+  await signup(page, { company: "Granel Teste", name: "Dona Teste", email: uniqueEmail("granel"), segment: "comercio" });
+  for (const [name, price] of [["Queijo a granel", "24,90"], ["Essência rara", "12345,67"], ["Castanha", "89,90"]]) {
+    await page.goto("/produtos/novo");
+    await page.fill("[name=name]", name);
+    await page.fill("[name=price]", price);
+    await page.locator("[name=unit][value=KG]").check({ force: true });
+    await page.getByRole("button", { name: /Salvar|Cadastrar/ }).first().click();
+    await page.waitForURL(/\/produtos(\?|$)/);
+  }
+  await openCashRegister(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/pdv");
+  for (const name of ["Queijo a granel", "Essência rara", "Castanha"]) await tile(page, name).click();
+  await page.getByLabel("Quantidade de Queijo a granel").fill("1,275");
+  await page.getByLabel("Quantidade de Essência rara").fill("12,345");
+  for (const width of [1920, 1366, 1024, 820, 390, 360, 320]) {
+    await page.setViewportSize({ width, height: 768 });
+    expect(await clipped(page), `${width}px`).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `página em ${width}px`).toBeLessThanOrEqual(0);
+  }
+
+  // Da busca, o Tab vai para o primeiro item da venda, que é o que aparece embaixo dela.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const search = page.locator("[name=search]");
+  await search.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Quantidade de Queijo a granel")).toBeFocused();
+  // Procurando, os resultados vêm primeiro na tela e no Tab.
+  await search.fill("castanha");
+  await page.keyboard.press("Tab");
+  await expect(tile(page, "Castanha")).toBeFocused();
+  await search.fill("");
+
+  // Remover pelo teclado: o foco passa para a linha vizinha e, no fim, para a busca.
+  await page.getByRole("button", { name: "Remover Essência rara" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Remover Castanha" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Remover Queijo a granel" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(search).toBeFocused();
+});
