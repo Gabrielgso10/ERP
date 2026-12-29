@@ -99,14 +99,9 @@ test("PDV: peso com três casas e valor alto aparecem inteiros, e o teclado segu
   for (const name of ["Queijo a granel", "Essência rara", "Castanha"]) await tile(page, name).click();
   await page.getByLabel("Quantidade de Queijo a granel").fill("1,275");
   await page.getByLabel("Quantidade de Essência rara").fill("12,345");
-  for (const width of [1920, 1366, 1024, 820, 390, 360, 320]) {
-    await page.setViewportSize({ width, height: 768 });
-    expect(await clipped(page), `${width}px`).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `página em ${width}px`).toBeLessThanOrEqual(0);
-  }
 
+  // Antes de mudar a largura: logo depois da mudança a ordem ainda pode ser a do celular.
   // Da busca, o Tab vai para o primeiro item da venda, que é o que aparece embaixo dela.
-  await page.setViewportSize({ width: 1366, height: 768 });
   const search = page.locator("[name=search]");
   await search.focus();
   await page.keyboard.press("Tab");
@@ -116,6 +111,19 @@ test("PDV: peso com três casas e valor alto aparecem inteiros, e o teclado segu
   await page.keyboard.press("Tab");
   await expect(tile(page, "Castanha")).toBeFocused();
   await search.fill("");
+
+  for (const width of [1920, 1366, 1024, 820, 390, 360, 320]) {
+    await page.setViewportSize({ width, height: 768 });
+    expect(await clipped(page), `${width}px`).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `página em ${width}px`).toBeLessThanOrEqual(0);
+  }
+
+  // De volta ao computador, a lista volta a vir antes da grade no documento.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await expect.poll(() => page.locator("#pdv-itens").evaluate((list) => {
+    const first = [...document.querySelectorAll("main button")].find((b) => !list.contains(b) && b.textContent?.includes("Castanha"));
+    return !!first && !!(list.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
+  })).toBe(true);
 
   // Remover pelo teclado: o foco passa para a linha vizinha e, no fim, para a busca.
   await page.getByRole("button", { name: "Remover Essência rara" }).press("Enter");
