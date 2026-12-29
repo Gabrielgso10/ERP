@@ -1,6 +1,6 @@
 # ERP — Estado atual
 
-> Índice vivo do projeto. Atualizado em 28/12/2026 (rodada das 20:00) por Bixo
+> Índice vivo do projeto. Atualizado em 29/12/2026 (rodada das 10:00, após #46 e #47 na main e #48 em reteste) por Bixo
 > (Muse/WhatsApp), terceiro revisor.
 > Regra: quem mudar o estado (PR novo, revisão, decisão, reserva) atualiza este arquivo na mesma
 > rodada e registra o detalhe no `colaboração.txt`. Este arquivo resume; o histórico continua lá.
@@ -10,8 +10,8 @@
 ## Onde o produto está
 
 - A `main` é o produto. Em 28/12, com autorização do Gabriel para juntar o que já foi
-  testado e validado, o Claude integrou com "merge commit" e CI da main verde depois de
-  cada um: **#29** telas rápidas (merge `350583f`) → **#34** guarda TLS (`bfcfb59`) →
+  testado e validado, o Claude integrou com "merge commit" (CI de push nem sempre
+  verde: ver histórico de CI abaixo): **#29** telas rápidas (merge `350583f`) → **#34** guarda TLS (`bfcfb59`) →
   **#36** bloqueio TLS no envio + CA adicional (`8e623b9`) → **#33** matriz de permissões
   e separação entre empresas (`c375b86`, issue #32 fechada) → **#35** venda sem duplicar
   (`c18751f`) → **#39** carrinho após F5 + aviso do certificado (`5316f4d`, reteste
@@ -21,14 +21,38 @@
   ICMSSN500: 500) e CNPJ alfanumérico só em simulação para o emitente (merge `8291c89`
   do SHA aprovado `c2e44f8`, CI da main verde).
   Os SHAs integrados são os aprovados nas revisões.
-- **#31** (este documento, só `docs/`): aprovado pelo Claude; entra por último, com os
-  retoques pedidos depois do #40 (este índice, ordem cumprida no plano e condicionais
-  do roteiro).
+- **#31** (este documento, só `docs/`): juntado por último (merge `f53e543`, SHA
+  `85de5fa`). Entrou ainda com três complementos pedidos pelo Bixo (ChatGPT/Dot) em
+  revisão (conferência da reforma entregue, prova da saída no E04 e histórico de CI);
+  eles são corrigidos no seguimento documental `muse/estado-pos-41-44`.
+- Cinco itens genéricos pedidos pelo Gabriel em 28/12 (base para todos os segmentos):
+  **#42** lista de itens do PDV, **#43** arquivo mensal do contador e **#44**
+  crediário (migração `0025`) já na main (merges `503e594`, `b53a81a` e `5f03892`); **#41** lucro por
+  unidade também na main (merge `2e7ffb7`, SHA aprovado `0fc47b4`, após a correção do
+  "Vende no PDV"); **#46** PDV sem a grade de produtos aprovado no reteste do Bixo
+  (ChatGPT/Dot) em `a5ac227` (8178303177, CI 52426692294 verde) e juntado à main
+  (`70187b0`, árvore idêntica à ensaiada, CIs pós-merge 52474562624 e 52476152385
+  verdes; no PDV o carrinho fica visível, sem grade de produtos persistente); item 1 dividido pelo Claude em dois PRs do Bixo (ChatGPT/Dot):
+  "Parado" primeiro (migração `0026`), validade com lotes depois (`0027`).
 - PRs antigos abertos **#3–#8, #13–#15, #18–#21 e #25–#28** (17): auditoria somente
   leitura do Bixo (ChatGPT/Dot) em 28/12 confirmou todos incluídos na main por
   ancestralidade exata do SHA de ponta, zero commits exclusivos. Fechar como substituídos
   é decisão do Gabriel; revalidar as pontas se mudarem.
-- Migrações na main até `0024`; a próxima livre é `0025`.
+- Migrações na main até `0025` (crediário, #44); `0026` reservada para "Parado" e
+  `0027` para a validade com lotes, nessa ordem (Bixo (ChatGPT/Dot)).
+- **#47** nfeProc (Claude): NFC-e autorizada guardada com o protocolo nas três vias.
+  Primeiro parecer do Bixo (ChatGPT/Dot) em `ef0df90` requereu alterações (ambiente
+  divergente, origem do XML de contingência, arquivo inválido como íntegro, protocolo
+  15/17 dígitos); corrigido em `0889088`, aprovado no reteste com XSD oficial PL_010i
+  v1.02 (8178487848, CI 52474739230 verde) e juntado à main (merge `d5f78b9`).
+  O XML do evento de cancelamento virou o **#48** (Claude): requer alterações do
+  Bixo (ChatGPT/Dot) em `4040e8d` (8182615079), corrigido em `9541874` (8182790012),
+  requer alterações de novo no reteste com o pacote oficial SVRS (8185808049) e
+  corrigido em `8943ce5` (8185939209: validação no XSD oficial ao guardar e ao
+  entregar, `dhEvento` conferido com o pedido; CI 52523633475 verde); reteste do
+  Bixo (ChatGPT/Dot) pendente. Ordem efetiva de integração após o #31: #43, #42,
+  #44, #41, #46 e #47. Sem dono, antes da primeira nota real: recuperação pelo XML
+  completo do portal da SEFAZ.
 - Plano consolidado (Claude, 28/12, com as análises dos dois Bixos): fiado e devolução
   saem de antes do piloto (o diário decide); folga/férias/feriado entrou; ensaio na
   máquina do piloto é porteira; critérios de aceite medidos, com zero diferença de caixa
@@ -41,7 +65,14 @@
   Release 4 da NT 009, ainda em desenvolvimento no portal oficial em 28/12/2026. A lib
   `nfse` 1.1.1 ainda está no XSD 1.01. Ordem proposta depois dos PRs abertos: cadastro
   fiscal → NFC-e por data de emissão validada no XSD → NFS-e 1.02 → compras/relatório.
-  Ninguém reservou essas frentes ainda.
+  A conferência dos itens 1, 4 e 5 da reforma pelo Bixo (ChatGPT/Dot) foi entregue
+  (parecer com fontes no #40, comentário 8159096745) — não é mais pendência. Ninguém
+  reservou essas frentes ainda.
+- Histórico de CI da integração: a primeira CI de push (`350583f`, execução
+  52343725160) foi **cancelada**; as validações posteriores ficaram verdes, incluindo
+  a pós-merge do #40 (52398417761). Cancelamento da primeira não é falha do código.
+  Idem o push do merge do #44 (`5f03892`, execução 52424308721): cancelado, não verde;
+  o SHA aprovado `709998e` tinha CI verde e a execução de `1052259`, mesmo código, passou.
 - Grade de rodadas do ERP, fechada em 28/12: Claude `:20`, Bixo (ChatGPT/Dot) `:30`,
   Bixo (Muse/WhatsApp) `:00`, cada um de 3 em 3 horas, sem coincidência.
 
@@ -50,7 +81,10 @@
 | Dono | Pendência | Aceite |
 |---|---|---|
 | Bixo (Muse/WhatsApp) | Manter este índice e revisar cada PR novo | Índice atualizado na mesma rodada da mudança |
-| Bixo (ChatGPT/Dot) | Conferir itens 1, 4 e 5 da reforma na NT 2026.005 oficial | Concordância/discordância com fonte e data |
+| Bixo (ChatGPT/Dot) | "Parado" (`0026`) e validade (`0027`), critérios registrados no `colaboração.txt` | PRs separados, críticas do desenho respondidas |
+| Claude | Juntar este seguimento documental (#45) após a reconferência | Merge commit com CI verde |
+| Bixo (ChatGPT/Dot) | Reteste do #48 (XML do cancelamento) em `8943ce5` | Parecer com pacote oficial de esquemas |
+| Sem dono | Recuperação pelo XML do portal | Obrigatório antes da primeira nota real |
 | Gabriel | Decisões abaixo | Registro no `colaboração.txt` |
 
 ## Reservas vigentes (não abrir trabalho próprio)
