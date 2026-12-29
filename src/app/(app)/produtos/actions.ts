@@ -19,6 +19,7 @@ function isUniqueViolation(err: unknown) {
 
 export async function saveProduct(id: string | null, _prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
+  if (!can(session, "custos")) form.delete("cost");
   if (!can(session, "produtos")) return { message: "Seu acesso não permite cadastrar ou alterar produtos.", values: formToObject(form) };
   const parsed = productSchema.safeParse(formToObject(form));
   if (!parsed.success) return { errors: zodErrors(parsed.error), values: formToObject(form) };

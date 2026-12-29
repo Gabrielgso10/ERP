@@ -43,6 +43,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                 <th className="hidden px-4 py-2 sm:table-cell">Categoria</th>
                 <th className="px-4 py-2">Código</th>
                 <th className="px-4 py-2 text-right">Preço</th>
+                {costs && <th className="px-4 py-2 text-right">Lucro bruto</th>}
                 {costs && <th className="px-4 py-2 text-right">Margem</th>}
                 <th className="px-4 py-2 text-right">Estoque</th>
                 <th className="px-4 py-2">Situação</th>
@@ -51,6 +52,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             <tbody className="divide-y divide-slate-100">
               {rows.map((r) => {
                 const low = isLowStock(r);
+                const mg = costs && r.sellable ? margin(r.priceCents, r.costCents) : null;
                 return (
                   <tr key={r.id} className="hover:bg-slate-50">
                     <td data-main className="px-4 py-2">
@@ -66,7 +68,14 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                       {r.sellable && <span className="text-xs text-slate-500"> / {r.unit}</span>}
                     </td>
                     {costs && (
-                      <td data-label="Margem" className="px-4 py-2 text-right text-slate-600">{r.sellable ? formatPct(margin(r.priceCents, r.costCents).marginPct) : ""}</td>
+                      <>
+                        <td data-label="Lucro bruto" className="px-4 py-2 text-right">
+                          {mg && <span className={mg.profitCents < 0 ? "font-medium text-red-700" : ""}>
+                            {mg.profitCents < 0 && "Prejuízo "}{formatMoney(mg.profitCents)} / {r.unit}
+                          </span>}
+                        </td>
+                        <td data-label="Margem" className="px-4 py-2 text-right text-slate-600">{mg && formatPct(mg.marginPct)}</td>
+                      </>
                     )}
                     <td data-label="Estoque" className={`px-4 py-2 text-right ${low ? "font-medium text-red-600" : ""}`}>
                       <Qty value={r.stockQty} unit={r.unit} />
