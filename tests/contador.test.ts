@@ -1,18 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { monthOptions, resolveMonth, splitNet } from "@/lib/accountant";
+import { monthOptions, resolveMonth } from "@/lib/accountant";
 import { cell, buildXlsx } from "@/lib/xlsx";
 import { buildZip } from "@/lib/zip";
 import { readZip, sheetRows } from "./support/zip";
 
 describe("arquivo do contador: regras", () => {
-  it("divide o desconto entre os itens sem perder nem criar centavo", () => {
-    expect(splitNet([1000, 1000, 1000], 1000)).toEqual([333, 334, 333]);
-    expect(splitNet([999, 1, 2500], 3150).reduce((a, b) => a + b, 0)).toBe(3150);
-    expect(splitNet([1500, 700], 2200)).toEqual([1500, 700]);
-    expect(splitNet([0, 0], 0)).toEqual([0, 0]);
-    expect(splitNet([1000], 0)).toEqual([0]);
-  });
-
   it("sugere o mês passado e aceita só mês existente que já começou", () => {
     expect(resolveMonth(undefined, "2027-01-05")).toEqual({ month: "2026-12", from: "2026-12-01", to: "2026-12-31", partial: false });
     expect(resolveMonth("2027-01", "2027-01-05")).toEqual({ month: "2027-01", from: "2027-01-01", to: "2027-01-31", partial: true });

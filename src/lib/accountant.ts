@@ -1,4 +1,6 @@
-import { addMonths, monthEnd, monthStart } from "./finance";
+import { addMonths, monthEnd, monthStart, sumBy } from "./finance";
+import { ratearDesconto } from "./fiscal/emissor";
+import { splitSaleTotals } from "./fiscal/venda";
 import { todayISO } from "./format";
 
 /** Regras do arquivo mensal do contador sem acesso a banco (testáveis). */
@@ -37,21 +39,34 @@ export function monthOptions(today = todayISO()): { value: string; label: string
   });
 }
 
+type Line = { kind: "product" | "service"; totalCents: number };
+
 /**
- * Divide o total da venda entre os itens na proporção de cada um. Arredonda o acumulado,
- * então a soma dos itens é sempre igual ao total, sem sobrar nem faltar centavo.
+ * Quanto da venda é mercadoria e quanto é serviço, e o valor líquido de cada item. É a mesma conta da nota
+ * (splitSaleTotals). Se a nota já foi emitida, vale o valor dela, para o arquivo fechar com o fiscal;
+ * `mismatch` avisa quando a diferença é maior do que o arredondamento explica (aí fica o valor da venda).
  */
-export function splitNet(itemCents: number[], totalCents: number): number[] {
-  const subtotal = itemCents.reduce((a, b) => a + b, 0);
-  let gross = 0;
-  let given = 0;
-  return itemCents.map((cents) => {
-    gross += cents;
-    const until = subtotal ? Math.round((gross * totalCents) / subtotal) : 0;
-    const net = until - given;
-    given = until;
-    return net;
-  });
+export function splitActivities(lines: Line[], totalCents: number, issued: { nfce?: number; nfse?: number } = {}) {
+  const { product, service } = splitSaleTotals({ items: lines, discountCents: sumBy(lines, (l) => l.totalCents) - totalCents });
+  let goodsCents = product.net;
+  const fromNote = issued.nfce ?? (issued.nfse === undefined ? undefined : totalCents - issued.nfse);
+  if (
+    fromNote !== undefined &&
+    Math.abs(fromNote - goodsCents) <= lines.length &&
+    fromNote >= 0 && fromNote <= product.gross &&
+    totalCents - fromNote >= 0 && totalCents - fromNote <= service.gross
+  ) {
+    goodsCents = fromNote;
+  }
+  const servicesCents = totalCents - goodsCents;
+  // Dentro de cada atividade, o desconto dela é dividido entre os itens dela, como na NFC-e.
+  const net = new Array<number>(lines.length).fill(0);
+  for (const [kind, discount] of [["product", product.gross - goodsCents], ["service", service.gross - servicesCents]] as const) {
+    const at = lines.flatMap((l, i) => (l.kind === kind ? [i] : []));
+    ratearDesconto(at.map((i) => lines[i].totalCents), discount).forEach((d, k) => (net[at[k]] = lines[at[k]].totalCents - d));
+  }
+  const mismatch = (issued.nfce !== undefined && issued.nfce !== goodsCents) || (issued.nfse !== undefined && issued.nfse !== servicesCents);
+  return { goodsCents, servicesCents, net, mismatch };
 }
 
 /** Nome para usar em arquivo: "Padaria São João" -> "padaria-sao-joao". */

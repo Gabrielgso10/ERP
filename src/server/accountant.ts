@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { fileSlug, monthLabel, splitNet, type AccountantMonth } from "@/lib/accountant";
+import { fileSlug, monthLabel, splitActivities, type AccountantMonth } from "@/lib/accountant";
 import { FISCAL_STATUS_LABELS } from "@/lib/fiscal/venda";
 import { formatDate, sumBy } from "@/lib/finance";
 import { dayRange, formatDateTime, formatDocument, formatMoney, todayISO } from "@/lib/format";
@@ -66,7 +66,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
       .where(inMonth),
     // Notas das vendas do mês, qualquer que seja o dia da emissão: dizem se a venda tem nota.
     db
-      .select({ saleId: d.saleId, kind: d.kind, number: d.number, status: d.status })
+      .select({ saleId: d.saleId, kind: d.kind, number: d.number, totalCents: d.totalCents })
       .from(d)
       .innerJoin(s, eq(s.id, d.saleId))
       .where(and(inMonth, eq(d.environment, "producao"), inArray(d.status, ["autorizado", "contingencia"]))),
@@ -121,12 +121,15 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
   };
 
   const completed = sales.filter((x) => x.status === "completed").map(saleRow);
+  let mismatched = 0;
   for (const sale of completed) {
     const lines = itemsBySale.get(sale.id) ?? [];
-    const net = splitNet(lines.map((l) => l.totalCents), sale.totalCents);
+    const issued = Object.fromEntries((docsBySale.get(sale.id) ?? []).map((x) => [x.kind, x.totalCents]));
+    const { goodsCents, servicesCents, net, mismatch } = splitActivities(lines, sale.totalCents, issued);
+    Object.assign(sale, { goodsCents, servicesCents });
+    if (mismatch) mismatched++;
     lines.forEach((line, i) => {
       const isProduct = line.kind === "product";
-      sale[isProduct ? "goodsCents" : "servicesCents"] += net[i];
       const key = `${line.productId ?? line.serviceId ?? line.description}|${line.unit}`;
       const target: Map<string, ItemRow> = isProduct ? products : services;
       let row = target.get(key);
@@ -178,6 +181,7 @@ export async function loadAccountantMonth(companyId: string, period: AccountantM
     contingency > 0 && `${plural(contingency, "nota em contingência falta", "notas em contingência faltam")} ser transmitida${contingency === 1 ? "" : "s"} à SEFAZ.`,
     toCheck > 0 && `${plural(toCheck, "nota precisa", "notas precisam")} de conferência na SEFAZ (envio ou cancelamento sem resposta).`,
     canceledWithNote > 0 && `${plural(canceledWithNote, "venda cancelada continua com nota autorizada", "vendas canceladas continuam com nota autorizada")} ou em contingência.`,
+    mismatched > 0 && `${plural(mismatched, "venda tem", "vendas têm")} nota com valor diferente do registrado na venda. O arquivo usa o valor da venda.`,
     missingXml > 0 && `${plural(missingXml, "nota está sem o XML guardado e ficou", "notas estão sem o XML guardado e ficaram")} fora do pacote.`,
     noNcm > 0 && `${plural(noNcm, "produto sem NCM vendido", "produtos sem NCM vendidos")} no mês. Veja a aba Produtos.`,
     tests > 0 && `${plural(tests, "nota de teste", "notas de teste")} (simulação ou homologação) sem valor fiscal, fora deste arquivo.`,

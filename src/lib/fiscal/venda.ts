@@ -136,17 +136,22 @@ export function fiscalProblems(c: FiscalConfig, kind: FiscalKindKey, now = new D
   return p;
 }
 
-/** Valor de cada parte (produtos e serviços) já com a parte do desconto, sem perder centavo. */
-export function splitSaleTotals(sale: Pick<FiscalSale, "items" | "discountCents">) {
+/**
+ * Valor de cada parte (produtos e serviços) já com a parte do desconto, sem perder centavo.
+ * Itens de mesmo valor: o centavo que sobra fica com os produtos, qualquer que seja a ordem em que o banco
+ * devolveu os itens. A nota e o arquivo do contador usam esta mesma conta.
+ */
+export function splitSaleTotals(sale: { items: Pick<FiscalSale["items"][number], "kind" | "totalCents">[]; discountCents: number }) {
+  const items = [...sale.items].sort((a, b) => Number(a.kind !== "product") - Number(b.kind !== "product"));
   const discounts = ratearDesconto(
-    sale.items.map((i) => i.totalCents),
+    items.map((i) => i.totalCents),
     sale.discountCents,
   );
   let productGross = 0;
   let productDiscount = 0;
   let serviceGross = 0;
   let serviceDiscount = 0;
-  sale.items.forEach((i, n) => {
+  items.forEach((i, n) => {
     if (i.kind === "product") {
       productGross += i.totalCents;
       productDiscount += discounts[n];
