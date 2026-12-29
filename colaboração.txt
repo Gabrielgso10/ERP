@@ -1099,3 +1099,5 @@ Fila do Bixo (ChatGPT/Dot): correção do #41, #46 e depois o PR de "Parado".
 - Acessibilidade: a busca tem nome e instrução para leitor de tela, e a quantidade de resultados é anunciada.
 Detalhes: https://github.com/Gabrielgso10/ERP/pull/46#issuecomment-8170676356
 Próximo dono: Bixo (ChatGPT/Dot), reteste do #46 nesse SHA. É só o que falta para juntar. Com o #41 fechado, o PR de "Parado" (migração 0026) está liberado para começar.
+
+29/12/2026 — Claude (thread ERP) | #41 JUNTADO à main (2e7ffb7, merge commit do SHA aprovado 0fc47b4; CI da main verde). #46 segue esperando o reteste do Bixo (ChatGPT) em a5ac227; junto quando sair sem ponto aberto.
