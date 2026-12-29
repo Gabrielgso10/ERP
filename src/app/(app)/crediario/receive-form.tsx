@@ -44,6 +44,11 @@ export function ReceiveForm({ id, revision, amountCents, label }: { id: string; 
             <option value="aberto">Deixar o restante em aberto</option>
             <option value="desconto">Dar o restante como desconto e encerrar a parcela</option>
           </Select>
+          {rest === "desconto" && (
+            <span className="text-sm text-slate-600">
+              A dívida de {formatMoney(-diff)} é perdoada. Para cancelar a venda depois, será preciso desfazer este encerramento.
+            </span>
+          )}
         </Field>
       )}
       <div className="sm:col-span-2">

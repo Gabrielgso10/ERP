@@ -124,8 +124,8 @@ export async function receiveInstallment(
 }
 
 /**
- * Desfaz um recebimento lançado errado. Quem recebeu desfaz o próprio com o caixa ainda aberto; `conferir_caixa`
- * desfaz o dos outros. Dinheiro de caixa já fechado não volta: a gaveta daquele dia já foi conferida.
+ * Desfaz um recebimento lançado errado. Quem recebeu desfaz o próprio com o caixa ainda aberto (ou no mesmo dia,
+ * se não havia caixa); `conferir_caixa` desfaz os outros. Dinheiro de caixa já fechado não volta: a gaveta daquele dia já foi conferida.
  */
 export async function undoReceipt(who: Actor, { id, revision }: { id: string; revision: number }): Promise<CreditResult> {
   return db.transaction(async (tx) => {
@@ -146,6 +146,9 @@ export async function undoReceipt(who: Actor, { id, revision }: { id: string; re
     if (entry.cashRegisterId && entry.cashRegisterId !== register?.id) {
       if (cash) return { ok: false, message: "O caixa que recebeu este dinheiro já foi fechado e conferido; não dá para desfazer." };
       if (!manager) return { ok: false, message: "O caixa deste recebimento já foi fechado. Peça a quem confere o caixa." };
+    }
+    if (!entry.cashRegisterId && !manager && entry.paidDate !== todayISO()) {
+      return { ok: false, message: "Este recebimento é de outro dia. Peça a quem confere o caixa para desfazer." };
     }
     if (cash && register) {
       const { expectedCashCents } = await getCashSummary(who.companyId, register.id, tx);

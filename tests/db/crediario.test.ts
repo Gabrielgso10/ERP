@@ -203,6 +203,40 @@ describe.skipIf(!process.env.DATABASE_URL)("crediário", async () => {
     expect(await expected()).toBe(13500);
   });
 
+  it("parcial sobre parcial: desfazer o primeiro mantém o segundo recebido e o total da parcela", async () => {
+    const sale = await sell();
+    const [p] = await entries();
+    await receive(p.id, 1000);
+    const rest = (await entries()).find((r) => r.installment === 1 && !r.paidDate)!;
+    await receive(rest.id, 500);
+    expect(await expected()).toBe(12500);
+
+    expect(await undo(p.id)).toMatchObject({ ok: true });
+    const first = async () => (await entries()).filter((r) => r.installment === 1).map((r) => [r.id, r.amountCents, r.paidAmountCents]);
+    expect(await first()).toEqual([[rest.id, 500, 500], [p.id, 2500, null]]);
+    expect(await expected()).toBe(11500);
+    expect(await creditSummary(companyId, customerId)).toMatchObject({ openCents: 8500 });
+
+    expect(await undo(rest.id)).toMatchObject({ ok: true });
+    expect(await first()).toEqual([[rest.id, 3000, null]]);
+    expect(await expected()).toBe(11000);
+    await cancelSale(owner, sale.id, "desistiu");
+    expect(await entries()).toEqual([]);
+  });
+
+  it("recebido sem caixa aberto: quem recebeu desfaz no mesmo dia; depois, só quem confere o caixa", async () => {
+    await sell();
+    const [p] = await entries();
+    await db.update(t.cashRegisters).set({ status: "closed" }).where(eq(t.cashRegisters.id, cashId));
+    const seller = await person("staff", ["vender", "crediario"]);
+    expect(await receive(p.id, 3000, { method: "pix" }, seller)).toMatchObject({ ok: true });
+    expect(await undo(p.id, seller)).toMatchObject({ ok: true });
+    await receive(p.id, 3000, { method: "pix" }, seller);
+    await db.update(t.financeEntries).set({ paidDate: "2026-01-10" }).where(eq(t.financeEntries.id, p.id));
+    expect(await undo(p.id, seller)).toMatchObject({ ok: false, message: expect.stringMatching(/outro dia/) });
+    expect(await undo(p.id)).toMatchObject({ ok: true });
+  });
+
   it("juros, desconto e encerrar sem receber", async () => {
     await sell();
     const [p1, p2, p3] = await entries();
