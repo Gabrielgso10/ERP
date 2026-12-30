@@ -29,7 +29,7 @@ import { customersWithBirthday } from "@/server/customer-history";
 import { countToday } from "@/server/agenda";
 import { revenueByDay, revenueByItem, revenueSummary } from "@/server/reports";
 import { cashFlow, openTotals } from "@/server/finance";
-import { countLowStock, lowStockProducts } from "@/server/stock";
+import { countLowStock, lowStockProducts, stockTotals } from "@/server/stock";
 import { RowLink } from "@/components/row-link";
 import { Qty } from "@/components/quantity";
 import { formatDateTime, formatMoney, formatQuantity, todayISO } from "@/lib/format";
@@ -115,7 +115,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const onlyForSale = !canSeeAllProducts(session);
   const agenda = has("agenda") && can(session, "agenda");
   const fd = schema.fiscalDocuments;
-  const [counts, lowStock, nLow, day, month, prevMonth, daily, receber, pagar, flow, withBirthday, agendaToday, [toCheck], [contingency], certRow] = await Promise.all([
+  const [counts, lowStock, nLow, idle, day, month, prevMonth, daily, receber, pagar, flow, withBirthday, agendaToday, [toCheck], [contingency], certRow] = await Promise.all([
     Promise.all(
       [schema.customers, schema.products, schema.services].map((t) =>
         db.select({ n: count() }).from(t).where(eq(t.companyId, company.id)).then((r) => r[0].n),
@@ -123,6 +123,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     ),
     products ? lowStockProducts(company.id, 10, onlyForSale) : [],
     products ? countLowStock(company.id, onlyForSale) : 0,
+    has("produtos") && can(session, "estoque")
+      ? stockTotals(company.id, { situacao: "parado", today, idleDays: company.idleStockDays, costs: can(session, "custos") })
+      : null,
     revenue ? revenueSummary(company.id, today, today) : null,
     reports ? revenueSummary(company.id, mFrom, today) : null,
     reports ? revenueSummary(company.id, prevFrom, prevTo) : null,
@@ -322,6 +325,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             tone={lowStock.length ? "bad" : undefined}
             sub={lowStock.length ? "No estoque mínimo ou abaixo" : "Nenhum produto no mínimo"}
             href={can(session, "estoque") ? "/estoque?situacao=baixo" : "/produtos"}
+          />
+        )}
+        {idle && idle.count > 0 && (
+          <Stat
+            label="Estoque parado"
+            icon={PackageX}
+            value={`${idle.count} produto(s)`}
+            sub={`${company.idleStockDays}+ dias sem saída${can(session, "custos") ? " · " + formatMoney(idle.valueCents) + " a custo" : ""}`}
+            href="/estoque?situacao=parado"
           />
         )}
         {!manager && clients && <Stat label={t.clientes} icon={Users} value={String(nCustomers)} href="/clientes" />}

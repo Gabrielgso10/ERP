@@ -1,14 +1,16 @@
 import Link from "next/link";
-import { getCurrentCompany, requirePermission } from "@/server/auth";
+import { redirect } from "next/navigation";
+import { requireModule } from "@/server/modules";
+import { IdleDays } from "./idle-days";
 import { stockPosition, stockTotals, type StockFilter } from "@/server/stock";
 import { categorySuggestions } from "@/server/setup";
 import { ButtonLink, Card, EmptyState, Input, PageHeader, Select, cx } from "@/components/ui";
 import { RowLink } from "@/components/row-link";
 import { Pagination } from "@/components/pagination";
-import { pageNumber, pageWindow } from "@/lib/pagination";
+import { pageCount, pageHref, pageNumber, pageWindow } from "@/lib/pagination";
 import { Qty } from "@/components/quantity";
 import { ScanToSearch } from "@/components/scan-to-search";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, todayISO } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { hasModule } from "@/lib/segments";
 import { isLowStock, lineCents, toMilli } from "@/lib/stock";
@@ -17,13 +19,15 @@ import { StockTabs } from "./tabs";
 export const metadata = { title: "Estoque" };
 
 export default async function StockPage({ searchParams }: { searchParams: Promise<{ q?: string; categoria?: string; situacao?: string; tipo?: string; pagina?: string }> }) {
-  const session = await requirePermission("estoque");
-  const company = await getCurrentCompany();
+  const { session, company } = await requireModule("produtos", "estoque");
   const sp = await searchParams;
   const filter: StockFilter = {
     q: sp.q,
+    today: todayISO(),
+    idleDays: company.idleStockDays,
+    costs: can(session, "custos"),
     category: sp.categoria || undefined,
-    situacao: sp.situacao === "baixo" || sp.situacao === "zerado" ? sp.situacao : "todos",
+    situacao: sp.situacao === "baixo" || sp.situacao === "zerado" || sp.situacao === "parado" || sp.situacao === "desconhecido" ? sp.situacao : "todos",
     tipo: sp.tipo === "venda" || sp.tipo === "insumo" ? sp.tipo : "todos",
   };
   const page = pageNumber(sp.pagina);
@@ -32,9 +36,13 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
     stockTotals(session.companyId, filter),
     categorySuggestions(session.companyId, "produto"),
   ]);
+  const params = { q: sp.q, categoria: sp.categoria, situacao: sp.situacao, tipo: sp.tipo };
+  // Alterar o prazo da empresa pode eliminar a página que estava aberta.
+  const lastPage = pageCount(totals.count);
+  if (page > lastPage) redirect(pageHref("/estoque", params, lastPage));
   const { low, zero } = totals;
   const compras = hasModule(company, "compras") && can(session, "compras");
-  const costs = can(session, "custos");
+  const costs = filter.costs;
 
   return (
     <>
@@ -52,7 +60,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       <ScanToSearch />
       <div className="mb-4 grid gap-4 sm:grid-cols-3">
         <Card>
-          <p className="text-sm text-slate-500">{costs ? "Valor em estoque (pelo custo)" : "Produtos no filtro"}</p>
+          <p className="text-sm text-slate-500">{costs ? (filter.situacao === "parado" ? "Valor parado pelo custo médio" : "Valor em estoque (pelo custo)") : "Produtos no filtro"}</p>
           <p className="text-2xl font-semibold">{costs ? formatMoney(totals.valueCents) : totals.count}</p>
           {costs && <p className="text-xs text-slate-500">{totals.count} produto(s) no filtro</p>}
         </Card>
@@ -69,10 +77,10 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           </Card>
         </Link>
       </div>
-      <form className="mb-4 flex flex-wrap items-end gap-2">
+      <form key={JSON.stringify(params)} className="mb-4 flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-slate-600">Buscar</span>
-          <Input key={sp.q} name="q" defaultValue={sp.q ?? ""} placeholder="Nome ou código" />
+          <Input name="q" defaultValue={sp.q ?? ""} placeholder="Nome ou código" />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-slate-600">Categoria</span>
@@ -95,12 +103,22 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           <span className="text-slate-600">Situação</span>
           <Select name="situacao" defaultValue={filter.situacao}>
             <option value="todos">Todos</option>
+            <option value="parado">Parado há {company.idleStockDays} dias ou mais</option>
+            <option value="desconhecido">Histórico insuficiente</option>
             <option value="baixo">No mínimo ou abaixo</option>
             <option value="zerado">Zerados</option>
           </Select>
         </label>
         <button className="btn-secondary">Filtrar</button>
       </form>
+      {(filter.situacao === "parado" || filter.situacao === "desconhecido") && (
+        <div className="mb-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
+          <p>Estoque parado tem saldo positivo e pelo menos {company.idleStockDays} dias desde a última venda ou consumo em produção.
+            Sem saída, contamos da primeira entrada registrada. Estornos não contam. Usamos a data de Brasília.</p>
+          <p className="mt-1">Quando faltam registros confiáveis, o saldo fica em <Link className="underline" href="/estoque?situacao=desconhecido">Histórico insuficiente</Link>.</p>
+          {can(session, "configuracoes") && <IdleDays days={company.idleStockDays} />}
+        </div>
+      )}
       {rows.length === 0 ? (
         <EmptyState>Nenhum produto com esse filtro.</EmptyState>
       ) : (
@@ -127,6 +145,9 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                       <RowLink href={`/produtos/${r.id}`} className="font-medium text-emerald-700 hover:underline">
                         {r.name}
                       </RowLink>
+                      {filter.situacao === "parado" && (
+                        <p className="mt-1 text-xs text-slate-600">{r.days} {r.days === 1 ? "dia" : "dias"} desde a {r.sinceEntry ? "primeira entrada" : "última saída"}</p>
+                      )}
                       {!r.sellable && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">insumo</span>}
                     </td>
                     <td data-label="Categoria" className="px-4 py-2 text-slate-600">{r.category}</td>
@@ -152,7 +173,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             </tbody>
           </table>
         </div>
-        <Pagination basePath="/estoque" params={{ q: sp.q, categoria: sp.categoria, situacao: sp.situacao, tipo: sp.tipo }} page={page} total={totals.count} />
+        <Pagination basePath="/estoque" params={params} page={page} total={totals.count} />
         </>
       )}
     </>

@@ -191,3 +191,11 @@ Em produção o cookie de login é `Secure` (só HTTPS). Para testar a imagem em
 O custo médio unitário é arredondado em centavos. Três unidades a R$ 3,33 com R$ 0,01 de frete
 podem somar R$ 9,99 pelo custo exibido. A conta a pagar preserva R$ 10,00. Para conciliar a
 compra, confira o total recebido e os lançamentos financeiros em vez de multiplicar o custo médio.
+
+## Estoque parado
+
+A migração 0026 define o prazo inicial de cada empresa em 90 dias. Em **Estoque → Situação → Parado**, selecione **Filtrar**. Quem tem acesso ao estoque e às configurações pode abrir **Alterar prazo da empresa** e salvar o número de dias. A mudança vale para a lista e o painel.
+
+Entram produtos ativos com saldo positivo, inclusive insumos. A contagem usa dias civis de Brasília e inclui o dia em que se atinge o prazo. Vale a última venda efetiva ou o consumo em produção, o que ocorreu por último. Crediário e venda com nota rejeitada continuam contando enquanto a venda for válida. Cancelamentos e estornos retiram o efeito do documento original. Perda, uso interno e reposição não reiniciam a contagem.
+
+Quando nunca houve saída válida, vale a primeira entrada comprovada, inclusive recebimento parcial, produção, ajuste positivo ou contagem que aumentou o saldo. O filtro **Histórico insuficiente** separa saldos sem referência confiável. Confira as movimentações antes de tomar uma decisão. Apenas quem tem acesso a custos vê os valores, calculados pelo saldo atual e pelo custo médio.

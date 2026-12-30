@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireSession } from "@/server/auth";
+import { requireModule } from "@/server/modules";
 import { applyStockMove, setStockTo, StockError } from "@/server/stock";
 import { adjustSchema } from "@/lib/stock";
 import { parseQuantity } from "@/lib/format";
@@ -88,4 +89,17 @@ export async function inventoryAction(_prev: FormState, form: FormData): Promise
     ok: true,
     message: `Inventário salvo: ${counted} produto(s) contado(s), ${changed} com diferença ajustada.${missing ? ` Atenção: ${missing} produto(s) não encontrado(s) ficaram de fora.` : ""} Veja em Movimentações.`,
   };
+}
+
+export async function setIdleDays(_prev: FormState, form: FormData): Promise<FormState> {
+  const { session } = await requireModule("produtos", "estoque");
+  if (!can(session, "configuracoes")) return { message: "Seu acesso não permite alterar o prazo da empresa." };
+  const raw = form.get("days");
+  if (typeof raw !== "string" || !/^[1-9]\d{0,4}$/.test(raw) || Number(raw) > 36500) {
+    return { message: "Use um número inteiro de 1 a 36.500 dias." };
+  }
+  await db.update(schema.companies).set({ idleStockDays: Number(raw) }).where(eq(schema.companies.id, session.companyId));
+  revalidatePath("/estoque");
+  revalidatePath("/painel");
+  return { ok: true, message: "Prazo da empresa atualizado." };
 }

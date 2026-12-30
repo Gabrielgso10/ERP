@@ -243,6 +243,11 @@ export const ACOES: Record<string, Acao> = {
     escopo: true,
     chamar: (m, a) => m.adjustStockAction(a.product.id as never, {} as never, fd({ reason: "perda", quantity: "1", notes: "quebrou" }) as never),
   },
+  [`${A}/estoque/actions.ts#setIdleDays`]: {
+    regra: { exige: ["estoque", "configuracoes"] },
+    muda: true,
+    chamar: (m) => m.setIdleDays({} as never, fd({ days: "120" }) as never),
+  },
   [`${A}/estoque/actions.ts#inventoryAction`]: {
     regra: { exige: ["estoque"] },
     muda: true,

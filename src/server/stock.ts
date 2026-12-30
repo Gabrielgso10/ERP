@@ -1,4 +1,5 @@
 import "server-only";
+import { TIME_ZONE, todayISO } from "@/lib/format";
 import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { StockReason } from "@/db/schema";
@@ -135,10 +136,51 @@ export async function countLowStock(companyId: string, onlyForSale = false) {
   return r?.n ?? 0;
 }
 
-export type StockFilter = { q?: string; category?: string; situacao?: "baixo" | "zerado" | "todos"; tipo?: "venda" | "insumo" | "todos" };
+/** Datas comprovadas pelos documentos da mesma empresa. A compra parcial já é entrada.
+ * Ajustes positivos e contagens provam a presença do item, sem reiniciar o prazo.
+ * Estornos, perdas e uso interno nunca são giro. */
+function activityByProduct(companyId: string) {
+  const { sales: s, productions: pr, purchases: pu } = schema;
+  const sold = sql`${m.reason} = 'venda' and ${s.status} = 'completed' and ${s.canceledAt} is null`;
+  const made = sql`${m.reason} = 'producao' and ${pr.id} is not null and ${pr.canceledAt} is null`;
+  const purchased = sql`${m.reason} = 'compra' and ${pu.status} <> 'cancelado' and ${pu.canceledAt} is null`;
+  const day = sql`(${m.createdAt} at time zone ${TIME_ZONE})::date`;
+  return db.select({
+    productId: m.productId,
+    // Sem o documento não dá para decidir se a saída foi estornada. Uma saída
+    // confirmada posterior resolve a dúvida sobre a data do último giro.
+    unlinkedOut: sql<string | null>`max(${day}) filter (where ${m.quantity} < 0 and (
+      (${m.reason} = 'venda' and ${s.id} is null) or (${m.reason} = 'producao' and ${pr.id} is null)
+    ))`.as("unlinked_out"),
+    lastOut: sql<string | null>`max(${day}) filter (where ${m.quantity} < 0 and ((${sold}) or (${made})))`.as("last_out"),
+    firstIn: sql<string | null>`min(${day}) filter (where ${m.quantity} > 0 and (
+      ${m.reason} in ('estoque_inicial', 'ajuste', 'inventario') or (${purchased}) or (${made})
+    ))`.as("first_in"),
+  }).from(m)
+    .leftJoin(s, and(eq(s.companyId, m.companyId), eq(s.id, m.saleId)))
+    .leftJoin(pr, and(eq(pr.companyId, m.companyId), eq(pr.id, m.productionId)))
+    .leftJoin(pu, and(eq(pu.companyId, m.companyId), eq(pu.id, m.purchaseId)))
+    .where(eq(m.companyId, companyId)).groupBy(m.productId).as("activity");
+}
 
-/** Posição do estoque: quantidade, custo médio e valor parado em estoque. */
-function stockWhere(companyId: string, f: StockFilter) {
+export type StockFilter = {
+  q?: string;
+  category?: string;
+  situacao?: "baixo" | "zerado" | "todos" | "parado" | "desconhecido";
+  tipo?: "venda" | "insumo" | "todos";
+  idleDays?: number;
+  today?: string;
+  costs?: boolean;
+};
+
+// A posição comum e o inventário não precisam ler o histórico.
+function stockSelection(companyId: string, f: StockFilter) {
+  const activity = activityByProduct(companyId);
+  const withActivity = f.situacao === "parado" || f.situacao === "desconhecido";
+  const days = sql<number | null>`case
+    when ${activity.unlinkedOut} is null or ${activity.lastOut} >= ${activity.unlinkedOut}
+    then ${f.today ?? todayISO()}::date - coalesce(${activity.lastOut}, ${activity.firstIn})
+  end`;
   const conds: SQL[] = [eq(p.companyId, companyId), eq(p.active, true)];
   const term = f.q?.trim();
   if (term) conds.push(sql`(${p.name} ilike ${`%${term}%`} or ${p.sku} ilike ${`%${term}%`} or ${p.barcode} ilike ${`%${term}%`})`);
@@ -147,24 +189,33 @@ function stockWhere(companyId: string, f: StockFilter) {
   if (f.situacao === "zerado") conds.push(sql`${p.stockQty} <= 0`);
   if (f.tipo === "venda") conds.push(eq(p.sellable, true));
   if (f.tipo === "insumo") conds.push(eq(p.sellable, false));
-  return and(...conds);
+  if (withActivity) {
+    conds.push(sql`${p.stockQty} > 0`, f.situacao === "parado"
+      ? sql`${days} >= ${f.idleDays ?? 90}`
+      : sql`(${days} is null or ${days} < 0)`);
+  }
+  return { activity, withActivity, days, where: and(...conds) };
 }
 
 /** Totais do filtro inteiro: quantos produtos, valor pelo custo, no mínimo e zerados. */
 export async function stockTotals(companyId: string, f: StockFilter = {}) {
-  const [r] = await db
+  const { activity, withActivity, where } = stockSelection(companyId, f);
+  const query = db
     .select({
       count: sql<number>`count(*)::int`,
-      value: sql<string>`coalesce(sum(round(${p.stockQty} * ${p.costCents})) filter (where ${p.stockQty} > 0), 0)::bigint`,
+      value: f.costs ? sql<string>`coalesce(sum(round(${p.stockQty} * ${p.costCents})) filter (where ${p.stockQty} > 0), 0)::bigint` : sql<number>`0`,
       low: sql<number>`(count(*) filter (where ${lowStockSql}))::int`,
       zero: sql<number>`(count(*) filter (where ${p.stockQty} <= 0))::int`,
     })
     .from(p)
-    .where(stockWhere(companyId, f));
+    .$dynamic();
+  if (withActivity) query.leftJoin(activity, eq(activity.productId, p.id));
+  const [r] = await query.where(where);
   return { count: r.count, valueCents: Number(r.value), low: r.low, zero: r.zero };
 }
 
 export async function stockPosition(companyId: string, f: StockFilter = {}, page: Page = { limit: 5000, offset: 0 }) {
+  const { activity, withActivity, days, where } = stockSelection(companyId, f);
   const query = db
     .select({
       id: p.id,
@@ -176,13 +227,14 @@ export async function stockPosition(companyId: string, f: StockFilter = {}, page
       sellable: p.sellable,
       stockQty: p.stockQty,
       minStock: p.minStock,
-      costCents: p.costCents,
-      priceCents: p.priceCents,
+      costCents: f.costs ? p.costCents : sql<number>`0`,
+      days: withActivity ? days : sql<null>`null`,
+      sinceEntry: withActivity ? sql<boolean>`${activity.lastOut} is null` : sql<boolean>`false`,
     })
     .from(p)
-    .where(stockWhere(companyId, f))
-    .orderBy(asc(p.name), asc(p.id))
     .$dynamic();
+  if (withActivity) query.leftJoin(activity, eq(activity.productId, p.id));
+  query.where(where).orderBy(...(f.situacao === "parado" ? [desc(days)] : []), asc(p.name), asc(p.id));
   return fromPage(query, page);
 }
 

@@ -53,6 +53,7 @@ export const companies = pgTable("companies", {
    * Ex.: padaria vem sem agenda; salão e barbearia vêm com agenda e profissionais.
    */
   modules: text("modules").array(),
+  idleStockDays: integer("idle_stock_days").notNull().default(90),
   /** Quando o dono terminou o cadastro inicial (/configurar). Nulo = ainda não configurou. */
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
   /** Nomes que a empresa trocou nas telas (ex.: "Cabeleireira" no lugar de "Profissional"). Ver src/lib/segments.ts. */

@@ -1,0 +1,1 @@
+ALTER TABLE "companies" ADD COLUMN "idle_stock_days" integer DEFAULT 90 NOT NULL;

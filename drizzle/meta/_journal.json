@@ -183,6 +183,13 @@
       "when": 1798504846616,
       "tag": "0025_crediario",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798561910493,
+      "tag": "0026_estoque_parado",
+      "breakpoints": true
     }
   ]
 }
