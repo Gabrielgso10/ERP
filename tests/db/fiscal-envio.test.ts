@@ -362,7 +362,7 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     ["confere", undefined, true],
     ["data impossível no retorno", "2026-02-31T12:10:05-03:00", false],
   ])("cancelamento confirmado, comprovante: %s", async (_caso, data, completo) => {
-    const { faltaCancelamento, xmlDoCancelamento } = await import("@/server/fiscal/comprovante-cancelamento");
+    const { estadoCancelamento, xmlDoCancelamento } = await import("@/server/fiscal/comprovante-cancelamento");
     const { trocaCancelamento } = await import("../support/evento");
     const { session, saleId } = await newSale();
     const doc = await emit.emitForSale(session, saleId, "nfce");
@@ -371,8 +371,35 @@ describe.skipIf(!hasDb)("envio da NFC-e com emissor de teste", async () => {
     const result = await emit.cancelDocument(session, doc.id, motivo);
     // Sem comprovante, o cancelamento vale do mesmo jeito e não é pedido de novo.
     expect(result).toMatchObject({ status: "cancelado", needsCheck: false, cancelEvent: { protocolo: "135260000000555" } });
-    expect(faltaCancelamento(result)).toBe(!completo);
+    expect(estadoCancelamento(result)).toBe(completo ? "completo" : "nao_comprovado");
+    if (!completo) expect(result.cancelEvent).toMatchObject({ naoComprovado: { retido: false } });
     expect(xmlDoCancelamento(result) !== null).toBe(completo);
+    await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/indisponível/);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserva somente os trechos vinculados quando a autorização usa o formato estendido", async () => {
+    const { estadoCancelamento, xmlDoCancelamento } = await import("@/server/fiscal/comprovante-cancelamento");
+    const { trocaCancelamento } = await import("../support/evento");
+    const { session, saleId } = await newSale();
+    autorizacao = async (p) => answer("100", "Autorizado", p, { nProt: "13526000000000016" });
+    const doc = await emit.emitForSale(session, saleId, "nfce");
+    const send = vi.fn(async (p: Json) => ({ ...retorno(p), troca: trocaCancelamento(p as never, "135260000000555") }));
+    cancelar = send;
+    await emit.cancelDocument(session, doc.id, motivo);
+    const [saved] = await docs(saleId);
+    const { troca } = await send.mock.results[0].value;
+    expect(saved).toMatchObject({ status: "cancelado", needsCheck: false });
+    expect(saved.cancelEvent).not.toHaveProperty("xml");
+    expect(saved.cancelEvent).toMatchObject({
+      naoComprovado: {
+        retido: true,
+        evento: troca.enviado.match(/<evento [\s\S]*<\/evento>/)![0],
+        retorno: troca.recebido.match(/<retEvento [\s\S]*<\/retEvento>/)![0],
+      },
+    });
+    expect(estadoCancelamento(saved)).toBe("nao_comprovado");
+    expect(xmlDoCancelamento(saved)).toBeNull();
     await expect(emit.cancelDocument(session, doc.id, motivo)).rejects.toThrow(/indisponível/);
     expect(send).toHaveBeenCalledTimes(1);
   });

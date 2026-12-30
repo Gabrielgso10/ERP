@@ -81,11 +81,19 @@ Se qualquer item estiver aberto, a empresa continua em Simulação ou Homologaç
   Resposta 100 de outro ambiente não autoriza: a nota fica a conferir.
 - Na contingência, o XML guardado é sempre o que foi assinado e entregue ao cliente; a resposta da transmissão só
   acrescenta o protocolo. "Transmitir pendentes" pula as notas a conferir: essas só saem uma a uma, pela tela da venda.
-- No cancelamento confirmado, o banco guarda também o `procEventoNFe` (em `cancel_event`): o evento assinado e o registro
-  da SEFAZ, sem alteração. Sai no download da venda e no pacote do contador (`xml/canceladas/<chave>-cancelamento.xml`).
-  Antes de guardar, o sistema confere campo a campo com o esquema 1.00, com o pedido e com a assinatura do evento.
-  Nota de um mês cancelada no outro: o evento entra no pacote do mês do cancelamento, com aviso, sem mexer no faturamento.
-  Cancelamento conferido à mão, anterior a este registro ou com retorno que não confere fica sem ele, e as telas avisam.
+- A confirmação do cancelamento independe do arquivo. Falha na conferência documental não libera reenvio.
+  - **Completo.** O sistema confere o esquema, o pedido, o protocolo e a assinatura do evento. Guarda o
+    `procEventoNFe` em `cancel_event` e confere novamente antes do download ou da inclusão no ZIP do contador
+    (`xml/canceladas/<chave>-cancelamento.xml`). O pacote do mês do cancelamento inclui o evento mesmo
+    quando a venda ocorreu antes, sem duplicar o faturamento.
+  - **Ausente.** Não há troca registrada, como pode ocorrer em notas antigas ou conferidas manualmente.
+  - **Não comprovado.** O arquivo não é distribuído. Quando o esquema da biblioteca, os lotes, o pedido,
+    a assinatura do evento e o protocolo permitem vincular os dois trechos à operação, mas a conferência
+    documental adicional falha, o banco preserva separadamente os textos originais de `evento` e `retEvento`
+    até 64 KiB somados em UTF-8 (`naoComprovado.retido = true`). Sem essas garantias ou acima do limite,
+    registra apenas a não retenção (`retido = false`), além dos dados da operação. Não arquiva o envelope
+    de transporte. Essa guarda parcial não autentica o retorno da SEFAZ nem substitui o comprovante.
+    Em caso de ausência ou dúvida, obtenha o evento no portal da SEFAZ antes de enviar ao contador.
 - Se a SEFAZ assinar o protocolo (opcional no esquema), a assinatura não entra no `nfeProc` do banco. Ela fica no
   arquivo da nota na pasta `autorizados` do volume fiscal, que também entra no backup.
 - Erros de comunicação aparecem como "Sem comunicação com a SEFAZ..." para o usuário tentar de novo.

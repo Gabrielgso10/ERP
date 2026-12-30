@@ -216,4 +216,29 @@ describe.skipIf(!hasDb)("arquivo do contador", async () => {
     expect(file.name).toBe("contador-vazia-2026-11.xlsx");
     expect(sheetRows(readZip(file.body), "Vendas")).toHaveLength(1);
   });
+  it("reconfere o evento na entrega e limita a evidência interna ao banco", async () => {
+    const carregar = () => loadAccountantMonth(companyId, month, { receivables: true });
+    const anterior = await carregar();
+    const alvo = anterior.docs.find((x) => x.accessKey === key("4"))!;
+    const caminho = `xml/canceladas/${key("4")}-cancelamento.xml`;
+    const gravar = (cancelEvent: unknown) => db.update(schema.fiscalDocuments).set({ cancelEvent }).where(eq(schema.fiscalDocuments.id, alvo.id));
+    const pacote = async (dados: typeof anterior) => readZip((await buildAccountantFile(companyId, dados)).body);
+    expect((await pacote(anterior)).get(caminho)).toEqual(Buffer.from(event("4").xml));
+    try {
+      await gravar({ naoComprovado: { retido: true, evento: "EVENTO_INTERNO", retorno: "RETORNO_INTERNO" } });
+      expect((await pacote(anterior)).has(caminho)).toBe(false);
+      const atual = await carregar();
+      expect(JSON.stringify(atual)).not.toMatch(/EVENTO_INTERNO|RETORNO_INTERNO|cancelEvent/);
+      expect(atual.warnings.join(" ")).toContain("XML de cancelamento não comprovado");
+      const arquivos = await pacote(atual);
+      expect(arquivos.has(caminho)).toBe(false);
+      const livro = readZip(arquivos.get("faturamento-2026-11.xlsx")!);
+      const linha = sheetRows(livro, "Notas fiscais").find((r) => r.includes(key("4")));
+      expect(linha).toContain("XML do cancelamento não comprovado");
+      for (const parte of [...arquivos.values(), ...livro.values()]) expect(parte.toString()).not.toMatch(/EVENTO_INTERNO|RETORNO_INTERNO/);
+    } finally {
+      await gravar(event("4"));
+    }
+  });
+
 });

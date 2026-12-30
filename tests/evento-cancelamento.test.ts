@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NFCEWizard } from "@nfewizard/nfce";
 import { protocoloCancelamento } from "@/lib/fiscal/cancelamento";
 import type { Json } from "@/lib/fiscal/emissor";
-import { cancelarComTroca, estadoCancelamento, faltaCancelamento, xmlCancelamento, xmlDoCancelamento, type Troca } from "@/server/fiscal/comprovante-cancelamento";
+import { cancelarComTroca, estadoCancelamento, evidenciaCancelamento, xmlCancelamento, xmlDoCancelamento, type Troca } from "@/server/fiscal/comprovante-cancelamento";
 import { selfSignedPfx } from "./support/certificado";
 import { trocaCancelamento } from "./support/evento";
 
@@ -168,6 +168,8 @@ describe("XML do cancelamento da NFC-e", () => {
 
   it("não monta sem o registro da troca", () => {
     expect(xmlCancelamento(undefined, pedido)).toBeNull();
+    expect(evidenciaCancelamento(undefined, pedido)).toEqual({});
+    expect(evidenciaCancelamento(troca, { ...pedido, lote: pedido.lote + 1 })).toEqual({ naoComprovado: { retido: false } });
   });
 
   it("só conta como guardado o comprovante completo desta nota", () => {
@@ -181,18 +183,17 @@ describe("XML do cancelamento da NFC-e", () => {
     expect(estadoCancelamento({ ...nota, cancelEvent: null })).toBe("ausente");
     expect(estadoCancelamento({ ...nota, cancelEvent: { naoComprovado: true } })).toBe("nao_comprovado");
     expect(xmlDoCancelamento(nota)).toBe(xml);
-    expect(faltaCancelamento(nota)).toBe(false);
     for (const cancelEvent of [null, { protocolo: "1" }, { xml: "" }, { xml: 1 }, { xml: { a: 1 } }, { ...gravado, xml: "<procEventoNFe/>" }, { ...gravado, xml: xml!.replace('<evento ', '<evento outro="1" ') },
       { ...gravado, xml: xml!.replace("<nSeqEvento>1</nSeqEvento><dhReg", "<dhReg") }, { ...gravado, motivo: "Outra justificativa qualquer", xml }, { xml }]) {
       expect(xmlDoCancelamento({ ...nota, cancelEvent })).toBeNull();
-      expect(faltaCancelamento({ ...nota, cancelEvent })).toBe(true);
+      expect(estadoCancelamento({ ...nota, cancelEvent })).not.toBe("completo");
     }
-    expect(faltaCancelamento({ ...nota, accessKey: "3".repeat(44) })).toBe(true);
-    expect(faltaCancelamento({ ...nota, protocol: "135260000000002" })).toBe(true);
-    expect(faltaCancelamento({ ...nota, environment: "producao" })).toBe(true);
+    expect(estadoCancelamento({ ...nota, accessKey: "3".repeat(44) })).toBe("nao_comprovado");
+    expect(estadoCancelamento({ ...nota, protocol: "135260000000002" })).toBe("nao_comprovado");
+    expect(estadoCancelamento({ ...nota, environment: "producao" })).toBe("nao_comprovado");
     for (const outra of [{ status: "autorizado" }, { kind: "nfse" }, { environment: "simulacao" as const }]) {
       expect(xmlDoCancelamento({ ...nota, ...outra })).toBeNull();
-      expect(faltaCancelamento({ ...nota, ...outra })).toBe(false);
+      expect(estadoCancelamento({ ...nota, ...outra })).toBeNull();
     }
   });
 

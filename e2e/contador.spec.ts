@@ -72,15 +72,20 @@ test("arquivo do contador: escolhe o mês, confere os valores e baixa a planilha
     await db.query("update fiscal_documents set status = 'cancelado' where id = $1", [notes[0].id]);
     await page.reload();
     await expect(page.getByText(/O XML do cancelamento não está guardado/)).toBeVisible();
-    await db.query("update fiscal_documents set cancel_event = $2 where id = $1", [notes[0].id, JSON.stringify({ naoComprovado: true })]);
-    await page.reload();
+    await db.query("update fiscal_documents set cancel_event = $2 where id = $1", [notes[0].id, JSON.stringify({ naoComprovado: { retido: true, evento: "EVENTO_INTERNO", retorno: "RETORNO_INTERNO" } })]);
+    const pagina = await page.reload();
+    expect(await pagina!.text()).not.toMatch(/EVENTO_INTERNO|RETORNO_INTERNO/);
     await expect(page.getByText(/O XML do cancelamento não pôde ser validado/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Baixar XML do cancelamento" })).toHaveCount(0);
-    expect((await event()).status()).toBe(404);
-    await db.query("update fiscal_documents set cancel_event = $2 where id = $1", [notes[0].id, JSON.stringify(cancelamentoGravado(key, "135260000000001"))]);
+    const indisponivel = await event();
+    expect(indisponivel.status()).toBe(404);
+    expect(await indisponivel.text()).not.toMatch(/EVENTO_INTERNO|RETORNO_INTERNO/);
+    const completo = cancelamentoGravado(key, "135260000000001");
+    await db.query("update fiscal_documents set cancel_event = $2 where id = $1", [notes[0].id, JSON.stringify(completo)]);
     await page.reload();
     await expect(page.getByRole("link", { name: "Baixar XML do cancelamento" })).toBeVisible();
     await expect(page.getByText(/O XML do cancelamento não está guardado/)).toHaveCount(0);
+    expect(await (await event()).body()).toEqual(Buffer.from(completo.xml));
     expect((await event()).headers()["content-disposition"]).toContain(`${key}-cancelamento.xml`);
     await db.query("update fiscal_documents set status = 'autorizado', cancel_event = null where id = $1", [notes[0].id]);
 

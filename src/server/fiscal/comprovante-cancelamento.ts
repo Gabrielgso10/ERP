@@ -111,8 +111,10 @@ const coincide = (el: Element, valores: Record<string, string>) =>
 const chaveEvento = /^(?:1[1-7]|2[1-9]|3[1235]|4[1-3]|5[0-3])(?:0[6-9]|[1-9]\d)(?:0[1-9]|1[0-2])\d{38}$/;
 const protocoloEvento = /^\d{15}$/;
 
-type Evidencia = { xml?: string; naoComprovado?: true | { evento: string; retorno: string } };
-
+const LIMITE_RETENCAO = 64 * 1024;
+type Evidencia =
+  | { xml?: string; naoComprovado?: never }
+  | { xml?: never; naoComprovado: { retido: false } | { retido: true; evento: string; retorno: string } };
 
 function confere(xml: string, p: PedidoCancelamento): "completo" | "divergente" | false {
   const raiz = ler(xml).documentElement;
@@ -140,9 +142,10 @@ function confere(xml: string, p: PedidoCancelamento): "completo" | "divergente" 
  * Uma divergência documental nunca desfaz uma confirmação nem libera reenvio. */
 export function evidenciaCancelamento(troca: Troca | undefined, pedido: PedidoCancelamento): Evidencia {
   if (!troca || (!troca.enviado && !troca.recebido)) return {};
-  const recusado = { naoComprovado: true } as const;
+  const recusado = { naoComprovado: { retido: false } } as const;
   try {
-    unico(ler(troca.enviado), "evento");
+    const envio = unico(ler(troca.enviado), "evento").parentNode as Element;
+    if (envio.localName !== "envEvento" || envio.namespaceURI !== NS || !coincide(envio, { idLote: String(pedido.lote) })) return recusado;
     const lote = unico(ler(troca.recebido), "retEvento").parentNode as Element;
     if (lote.localName !== "retEnvEvento" || lote.namespaceURI !== NS) return recusado;
     if (!coincide(lote, { idLote: String(pedido.lote), cStat: "128", tpAmb: String(pedido.ambiente) })) return recusado;
@@ -151,7 +154,11 @@ export function evidenciaCancelamento(troca: Troca | undefined, pedido: PedidoCa
     const xml = `<?xml version="1.0" encoding="UTF-8"?><procEventoNFe versao="1.00" xmlns="${NS}">${evento}${retorno}</procEventoNFe>`;
     const estado = confere(xml, pedido);
     if (estado === "completo") return { xml };
-    if (estado === "divergente" && Buffer.byteLength(xml) <= 65536) return { naoComprovado: { evento, retorno } };
+    // Só os dois trechos originais vinculados pelo pedido, pela assinatura e pelo protocolo.
+    // A confirmação por si só não identifica com segurança o conteúdo bruto recebido.
+    if (estado === "divergente" && Buffer.byteLength(evento) + Buffer.byteLength(retorno) <= LIMITE_RETENCAO) {
+      return { naoComprovado: { retido: true, evento, retorno } };
+    }
     return recusado;
   } catch {
     return recusado;
@@ -191,6 +198,3 @@ export function estadoCancelamento(d: Nota) {
   const e = d.cancelEvent as { xml?: unknown; naoComprovado?: unknown } | null;
   return e?.naoComprovado || (typeof e?.xml === "string" && e.xml.trim()) ? "nao_comprovado" : "ausente";
 }
-
-/** NFC-e cancelada sem comprovante válido: conferida à mão, anterior a este registro ou retorno que não confere. */
-export const faltaCancelamento = (d: Nota) => cancelada(d) && !xmlDoCancelamento(d);
