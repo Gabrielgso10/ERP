@@ -60,7 +60,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       <ScanToSearch />
       <div className="mb-4 grid gap-4 sm:grid-cols-3">
         <Card>
-          <p className="text-sm text-slate-500">{costs ? (filter.situacao === "parado" ? "Valor parado pelo custo médio" : "Valor em estoque (pelo custo)") : "Produtos no filtro"}</p>
+          <p className="text-sm text-slate-500">{costs ? (filter.situacao === "parado" ? "Saldo atual pelo custo médio" : "Valor em estoque (pelo custo)") : "Produtos no filtro"}</p>
           <p className="text-2xl font-semibold">{costs ? formatMoney(totals.valueCents) : totals.count}</p>
           {costs && <p className="text-xs text-slate-500">{totals.count} produto(s) no filtro</p>}
         </Card>
@@ -103,7 +103,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           <span className="text-slate-600">Situação</span>
           <Select name="situacao" defaultValue={filter.situacao}>
             <option value="todos">Todos</option>
-            <option value="parado">Parado há {company.idleStockDays} dias ou mais</option>
+            <option value="parado">Parado · {company.idleStockDays} dias ou mais sem saída</option>
             <option value="desconhecido">Histórico insuficiente</option>
             <option value="baixo">No mínimo ou abaixo</option>
             <option value="zerado">Zerados</option>
@@ -115,6 +115,8 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
         <div className="mb-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
           <p>Estoque parado tem saldo positivo e pelo menos {company.idleStockDays} dias desde a última venda ou consumo em produção.
             Sem saída, contamos da primeira entrada registrada. Estornos não contam. Usamos a data de Brasília.</p>
+          <p className="mt-1">Mesmo após zerar o estoque, a reposição mantém a contagem de dias sem saída.
+            Os itens atuais podem ter chegado ontem.</p>
           <p className="mt-1">Quando faltam registros confiáveis, o saldo fica em <Link className="underline" href="/estoque?situacao=desconhecido">Histórico insuficiente</Link>.</p>
           {can(session, "configuracoes") && <IdleDays days={company.idleStockDays} />}
         </div>

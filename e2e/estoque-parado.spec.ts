@@ -18,7 +18,11 @@ test("parado no celular, prazo por empresa e custo restrito no servidor", async 
          select company_id,id,1,'estoque_inicial',now()-interval '100 days' from p`, [company]);
     await page.setViewportSize({ width: 360, height: 720 });
     await page.goto("/painel");
-    await page.getByRole("link", { name: /Estoque parado/ }).click();
+    const indicador = page.getByRole("link", { name: /Estoque parado/ });
+    await expect(indicador).toContainText(/Saldo atual a custo de .*7\.123,45/);
+    await indicador.click();
+    await expect(page.getByText("Saldo atual pelo custo médio")).toBeVisible();
+    await expect(page.getByText(/Mesmo após zerar o estoque/)).toBeVisible();
     await expect(page.getByText("Jasmim", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("100 dias desde a primeira entrada")).toBeVisible();
     await expect(page.getByText(/7\.123,45/).first()).toBeVisible();
@@ -55,7 +59,7 @@ test("parado no celular, prazo por empresa e custo restrito no servidor", async 
     expect(body).not.toMatch(/712345|7\.?123,45/);
     expect((await db.query("select idle_stock_days from companies where id=$1", [company])).rows[0].idle_stock_days).toBe(100);
     for (const path of [url, "/painel"]) {
-      const restricted = /712345|7\.?123,45|Valor parado pelo custo/;
+      const restricted = /712345|7\.?123,45|Saldo atual pelo custo|Saldo atual a custo/;
       const html = await page.goto(path);
       expect(html?.ok()).toBe(true);
       expect(await html!.text()).not.toMatch(restricted);

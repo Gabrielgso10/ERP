@@ -332,7 +332,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             label="Estoque parado"
             icon={PackageX}
             value={`${idle.count} produto(s)`}
-            sub={`${company.idleStockDays}+ dias sem saída${can(session, "custos") ? " · " + formatMoney(idle.valueCents) + " a custo" : ""}`}
+            sub={`${company.idleStockDays}+ dias sem saída${can(session, "custos") ? " · Saldo atual a custo de " + formatMoney(idle.valueCents) : ""}`}
             href="/estoque?situacao=parado"
           />
         )}

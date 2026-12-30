@@ -43,6 +43,34 @@ describe.skipIf(!process.env.DATABASE_URL)("Estoque parado", async () => {
     expect(await stockPosition(other, f)).toMatchObject([{ id: foreign.id }]);
   });
 
+  it("mantém a última saída após meses sem saldo e valoriza só a reposição de ontem", async () => {
+    const saida = new Date("2025-09-13T15:00:00Z");
+    const ontem = new Date("2026-03-31T15:00:00Z");
+    const [p] = await db.insert(s.products).values({ companyId, name: "Reposição", stockQty: "0", costCents: 800 }).returning();
+    const [cash] = await db.insert(s.cashRegisters).values({
+      companyId, status: "closed", openedAt: new Date("2025-09-13T12:00:00Z"), closedAt: new Date("2025-09-13T21:00:00Z"),
+    }).returning();
+    const [sale] = await db.insert(s.sales).values({
+      companyId, cashRegisterId: cash.id, number: 26, status: "completed", createdAt: saida, subtotalCents: 1000, totalCents: 1000,
+    }).returning();
+    const item = { companyId, productId: p.id };
+    await db.insert(s.stockMovements).values([
+      { ...item, reason: "estoque_inicial", quantity: "1", createdAt: new Date("2025-09-01T15:00:00Z") },
+      { ...item, reason: "venda", quantity: "-1", saleId: sale.id, createdAt: saida },
+    ]);
+    const f = { ...filter, q: "Reposição", costs: true };
+    expect(await stockPosition(companyId, { ...f, today: "2026-03-30" })).toHaveLength(0);
+
+    const [purchase] = await db.insert(s.purchases).values({
+      companyId, number: 26, status: "recebido", orderDate: "2026-03-31", receivedDate: "2026-03-31", totalCents: 3750,
+    }).returning();
+    await db.insert(s.stockMovements).values({ ...item, reason: "compra", quantity: "3", purchaseId: purchase.id, createdAt: ontem });
+    await db.update(s.products).set({ stockQty: "3", costCents: 1250 }).where(eq(s.products.id, p.id));
+    expect(await stockPosition(companyId, f)).toMatchObject([{ id: p.id, days: 200, sinceEntry: false, stockQty: "3.000" }]);
+    expect(await stockTotals(companyId, f)).toMatchObject({ count: 1, valueCents: 3750 });
+    expect(await stockTotals(other, f)).toMatchObject({ count: 0, valueCents: 0 });
+  });
+
   it("não presume a data de giro quando falta a venda de origem", async () => {
     const [p] = await db.insert(s.products).values({ companyId, name: "Legado", stockQty: "2" }).returning();
     const ref = { companyId, productId: p.id };
